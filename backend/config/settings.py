@@ -54,6 +54,14 @@ if database_url := os.environ.get("DATABASE_URL"):
     sslmode = parameters.get("sslmode", ["require"])[-1]
     if sslmode not in {"require", "verify-ca", "verify-full"}:
         raise ImproperlyConfigured("DATABASE_URL must require TLS.")
+    # Neon supports SCRAM channel binding even when sslmode only requires encryption.
+    channel_binding = (
+        "require"
+        if parts.hostname.endswith(".neon.tech")
+        else parameters.get("channel_binding", ["prefer"])[-1]
+    )
+    if channel_binding not in {"disable", "prefer", "require"}:
+        raise ImproperlyConfigured("DATABASE_URL has an invalid channel_binding option.")
     DATABASES["default"].update(
         NAME=unquote(parts.path[1:]),
         USER=unquote(parts.username or ""),
@@ -62,7 +70,7 @@ if database_url := os.environ.get("DATABASE_URL"):
         PORT=parts.port or 5432,
         OPTIONS={
             "sslmode": sslmode,
-            "channel_binding": parameters.get("channel_binding", ["prefer"])[-1],
+            "channel_binding": channel_binding,
             "connect_timeout": 10,
         },
         DISABLE_SERVER_SIDE_CURSORS=True,
