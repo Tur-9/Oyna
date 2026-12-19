@@ -27,7 +27,7 @@
 .venue-grid > :last-child:is(:nth-child(7n + 6), :nth-child(7n + 3)) { grid-column: span 12; }
 .venue-grid .venue-image img, .venue-grid .skeleton > div { aspect-ratio: auto; height: clamp(230px, 24vw, 440px); }
 .venue-card { min-width: 0; display: flex; flex-direction: column; }
-.venue-image { display: block; overflow: hidden; border-radius: var(--radius-photo); background: var(--night-green); }
+.venue-image { position: relative; display: block; overflow: hidden; border-radius: var(--radius-photo); background: var(--night-green); }
 .venue-image img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; transition: transform 900ms var(--ease-out); }
 .venue-card:hover .venue-image img { transform: scale(1.045); }
 .venue-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-4); padding-top: var(--space-4); }

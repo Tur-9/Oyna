@@ -10,14 +10,14 @@ import { BookingSteps } from '../bookings/BookingSteps'
 import { DateControl, SlotStatus, SlotTime } from './Calendar'
 import { DayStrip } from './DayStrip'
 import { VenueRate } from './Facilities'
-import { isIllustrative, VenueImage } from '../../shared/VenueImage'
+import { coverFor, isIllustrative, VenueImage } from '../../shared/VenueImage'
 import type { Calendar, Detail } from './types'
 
 const MapCanvas = lazy(() => import('./MapCanvas').then(module => ({ default: module.MapCanvas })))
 
 function Gallery({ detail }: { detail: Detail }) {
   const [index, setIndex] = useState(0)
-  const photos = detail.photos.length ? detail.photos : [{ url: null, alt_text: '', credit: null }]
+  const photos = detail.photos.length ? detail.photos : [{ url: coverFor(detail), alt_text: '', credit: null }]
   const photo = photos[index] ?? photos[0]
   return <div className="gallery" role="group" aria-label={t("Venue gallery")}>
     <div className="gallery-main">
@@ -121,7 +121,7 @@ export function FacilityDetailPage() {
     <div className="detail-grid">
       <Gallery key={venue.id} detail={venue} />
       <section className="surface detail-panel availability-panel" aria-labelledby="availability-title">
-        <div className="availability-head"><h2 id="availability-title">{t("Availability")}</h2>
+        <div className="availability-head"><h2 id="availability-title">{t(venue.source_url ? "Booking with the venue" : "Availability")}</h2>
           {venue.opens_at && venue.closes_at && <p className="muted">{t("Daily hours ·")} {venue.opens_at}–{venue.closes_at}</p>}</div>
         {venue.source_url ? <>
           <p>{t("Contact the venue directly for bookings and current prices.")}</p>

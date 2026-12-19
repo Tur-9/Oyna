@@ -80,6 +80,7 @@ progress::-moz-progress-bar { background: var(--focus); }
 
 /* Scrolling choices */
 .chips { display: flex; gap: var(--space-2); overflow-x: auto; padding-block: var(--space-1); scrollbar-width: none; }
+.chips-loading { min-height: 52px; }
 .chips a { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding-inline: var(--space-4); border-radius: var(--radius-pill); background: var(--surface); border: 1px solid transparent; font-weight: 600; font-size: var(--text-m); transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
 .chips a:hover { background: var(--soft); }
 .chips a[aria-current="true"] { background: var(--strong); border-color: var(--strong); color: var(--on-strong); }

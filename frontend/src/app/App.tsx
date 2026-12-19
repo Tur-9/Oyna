@@ -205,7 +205,7 @@ export function App() {
   return (
     <>
       <a href="#main-content" className="skip-link">{t("Skip to content")}</a>
-      {showDemoBanner && <aside className="demo-banner" aria-label={t("Demo notice")}>{t("DEMONSTRATION · SAMPLE VENUES · KAZAKHSTAN")}</aside>}
+      {showDemoBanner && <aside className="demo-banner" aria-label={t("Demo notice")}>{t("DEMO VERSION · SOME VENUES ARE FICTIONAL")}</aside>}
       <div className="shell">
         <header className="site-header" data-scrolled={scrolled}>
           <Link to="/" className="brand" aria-label={t("Oyna home")}>{t("oyna")}<span>.</span></Link>

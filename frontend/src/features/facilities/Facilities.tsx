@@ -15,7 +15,7 @@ import type { Facility, Lookup, Page } from './types'
 import { Arrow } from '../../shared/Arrow'
 import { PitchLine, Reveal } from '../../shared/motion'
 import { Photo } from '../../shared/Photo'
-import { VenueImage } from '../../shared/VenueImage'
+import { coverFor, isIllustrative, VenueImage } from '../../shared/VenueImage'
 
 const CatalogMap = lazy(() => import('./CatalogMap'))
 
@@ -29,11 +29,13 @@ export function VenueRate({ venue }: { venue: Facility }) {
 
 function FacilityCard({ venue, date, priority, catalogBack, featured = false }: { venue: Facility; date: string | null; priority: boolean; catalogBack?: string; featured?: boolean }) {
   const to = `/facilities/${venue.id}${date ? `?date=${encodeURIComponent(date)}` : ''}`
+  const cover = coverFor(venue)
   const football = venue.sports.some(sport => sport.slug === 'football')
   return (
     <article className={`venue-card ${featured ? 'venue-card-featured' : ''}`}>
       <Link to={to} state={{ catalogBack }} tabIndex={-1} aria-hidden="true" className="venue-image">
-        <VenueImage url={venue.cover_photo_url} priority={priority} large={featured} />
+        <VenueImage url={cover} priority={priority} large={featured} />
+        {!venue.is_sample && isIllustrative(cover) && <span className="gallery-note">{t("Illustrative photo")}</span>}
       </Link>
       <div className="venue-body">
         <div className="venue-title">
@@ -59,7 +61,7 @@ function VenueList({ params, featured = false }: { params: URLSearchParams; feat
   }
   search.set('page', String(page))
   // The home page leads with football; every other sport is one tap away in the sport list above.
-  if (featured) { search.set('page_size', '3'); search.set('sport', 'football') }
+  if (featured) search.set('sport', 'football')
   const { result, retry } = useResource<Page>(`/facilities/?${search}`)
   const filtered = searchKeys.some((key) => params.has(key) && key !== 'sort')
   function pageLink(index: number) {
@@ -88,7 +90,12 @@ function VenueList({ params, featured = false }: { params: URLSearchParams; feat
       </div>
     )
   }
-  const { results, next, previous, count } = result.data
+  const { next, previous, count } = result.data
+  // The home page shows three venues; those with a photograph of their own come first.
+  const ownPhoto = (venue: Facility) => Boolean(venue.cover_photo_url && !isIllustrative(venue.cover_photo_url))
+  const results = featured
+    ? [...result.data.results].sort((a, b) => Number(ownPhoto(b)) - Number(ownPhoto(a))).slice(0, 3)
+    : result.data.results
   if (results.length === 0) {
     return <Feedback title={t("No venues to show")}>
       <p>{filtered ? t("No venues match these filters. Try a different date, price, or search term.") : t("There are no published facilities at the moment. Check back later.")}</p>
@@ -196,7 +203,9 @@ export function HomePage({ showOwnerCta }: { showOwnerCta: boolean }) {
 }
 
 function SportChips({ params, sports }: { params: URLSearchParams; sports: ReturnType<typeof useResource<Lookup[]>> }) {
-  if (sports.result.status !== 'ready') return null
+  if (sports.result.status === 'error') return null
+  // Keeps its height while loading, so the search below does not jump.
+  if (sports.result.status === 'loading') return <div className="chips chips-loading" aria-hidden="true" />
   const current = params.get('sport') ?? ''
   const link = (sport: string) => {
     const query = new URLSearchParams(params)

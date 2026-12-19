@@ -6,7 +6,6 @@
   --lime-hover: #dcff5c;
   --lime-press: #b9e11c;
   --night: #0b0b0c;
-  --night-surface: #1c1c1e;
   --night-green: #18271c;
   --chalk: #f5f5f7;
   --chalk-muted: #b4b4ba;
@@ -18,11 +17,8 @@
   --glass: #1c1c1ea6;
   --radius-stage: clamp(28px, 3vw, 44px);
   --bar: #1c1c1eeb;
-  --soft-on-night: #2c2c2e80;
   --lime-deep: #7a9c12;
   --lime-ink: #5a7400;
-  --ball-glow: #35533a;
-  --ball-deep: #101511;
   --danger-solid: #a12a1e;
   --danger-solid-hover: #7e1f15;
   --avatar-mint: #cfe3c3;
@@ -40,7 +36,6 @@
   --night-a45: #0b0b0c73;
   --night-a35: #0b0b0c59;
   --night-a25: #0b0b0c40;
-  --night-a15: #0b0b0c26;
   --chalk-a60: #f5f5f799;
   --chalk-a45: #f5f5f773;
   --chalk-a25: #f5f5f740;
@@ -56,7 +51,6 @@
   --ball-shadow: #27324a59;
   --surface: #ffffff;
   --sunken: #e1e4eb;
-  --raised: #ffffff;
   --text: #1d1d1f;
   --muted: #5f5f65;
   --border: #d8dbe3;
@@ -112,7 +106,6 @@
   --radius-xs: 4px;
   --radius-photo: 22px;
   --radius-pill: 999px;
-  --shadow-raised: 0 1px 2px #0000001f, 0 3px 10px #00000014;
   --shadow-card: 0 1px 2px #1d2a440a, 0 10px 30px #1d2a440f;
   --shadow-float: 0 20px 50px #1d2a442e;
 
@@ -140,7 +133,6 @@
   --shadow-card: none;
   --surface: #1c1c1e;
   --sunken: #161618;
-  --raised: #3a3a3c;
   --text: #f5f5f7;
   --muted: #a1a1a8;
   --border: #38383a;
