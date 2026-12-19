@@ -1,0 +1,72 @@
+/* Grouped cards in the manner of iOS: one soft surface per item, generous corners, no rules between them */
+.venue-card { padding: var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius); background: var(--surface); border: 0; transition: transform 320ms var(--ease-out), box-shadow 320ms var(--ease-out); }
+.venue-card .venue-image { border-radius: calc(var(--radius) - var(--space-2)); }
+.venue-card .venue-body { padding-inline: var(--space-2); }
+.venue-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-float); }
+.venue-card:active { transform: scale(.99); }
+.venue-grid { gap: clamp(var(--space-3), 1.6vw, var(--space-6)); }
+.skeleton > div { border-radius: var(--radius); }
+
+.match-grid { display: grid; gap: var(--space-3); border: 0; }
+.match-card { padding: clamp(var(--space-4), 2vw, var(--space-6)); border: 0; border-radius: var(--radius); background: var(--surface); }
+.fixture-list { display: grid; gap: var(--space-2); border: 0; }
+.fixture { padding: clamp(var(--space-4), 1.6vw, var(--space-6)); border: 0; border-radius: var(--radius); background: var(--card, var(--surface)); }
+.fixture:hover { padding-inline: clamp(var(--space-4), 1.6vw, var(--space-6)); }
+
+.booking-list, .community-row-list { display: grid; gap: var(--space-3); }
+.booking-card, .participation-card, .community-row { padding: var(--space-4); border: 0; border-radius: var(--radius); background: var(--surface); }
+.booking-card-image { border-radius: var(--radius-m); }
+.booking-card { padding: var(--space-3) var(--space-5) var(--space-3) var(--space-3); }
+.community-grid { gap: var(--space-3); }
+.community-card { padding: var(--space-5); border: 0; border-radius: var(--radius); background: var(--surface); }
+.community-columns > .community-section { padding: clamp(var(--space-4), 2vw, var(--space-6)); border: 0; border-radius: var(--radius); background: var(--surface); }
+.team-sheet { display: grid; gap: var(--space-2); border: 0; }
+.team-sheet a { padding: var(--space-4) var(--space-5); border: 0; border-radius: var(--radius); background: var(--surface); }
+.team-sheet a:hover { padding-inline: var(--space-5); }
+
+.profile-links { display: grid; border: 0; border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.profile-links a { padding-inline: var(--space-5); }
+.profile-links a:last-child { border: 0; }
+.profile-links a:hover { padding-inline-start: var(--space-6); }
+
+.metric-grid, .insight-grid { gap: var(--space-3); border: 0; }
+:is(.metric, .insight-kpi):nth-child(n) { padding: var(--space-4) var(--space-5); border: 0; border-radius: var(--radius-photo); background: var(--surface); }
+.review-summary { border: 0; border-radius: var(--radius); background: var(--surface); padding-inline: clamp(var(--space-4), 2.4vw, 36px); }
+.feedback { border: 0; border-radius: var(--radius); background: var(--surface); }
+.page > .feedback { width: min(720px, 100% - 2 * var(--gutter)); margin-top: clamp(var(--space-6), 6vw, 88px); }
+.ops-panel .feedback, .workspace-panel .feedback { border: 0; }
+
+.business-nav nav { padding: 6px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-card); }
+.business-nav nav a { border: 0; border-radius: var(--radius-m); }
+.business-nav nav a::before { display: none; }
+.business-nav nav a[aria-current="page"] { color: var(--on-strong); background: var(--strong); }
+
+@media (max-width: 900px) {
+  .business-nav { border: 0; padding-bottom: var(--space-2); }
+  .business-nav nav { gap: 2px; padding: var(--space-1); border-radius: var(--radius-pill); }
+  .business-nav nav a { padding-inline: var(--space-4); border-radius: var(--radius-pill); }
+  .business-nav nav a[aria-current="page"] { color: var(--on-strong); background: var(--strong); box-shadow: none; }
+}
+@media (max-width: 700px) {
+  .community-tabs { flex-wrap: nowrap; }
+  .booking-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .booking-tabs a { flex: 1 0 auto; justify-content: center; padding-inline: 11px; font-size: var(--text-s); }
+  .booking-card { padding: var(--space-3); }
+}
+@media (max-width: 600px) {
+  .segmented { display: flex; width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .segmented button { flex: 1 0 auto; }
+}
+.booking-heading .booking-steps { margin-bottom: var(--space-5); }
+@media (max-width: 600px) { :is(.metric, .insight-kpi):nth-child(n) { padding: var(--space-4) 14px; } }
+
+/* Long Russian and Kazakh words may break when a phone uses very large text */
+@media (max-width: 480px) { h1, h2, h3, .field label { overflow-wrap: anywhere; hyphens: auto; } }
+
+/* Filters sit on one white panel; white surfaces carry a soft cool shadow */
+:is(.catalog > .search-panel, .match-filter, .community-filters, .business-main .ops-filters) { margin-block: var(--space-4) var(--space-6); padding: clamp(var(--space-4), 1.8vw, var(--space-6)); border: 0; border-radius: var(--radius); background: var(--surface); }
+:is(.search-panel, .venue-card, .match-card, .booking-card, .participation-card, .community-card, .community-row, .metric, .insight-kpi, .profile-links, .business-main .surface, .team-sheet a, .chips a:not([aria-current="true"])) { box-shadow: var(--shadow-card); }
+.venue-card:hover { box-shadow: var(--shadow-float); }
+.insight-grid > .insight-kpi:first-child { background: var(--strong); color: var(--on-strong); }
+.insight-grid > .insight-kpi:first-child :is(dt, dd, p, span, small) { color: inherit; }
+@media (min-width: 1100px) { .analytics-filters { grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto; } }

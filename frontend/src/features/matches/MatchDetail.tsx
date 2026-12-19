@@ -1,4 +1,4 @@
-import { t } from '../../shared/i18n'
+import { counted, t } from '../../shared/i18n'
 import { useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { money } from '../../shared/almaty'
@@ -53,7 +53,7 @@ function Detail({ id }: { id: string }) {
   }
 
   if (match.result.status === 'loading') return <BookingSkeleton label={t("Loading match…")} />
-  if (match.result.status === 'error') return <Feedback title={match.result.error.status === 404 ? t("Match unavailable") : t("Could not load this match")} error>
+  if (match.result.status === 'error') return <Feedback page title={match.result.error.status === 404 ? t("Match unavailable") : t("Could not load this match")} error>
     <p>{match.result.error.message}</p><button className="button button-outline" onClick={match.retry}>{t("Try again")}</button>
     <Link className="button button-outline" to="/matches">{t("Browse open matches")}</Link>
   </Feedback>
@@ -75,7 +75,7 @@ function Detail({ id }: { id: string }) {
         <div className="section-heading"><h2>{t("Player places")}</h2><span className="pill">{t("10-player match")}</span></div>
         <MatchPlaces match={data} pitch />
         <ul className="match-legend"><li><span className="legend-paid">✓</span> {t("Paid")}</li><li><span className="legend-held">…</span> {t("Held")}</li><li><span className="legend-free">+</span> {t("Unallocated")}</li></ul>
-        <div className="match-card-line"><strong>{data.paid_count}{t("/10 paid")}</strong><span className="muted">{data.held_count}{t("/10 held ·")} {data.remaining_places} {t("places left")}</span></div>
+        <div className="match-card-line"><strong>{data.paid_count}{t("/10 paid")}</strong><span className="muted">{data.held_count}{t("/10 held ·")} {counted(data.remaining_places, 'places left', 'places left')}</span></div>
         <progress className="match-progress" aria-label={t("Paid players")} max={10} value={data.paid_count} />
         <Link className="text-link table-link" to={`/facilities/${data.facility_id}`}>{data.facility_name}</Link>
       </section>

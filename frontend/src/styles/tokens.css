@@ -1,0 +1,165 @@
+:root {
+  color-scheme: light;
+
+  /* Brand constants */
+  --lime: #d0fa32;
+  --lime-hover: #dcff5c;
+  --lime-press: #b9e11c;
+  --night: #0b0b0c;
+  --night-surface: #1c1c1e;
+  --night-green: #18271c;
+  --chalk: #f5f5f7;
+  --chalk-muted: #b4b4ba;
+  --chalk-soft: #dedee3;
+  --chalk-dim: #8e8e95;
+  --white: #ffffff;
+  --night-green-2: #1d2f22;
+  --pitch-chalk: #8e8e93;
+  --glass: #1c1c1ea6;
+  --radius-stage: clamp(28px, 3vw, 44px);
+  --bar: #1c1c1eeb;
+  --soft-on-night: #2c2c2e80;
+  --lime-deep: #7a9c12;
+  --lime-ink: #5a7400;
+  --ball-glow: #35533a;
+  --ball-deep: #101511;
+  --danger-solid: #a12a1e;
+  --danger-solid-hover: #7e1f15;
+  --avatar-mint: #cfe3c3;
+  --avatar-sky: #dcdce1;
+  --avatar-violet: #2f3b31;
+  --heat-low: #dfe8c5;
+  --heat-mid: #a9c955;
+  --heat-high: #24502f;
+
+  /* Transparent steps, for scrims and hairlines on photographs */
+  --night-a95: #0b0b0cf2;
+  --night-a85: #0b0b0cd9;
+  --night-a75: #0b0b0cbf;
+  --night-a60: #0b0b0c99;
+  --night-a45: #0b0b0c73;
+  --night-a35: #0b0b0c59;
+  --night-a25: #0b0b0c40;
+  --night-a15: #0b0b0c26;
+  --chalk-a60: #f5f5f799;
+  --chalk-a45: #f5f5f773;
+  --chalk-a25: #f5f5f740;
+  --chalk-a15: #f5f5f726;
+  --chalk-a10: #f5f5f71a;
+
+  /* Theme roles */
+  --bg: #eef0f4;
+  --glow: #dfe5f1;
+  --stage: radial-gradient(52% 70% at 34% 52%, #ffffff, transparent), linear-gradient(160deg, #dde3ee, #eef1f6 55%, #e3e8f1);
+  --frost: #ffffffc7;
+  --edge: #ffffff99;
+  --ball-shadow: #27324a59;
+  --surface: #ffffff;
+  --sunken: #e1e4eb;
+  --raised: #ffffff;
+  --text: #1d1d1f;
+  --muted: #5f5f65;
+  --border: #d8dbe3;
+  --field-border: #7c7c82;
+  --strong: #1d1d1f;
+  --on-strong: #f5f5f7;
+  --strong-hover: #3a3a3c;
+  --soft: #e7eaf0;
+  --link: #1d1d1f;
+  --focus: #3f5d12;
+  /* Home headings darken towards their lower edge */
+  --fade-top: #5e5e64;
+  --fade-bottom: #0b0b0c;
+  --danger: #a12a1e;
+  --danger-bg: #fae4df;
+  --warning: #6f4a00;
+  --warning-bg: #f8e7bd;
+
+  /* Type */
+  /* vw caps keep headings on screen when a phone uses very large text */
+  --step--2: .75rem;
+  --step--1: .8125rem;
+  --text-s: .875rem;
+  --text-m: .9375rem;
+  --step-0: 1rem;
+  --text-l: 1.0625rem;
+  --step-1: 1.1875rem;
+  --step-2: clamp(1.375rem, 1.2rem + .6vw, 1.625rem);
+  --step-3: clamp(1.75rem, 1.4rem + 1.4vw, 2.375rem);
+  --step-4: min(clamp(2.375rem, 1.6rem + 3.2vw, 4.25rem), 12.4vw);
+  --step-5: min(clamp(2.5rem, 1.4rem + 4.4vw, 5.25rem), 11.6vw);
+  --weight-head: 560;
+
+  /* Space, grid, shape */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
+  --gutter: clamp(16px, 4vw, 64px);
+  --container: 1680px;
+  --section: clamp(72px, 8vw, 128px);
+  --header: 72px;
+  --tabbar: 0px;
+  --radius: 28px;
+  --radius-m: 18px;
+  --radius-s: 12px;
+  --radius-xs: 4px;
+  --radius-photo: 22px;
+  --radius-pill: 999px;
+  --shadow-raised: 0 1px 2px #0000001f, 0 3px 10px #00000014;
+  --shadow-card: 0 1px 2px #1d2a440a, 0 10px 30px #1d2a440f;
+  --shadow-float: 0 20px 50px #1d2a442e;
+
+  /* Motion */
+  --fast: 180ms;
+  --medium: 520ms;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+
+  --font-brand: 'Inter Tight Variable', 'Inter Tight', system-ui, sans-serif;
+  /* San Francisco on Apple devices, Inter Tight everywhere else */
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter Tight Variable', 'Inter Tight', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --glow: #14161b;
+  --stage: radial-gradient(46% 64% at 34% 52%, #33363f, transparent), linear-gradient(160deg, #1b1d22, #121317 55%, #191b20);
+  --frost: #2c2c2ec7;
+  --edge: #ffffff14;
+  --ball-shadow: #000000b3;
+  --shadow-card: none;
+  --surface: #1c1c1e;
+  --sunken: #161618;
+  --raised: #3a3a3c;
+  --text: #f5f5f7;
+  --muted: #a1a1a8;
+  --border: #38383a;
+  --field-border: #8e8e93;
+  --strong: #f5f5f7;
+  --on-strong: #0b0b0c;
+  --strong-hover: #dcdce1;
+  --soft: #2c2c2e;
+  --link: #f5f5f7;
+  --focus: #d0fa32;
+  --fade-top: var(--chalk);
+  --fade-bottom: var(--chalk-dim);
+  --danger: #ffb4a8;
+  --danger-bg: #3a1f1b;
+  --warning: #f3d58c;
+  --warning-bg: #382d14;
+  --shadow-float: 0 18px 50px #000000a0;
+}
+
+@media (max-width: 768px) {
+  :root { --header: 60px; --tabbar: 80px; }
+}

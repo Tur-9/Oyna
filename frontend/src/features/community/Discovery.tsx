@@ -1,4 +1,4 @@
-import { t } from '../../shared/i18n'
+import { counted, t } from '../../shared/i18n'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Feedback } from '../../shared/Feedback'
@@ -28,14 +28,14 @@ export function DirectoryPagination<T>({ result, params }: { result: Page<T>; pa
   </nav>
 }
 
-export function DirectoryFilters({ params, submit, label = 'Search by name' }: {
+export function DirectoryFilters({ params, submit, label = t("Search by name") }: {
   params: URLSearchParams; submit: (filters: URLSearchParams) => void; label?: string
 }) {
   const { cities, sports } = useTaxonomy()
   const [value, setValue] = useState(Object.fromEntries(queryKeys.map(key => [key, params.get(key) ?? ''])))
   const set = (name: string, input: string) => setValue(previous => ({ ...previous, [name]: input }))
   const listError = cities.result.status === 'error' || sports.result.status === 'error'
-  return <form className="surface community-filters" onSubmit={event => {
+  return <form className="search-panel community-filters" onSubmit={event => {
     event.preventDefault()
     submit(new URLSearchParams(Object.entries(value).map(([key, val]) => [key, val.trim()]).filter(([, val]) => val)))
   }}>
@@ -58,7 +58,7 @@ export function DirectoryFilters({ params, submit, label = 'Search by name' }: {
       </optgroup>)}
     </select>}</Field>
     <div className="action-row">
-      <button type="submit" className="button button-primary">{t("Apply filters")}</button>
+      <button type="submit" className="button button-forest">{t("Apply filters")}</button>
       <button type="button" className="button button-outline" onClick={() => {
         setValue(Object.fromEntries(queryKeys.map(key => [key, ''])))
         submit(new URLSearchParams())
@@ -71,7 +71,7 @@ export function DirectoryFilters({ params, submit, label = 'Search by name' }: {
 function PlayerDirectory({ query }: { query: URLSearchParams }) {
   const players = useResource<Page<Profile>>(`/community/players/?${query}`)
   return <ResourcePanel resource={players} label={t("players")}>{result => result.results.length ?
-    <><p className="directory-count">{result.count} {result.count === 1 ? t("player") : t("players")}</p>
+    <><p className="directory-count">{counted(result.count, 'player', 'players')}</p>
       <div className="community-grid">{result.results.map(player => <PlayerCard key={player.id} player={player} />)}</div>
       <DirectoryPagination result={result} params={query} /></> :
     <Feedback title={t("No players found")}><p>{t("Try changing the filters.")}</p></Feedback>}
@@ -81,7 +81,7 @@ function PlayerDirectory({ query }: { query: URLSearchParams }) {
 function TeamDirectory({ query }: { query: URLSearchParams }) {
   const teams = useResource<Page<Team>>(`/community/teams/?${query}`)
   return <ResourcePanel resource={teams} label={t("teams")}>{result => result.results.length ?
-    <><p className="directory-count">{result.count} {result.count === 1 ? t("team") : t("teams")}</p>
+    <><p className="directory-count">{counted(result.count, 'team', 'teams')}</p>
       <div className="community-grid">{result.results.map(team => <TeamCard key={team.id} team={team} />)}</div>
       <DirectoryPagination result={result} params={query} /></> :
     <Feedback title={t("No teams found")}><p>{t("Try changing the filters.")}</p></Feedback>}
@@ -93,11 +93,10 @@ export function CommunityPage({ kind }: { kind: 'players' | 'teams' }) {
   const player = session.status === 'authenticated' && session.user.role === 'PLAYER'
   const [query, setQuery] = useSearchParams()
   const filterKey = queryKeys.map(key => query.get(key)).join('|')
-  return <CommunityShell>
-    <CommunityHeading label={t("OYNA / COMMUNITY")} title={kind === 'teams' ? t("Find your team") : t("Find people to play with")}>
+  return <CommunityShell head={<CommunityHeading photo={kind === 'teams' ? 'court5' : 'keeper'} title={kind === 'teams' ? t("Find your team") : t("Find people to play with")}>
       <p>{kind === 'teams' ? t("Browse clubs by sport, city and playing level.") : t("Meet players who share your sport, schedule and playing level.")}</p>
       {player && <Link className="button button-primary" to={kind === 'teams' ? '/community/teams/new' : '/community/profile'}>{kind === 'teams' ? t("Create a team") : t("Edit my player profile")}</Link>}
-    </CommunityHeading>
+    </CommunityHeading>}>
     <DirectoryFilters key={kind + filterKey} params={query} submit={setQuery} />
     {kind === 'teams' ? <TeamDirectory query={query} /> : <PlayerDirectory query={query} />}
   </CommunityShell>

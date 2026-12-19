@@ -6,9 +6,11 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { calendarDay, money } from '../../shared/almaty'
 import { Feedback, LocationPin } from '../../shared/Feedback'
 import { useResource } from '../../shared/useResource'
+import { BookingSteps } from '../bookings/BookingSteps'
 import { DateControl, SlotStatus, SlotTime } from './Calendar'
+import { DayStrip } from './DayStrip'
 import { VenueRate } from './Facilities'
-import { VenueImage } from '../../shared/VenueImage'
+import { isIllustrative, VenueImage } from '../../shared/VenueImage'
 import type { Calendar, Detail } from './types'
 
 const MapCanvas = lazy(() => import('./MapCanvas').then(module => ({ default: module.MapCanvas })))
@@ -17,9 +19,10 @@ function Gallery({ detail }: { detail: Detail }) {
   const [index, setIndex] = useState(0)
   const photos = detail.photos.length ? detail.photos : [{ url: null, alt_text: '', credit: null }]
   const photo = photos[index] ?? photos[0]
-  return <div className="gallery" aria-label={t("Venue gallery")}>
+  return <div className="gallery" role="group" aria-label={t("Venue gallery")}>
     <div className="gallery-main">
-      <VenueImage key={photo.url} url={photo.url} alt={detail.is_sample ? t(photo.alt_text) : photo.alt_text} priority />
+      <VenueImage key={photo.url} url={photo.url} alt={detail.is_sample ? t(photo.alt_text) : photo.alt_text} priority large />
+      {isIllustrative(photo.url) && <span className="gallery-note">{t("Illustrative photo")}</span>}
       {photos.length > 1 && <span className="gallery-count" aria-live="polite">{index + 1} / {photos.length}</span>}
     </div>
     {photo.credit && <p className="venue-photo-credit">
@@ -96,7 +99,7 @@ export function FacilityDetailPage() {
   if (result.status === 'loading') return <div className="detail-loading" role="status">
     <p>{t("Loading venue…")}</p><div className="skeleton" aria-hidden="true"><div /><span /><span /></div>
   </div>
-  if (result.status === 'error') return <Feedback title={result.error.status === 404 ? t("Venue not found") : t("Venue unavailable")} error>
+  if (result.status === 'error') return <Feedback page title={result.error.status === 404 ? t("Venue not found") : t("Venue unavailable")} error>
     <p>{result.error.status === 404 ? t("This venue may have been moved or unpublished.") : result.error.message}</p>
     {result.error.status !== 404 && <button className="button button-outline" onClick={retry}>{t("Try again")}</button>}
     <Link className="button button-outline" to="/facilities">{t("Back to venues")}</Link>
@@ -104,12 +107,13 @@ export function FacilityDetailPage() {
   const venue = result.data
   const catalogBack = typeof state?.catalogBack === 'string' && state.catalogBack.startsWith('/facilities?')
     ? state.catalogBack : '/facilities'
+  const chooseDay = (day: string) => setParams({ date: day }, { state })
   return <div className="facility-detail">
     <Link className="text-link back-link" to={catalogBack}>{t("All venues")}</Link>
     <div className="detail-heading">
       <div>
-        <div className="flex flex-wrap gap-2">{venue.sports.map(sport => <span className="pill" key={sport.slug}>{t(sport.name)}</span>)}{venue.is_sample && <span className="pill pill-pending">{t("Sample venue")}</span>}</div>
         <h1>{venue.name}</h1>
+        <div className="detail-tags">{venue.sports.map(sport => <span className="pill" key={sport.slug}>{t(sport.name)}</span>)}{venue.is_sample && <span className="pill pill-pending">{t("Sample venue")}</span>}</div>
         <p className="venue-address"><LocationPin /> {t(venue.city.name)} · {venue.address}</p>
       </div>
       <VenueRate venue={venue} />
@@ -117,14 +121,16 @@ export function FacilityDetailPage() {
     <div className="detail-grid">
       <Gallery key={venue.id} detail={venue} />
       <section className="surface detail-panel availability-panel" aria-labelledby="availability-title">
-        <div><span className="eyebrow">{t("ASIA / ALMATY")}</span><h2 id="availability-title">{t("Availability")}</h2></div>
-        {venue.opens_at && venue.closes_at && <p className="muted">{t("Daily hours ·")} {venue.opens_at}–{venue.closes_at}</p>}
+        <div className="availability-head"><h2 id="availability-title">{t("Availability")}</h2>
+          {venue.opens_at && venue.closes_at && <p className="muted">{t("Daily hours ·")} {venue.opens_at}–{venue.closes_at}</p>}</div>
         {venue.source_url ? <>
           <p>{t("Contact the venue directly for bookings and current prices.")}</p>
           {venue.source_note && <p className="muted">{venue.source_note}</p>}
           <a className="button button-primary" href={venue.source_url} target="_blank" rel="noopener noreferrer">{t("Venue website (new tab)")}</a>
         </> : <>
-          <DateControl date={date} onChange={day => setParams({ date: day }, { state })} />
+          <BookingSteps current={1} />
+          <DayStrip value={date} onChange={chooseDay} label={t("Day")} />
+          <DateControl date={date} onChange={chooseDay} />
           <Schedule key={`${venue.id}-${date}`} id={venue.id} date={date} />
         </>}
       </section>

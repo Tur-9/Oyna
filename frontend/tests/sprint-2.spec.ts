@@ -48,6 +48,7 @@ test('US-03 catalog filters by city, sport, price, date and availability and kee
   await page.goto('/facilities')
   await expect(page.getByText('20 venues')).toBeVisible()
   await page.getByLabel('Search venue').fill('medeU')
+  await page.getByRole('button', { name: 'Advanced filters' }).click()
   await page.getByLabel('City', { exact: true }).selectOption('almaty')
   await page.getByLabel('Sport', { exact: true }).selectOption('football')
   await page.getByLabel('Min hourly price (₸)').fill('8000')

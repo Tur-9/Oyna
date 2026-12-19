@@ -30,7 +30,7 @@ function WeeklySchedule({ rules, edit }: { rules: Rule[]; edit: (rule: Rule) => 
     {days.map((day, index) => {
       const dayRules = rules.filter(rule => rule.weekday === index)
       return <div className={`pricing-day ${index > 4 ? 'pricing-weekend' : ''}`} key={day}>
-        <h3>{day}</h3>
+        <h3>{t(day)}</h3>
         <div className="pricing-windows">
           {dayRules.length === 0 && <p className="muted">{t("Base rate")}</p>}
           {dayRules.map(rule => <button className={`pricing-window ${rule.enabled ? '' : 'pricing-disabled'}`} key={rule.id} onClick={() => edit(rule)}>
@@ -178,7 +178,7 @@ function PricingContent() {
   const venues = useResource<OwnedFacility[]>('/owner/facilities/')
   const [params, setParams] = useSearchParams()
   return <>
-    <div className="business-intro"><span className="eyebrow">{t("OYNA BUSINESS")}</span><h1>{t("Pricing")}</h1>
+    <div className="business-intro"><h1>{t("Pricing")}</h1>
       <p className="muted">{t("Manage base, peak and off-peak rates for private reservations.")}</p></div>
     <ResourcePanel resource={venues} label={t("facilities")}>{items => {
       if (!items.length) return <Feedback title={t("No facilities to price")} />

@@ -3,7 +3,9 @@ import { useId, useRef, useState } from 'react'
 import type { ComponentProps, FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../../shared/api'
+import { Arrow } from '../../shared/Arrow'
 import { Feedback } from '../../shared/Feedback'
+import { Photo } from '../../shared/Photo'
 import { roleLabels, useSession } from './Session'
 import type { User } from './Session'
 
@@ -13,11 +15,20 @@ function AuthField({ label, errors, hint, ...props }: ComponentProps<'input'> & 
   hint?: string
 }) {
   const id = useId()
+  const [shown, setShown] = useState(false)
+  const isPassword = props.type === 'password'
   const feedbackId = errors?.length || hint ? `${id}-feedback` : undefined
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <input {...props} id={id} aria-invalid={errors?.length ? true : undefined} aria-describedby={feedbackId} />
+      <div className={isPassword ? 'password-field' : undefined}>
+        <input {...props} type={isPassword && shown ? 'text' : props.type} id={id} aria-invalid={errors?.length ? true : undefined} aria-describedby={feedbackId} />
+        {isPassword && <button className="icon-button password-toggle" type="button" aria-pressed={shown} aria-controls={id} aria-label={t("Show password")} onClick={() => setShown(value => !value)}>
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{shown && <path d="M4 20 20 4" />}
+          </svg>
+        </button>}
+      </div>
       {errors?.length
         ? <div className="field-error" id={feedbackId}>{errors.map(validateMessage).join(' ')}</div>
         : hint && <div className="field-hint" id={feedbackId}>{t(hint)}</div>}
@@ -74,13 +85,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   return (
     <section className="auth-layout">
       <aside className="auth-art" aria-hidden="true">
-        <div className="auth-art-copy">
-          <span className="eyebrow">{t("ALMATY / FOOTBALL COMMUNITY")}</span>
-          <p>{t("Find your pitch.")}<br /><strong>{t("Find your people.")}</strong></p>
-        </div>
+        <Photo name="walk" sizes="(max-width: 900px) 100vw, 50vw" priority />
+        <p>{t("Find your pitch.")}<br />{t("Play your rules.")}</p>
       </aside>
       <div className="auth-panel">
-        <span className="eyebrow">{t("OYNA ACCOUNT")}</span>
         <h1>{isRegister ? t("Create your account") : t("Welcome back")}</h1>
         <p className="muted">{isRegister ? t("Join Oyna as a player or a venue owner.") : t("Sign in to your Oyna account.")}</p>
         {session.status === 'error' && (
@@ -153,7 +161,7 @@ export function ProfilePage() {
 
   if (session.status === 'loading') return <Feedback title={t("Checking your session…")} />
   if (session.status === 'error') return (
-    <Feedback title={t("Session unavailable")} error>
+    <Feedback page title={t("Session unavailable")} error>
       <p>{session.message}</p>
       <button className="button button-outline" onClick={retry}>{t("Try again")}</button>
     </Feedback>
@@ -165,16 +173,15 @@ export function ProfilePage() {
     <section className={`profile-layout ${user.role === 'PLAYER' ? 'profile-player' : ''}`}>
       {user.role !== 'PLAYER' && (
         <aside className="workspace">
-          <span className="brand" aria-label={t("Oyna")}>{t("oyna")}<span>.</span></span>
           <span className="eyebrow">{user.role === 'OWNER' ? t("OYNA BUSINESS") : t("OYNA ADMIN")}</span>
           <span className="workspace-current">{t("Account overview")}</span>
         </aside>
       )}
       <div className="profile-content">
-        <span className="eyebrow">{user.role === 'PLAYER' ? t("OYNA / PLAY") : t("WORKSPACE")}</span>
         <h1>{user.role === 'PLAYER' ? t("My account") : t("Account overview")}</h1>
         <div className="profile-card">
-          <div className="flex flex-wrap items-center gap-3">
+          {user.role === 'PLAYER' && <Photo name="corner" className="profile-photo" sizes="(max-width: 700px) 100vw, 40vw" />}
+          <div className="profile-name">
             <h2>{user.display_name}</h2>
             <span className="pill">{t(roleLabels[user.role])}</span>
           </div>
@@ -190,10 +197,12 @@ export function ProfilePage() {
             )}
           </dl>
           {error && <p className="message message-error" role="alert">{error}</p>}
-          <div className="flex flex-wrap gap-3">
+          <div className="profile-actions">
             {user.role === 'OWNER' && <Link className="button button-primary" to="/owner">{t("Open Oyna Business")}</Link>}
             {user.role === 'ADMIN' && <Link className="button button-primary" to="/admin/owners">{t("Open review queues")}</Link>}
-            {user.role === 'PLAYER' && <><Link className="button button-primary" to="/facilities">{t("Explore pitches")}</Link><Link className="button button-outline" to="/participations">{t("My matches")}</Link><Link className="button button-outline" to="/community/profile">{t("My player profile")}</Link><Link className="button button-outline" to="/splits">{t("My booking splits")}</Link></>}
+            {user.role === 'PLAYER' && <><Link className="button button-primary" to="/facilities">{t("Explore pitches")}<Arrow /></Link>
+              <nav className="profile-links" aria-label={t("My account")}><Link to="/bookings">{t("My bookings")}<Arrow /></Link><Link to="/participations">{t("My matches")}<Arrow /></Link>
+                <Link to="/splits">{t("My booking splits")}<Arrow /></Link><Link to="/community/profile">{t("My player profile")}<Arrow /></Link></nav></>}
             <button className="button button-outline" onClick={signOut} disabled={pending}>{pending ? t("Signing out…") : t("Sign out")}</button>
           </div>
         </div>

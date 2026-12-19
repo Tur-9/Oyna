@@ -1,41 +1,23 @@
-import { t, tf } from '../../shared/i18n'
+import { counted, t, tf } from '../../shared/i18n'
+import { HomeCommunity } from '../community/HomeCommunity'
 import { MatchPreview } from '../matches/Discovery'
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { money } from '../../shared/almaty'
 import { Feedback, LocationPin } from '../../shared/Feedback'
 import { RequestError } from '../../shared/Form'
 import { useResource } from '../../shared/useResource'
-import { Search, searchKeys } from './Search'
+import { HomeHero } from './HomeHero'
+import { QuickStart } from './QuickStart'
+import { extraKeys, phone, Search, searchKeys } from './Search'
 import type { Facility, Lookup, Page } from './types'
 
+import { Arrow } from '../../shared/Arrow'
+import { PitchLine, Reveal } from '../../shared/motion'
+import { Photo } from '../../shared/Photo'
 import { VenueImage } from '../../shared/VenueImage'
 
 const CatalogMap = lazy(() => import('./CatalogMap'))
-
-function FacilityCard({ venue, date, priority, catalogBack }: { venue: Facility; date: string | null; priority: boolean; catalogBack: string }) {
-  const to = `/facilities/${venue.id}${date ? `?date=${encodeURIComponent(date)}` : ''}`
-  const football = venue.sports.some(sport => sport.slug === 'football')
-  return (
-    <article className="venue-card">
-      <Link to={to} state={{ catalogBack }} tabIndex={-1} aria-hidden="true" className="venue-image">
-        <VenueImage url={venue.cover_photo_url} priority={priority} />
-      </Link>
-      <div className="venue-body">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div className="flex flex-wrap gap-2">{venue.sports.map((sport) => <span className="pill" key={sport.slug}>{t(sport.name)}</span>)}</div>
-          {venue.is_sample && <span className="sample-tag">{t("Sample venue")}</span>}
-        </div>
-        <h3>{venue.name}</h3>
-        <p className="venue-address"><LocationPin /> <span>{t(venue.city.name)} · {venue.address}</span></p>
-        <div className="venue-actions">
-          <VenueRate venue={venue} />
-          <Link className="button button-outline" to={to} state={{ catalogBack }} aria-label={tf(football ? "View pitch: {0}" : "View venue: {0}", venue.name)}>{t(football ? "View pitch" : "View venue")}</Link>
-        </div>
-      </div>
-    </article>
-  )
-}
 
 export function VenueRate({ venue }: { venue: Facility }) {
   return <p className="venue-price">
@@ -43,6 +25,28 @@ export function VenueRate({ venue }: { venue: Facility }) {
       ? <span>{t("Ask the venue for prices")}</span>
       : <>{money(venue.hourly_price_kzt)} <span>{t(venue.source_url ? "listed / hour" : "base / hour")}</span></>}
   </p>
+}
+
+function FacilityCard({ venue, date, priority, catalogBack, featured = false }: { venue: Facility; date: string | null; priority: boolean; catalogBack?: string; featured?: boolean }) {
+  const to = `/facilities/${venue.id}${date ? `?date=${encodeURIComponent(date)}` : ''}`
+  const football = venue.sports.some(sport => sport.slug === 'football')
+  return (
+    <article className={`venue-card ${featured ? 'venue-card-featured' : ''}`}>
+      <Link to={to} state={{ catalogBack }} tabIndex={-1} aria-hidden="true" className="venue-image">
+        <VenueImage url={venue.cover_photo_url} priority={priority} large={featured} />
+      </Link>
+      <div className="venue-body">
+        <div className="venue-title">
+          <h3>{venue.name}</h3>
+          <Link className="round-link" to={to} state={{ catalogBack }} aria-label={tf(football ? "View pitch: {0}" : "View venue: {0}", venue.name)}><Arrow /></Link>
+        </div>
+        <VenueRate venue={venue} />
+        <p className="venue-address"><LocationPin /> <span>{t(venue.city.name)} · {venue.address}</span></p>
+        <p className="venue-meta"><span>{venue.sports.map(sport => t(sport.name)).join(' · ')}</span>
+          {venue.is_sample && <span className="sample-tag">{t("Sample venue")}</span>}</p>
+      </div>
+    </article>
+  )
 }
 
 function VenueList({ params, featured = false }: { params: URLSearchParams; featured?: boolean }) {
@@ -54,7 +58,8 @@ function VenueList({ params, featured = false }: { params: URLSearchParams; feat
     if (value) search.set(key, value)
   }
   search.set('page', String(page))
-  if (featured) search.set('page_size', '3')
+  // The home page leads with football; every other sport is one tap away in the sport list above.
+  if (featured) { search.set('page_size', '3'); search.set('sport', 'football') }
   const { result, retry } = useResource<Page>(`/facilities/?${search}`)
   const filtered = searchKeys.some((key) => params.has(key) && key !== 'sort')
   function pageLink(index: number) {
@@ -77,7 +82,7 @@ function VenueList({ params, featured = false }: { params: URLSearchParams; feat
     return (
       <div role="status">
         <span className="sr-only">{t("Loading venues…")}</span>
-        <div className="venue-grid" aria-hidden="true">
+        <div className={featured ? "venue-stage" : "venue-grid"} aria-hidden="true">
           {[1, 2, 3].map((item) => <div className="skeleton" key={item}><div /><span /><span /></div>)}
         </div>
       </div>
@@ -92,8 +97,10 @@ function VenueList({ params, featured = false }: { params: URLSearchParams; feat
   }
   return (
     <>
-      {!featured && <p className="result-count" role="status">{count} {count === 1 ? t("venue") : t("venues")}</p>}
-      <div className="venue-grid">{results.map((venue, index) => <FacilityCard key={venue.id} venue={venue} date={params.get('date')} priority={index === 0} catalogBack={pageLink(page)} />)}</div>
+      {!featured && <p className="result-count" role="status">{counted(count, 'venue', 'venues')}</p>}
+      {featured
+        ? <Reveal kind="wipe" className="venue-stage">{results.map(venue => <FacilityCard key={venue.id} venue={venue} date={null} priority={false} featured />)}</Reveal>
+        : <div className="venue-grid">{results.map((venue, index) => <FacilityCard key={venue.id} venue={venue} date={params.get('date')} priority={index < 2} catalogBack={pageLink(page)} />)}</div>}
       {!featured && (previous || next) && <nav className="pagination" aria-label={t("Catalog pages")}>
         {previous && <Link className="button button-outline" to={pageLink(page - 1)}>{t("Previous")}</Link>}
         <span>{t("Page")} {page}</span>
@@ -120,20 +127,22 @@ export function CatalogPage() {
       results.current?.focus({ preventScroll: true })
     }
   }, [location])
+  const [expanded, setExpanded] = useState(() => extraKeys.some(key => params.has(key)) && !phone())
   const formKey = JSON.stringify(searchKeys.map(key => params.get(key)))
   return (
     <section className="catalog">
-      <div className="page-intro">
-        <span className="eyebrow">{t("KAZAKHSTAN / SPORTS")}</span>
-        <h1>{t("Sports venues")}</h1>
-        <p className="muted">{t("Compare sports venues, hourly prices and available times.")}</p>
-      </div>
-      <Search key={formKey} params={params} sports={sports} />
-      <section ref={results} tabIndex={-1} aria-labelledby="catalog-venue-heading">
+      <header className="photo-head photo-head-catalog">
+        <Photo name="street" className="photo-head-image" priority />
+        <div className="photo-head-copy"><h1>{t("Sports venues")}</h1>
+          <p>{t("Compare sports venues, hourly prices and available times.")}</p></div>
+      </header>
+      <SportChips params={params} sports={sports} />
+      <Search key={formKey} params={params} sports={sports} expanded={expanded} setExpanded={setExpanded} />
+      <section ref={results} tabIndex={-1} aria-labelledby="catalog-venue-heading" className="catalog-results">
         <h2 id="catalog-venue-heading" className="sr-only">{t("Venue results")}</h2>
-        <nav className="venue-view-switch" aria-label={t("Catalog view")}>
-          <Link className="button button-outline" to={listUrl} aria-current={mapView ? undefined : 'page'}>{t("List")}</Link>
-          <Link className="button button-outline" to={`/facilities?${mapParams}`} aria-current={mapView ? 'page' : undefined}>{t("Map")}</Link>
+        <nav className="booking-tabs venue-view-switch" aria-label={t("Catalog view")}>
+          <Link to={listUrl} aria-current={mapView ? undefined : 'page'}>{t("List")}</Link>
+          <Link to={`/facilities?${mapParams}`} aria-current={mapView ? 'page' : undefined}>{t("Map")}</Link>
         </nav>
         {mapView
           ? <Suspense fallback={<p className="muted" role="status">{t("Loading map…")}</p>}><CatalogMap params={params} listUrl={listUrl} /></Suspense>
@@ -146,42 +155,58 @@ export function CatalogPage() {
 
 export function HomePage({ showOwnerCta }: { showOwnerCta: boolean }) {
   const params = new URLSearchParams()
-  const sports = useResource<Lookup[]>('/sports/')
   return (
-    <>
-      <section className="hero">
-        <div className="hero-copy">
-          <span className="eyebrow hero-eyebrow"><span aria-hidden="true" /> {t("KAZAKHSTAN / SPORTS COMMUNITY")}</span>
-          <h1>{t("Find your pitch.")}<br /><strong>{t("Find your people.")}</strong></h1>
-          <p>{t("Find a venue for your next game, join open football matches or meet local teammates.")}</p>
+    <div className="home bleed">
+      <HomeHero />
+      <div className="home-flow">
+        <PitchLine />
+        <section className="home-section home-venues" aria-labelledby="home-venues-title">
+          <div className="home-inner">
+            <QuickStart />
+            <div className="section-heading">
+              <h2 id="home-venues-title">{t("Football pitches")}</h2>
+              <Link className="text-link" to="/facilities">{t("All venues")}<Arrow diagonal /></Link>
+            </div>
+            <VenueList params={params} featured />
+          </div>
+        </section>
+        <section className="home-section home-matches">
+          <div className="home-inner">
+            <MatchPreview stage />
+          </div>
+        </section>
+        <HomeCommunity />
+      </div>
+      <section className="final-call">
+        <Photo name="floodlight" className="final-call-image" />
+        <div className="final-call-copy">
+          <h2><span>{t("Stop watching.")}</span> <span>{t("Time to play.")}</span></h2>
           <div className="action-row">
-            <Link className="button button-primary" to="/facilities">{t("Find a venue")}</Link>
-            <Link className="button hero-secondary" to="/matches">{t("Join a match")}</Link>
-            <Link className="button hero-secondary" to="/community/teams">{t("Find a team")}</Link>
+            <Link className="button button-primary button-large" to="/facilities?available=true">{t("Book a pitch")}<Arrow /></Link>
+            <Link className="button button-ghost button-large" to="/community/players">{t("Find teammates")}</Link>
           </div>
         </div>
       </section>
-      <Search compact params={params} sports={sports} />
-      <section className="home-venues" aria-labelledby="home-venues-title">
-        <div className="section-heading">
-          <div><span className="eyebrow">{t("WHERE TO PLAY")}</span><h2 id="home-venues-title">{t("Explore sports venues")}</h2></div>
-          <Link className="text-link" to="/facilities">{t("All venues")}</Link>
-        </div>
-        <SportLinks sports={sports} />
-        <VenueList params={params} featured />
-      </section>
-      <MatchPreview />
       {showOwnerCta && <section className="owner-cta">
         <div><h2>{t("Own a sports venue?")}</h2><p>{t("Create an Oyna venue owner account.")}</p></div>
-        <Link className="button button-primary" to="/register?role=owner">{t("Create owner account")}</Link>
+        <Link className="button button-forest" to="/register?role=owner">{t("Create owner account")}<Arrow /></Link>
       </section>}
-    </>
+    </div>
   )
 }
 
-function SportLinks({ sports }: { sports: ReturnType<typeof useResource<Lookup[]>> }) {
+function SportChips({ params, sports }: { params: URLSearchParams; sports: ReturnType<typeof useResource<Lookup[]>> }) {
   if (sports.result.status !== 'ready') return null
-  return <nav className="sport-strip" aria-label={t('Browse sports')}>
-    {sports.result.data.map(sport => <Link key={sport.slug} className="pill" to={`/facilities?sport=${sport.slug}`}>{t(sport.name)}</Link>)}
+  const current = params.get('sport') ?? ''
+  const link = (sport: string) => {
+    const query = new URLSearchParams(params)
+    query.delete('page')
+    if (sport) query.set('sport', sport)
+    else query.delete('sport')
+    return query.size ? `/facilities?${query}` : '/facilities'
+  }
+  return <nav className="chips" aria-label={t('Browse sports')}>
+    <Link to={link('')} aria-current={current ? undefined : 'true'}>{t("All sports")}</Link>
+    {sports.result.data.map(sport => <Link key={sport.slug} to={link(sport.slug)} aria-current={current === sport.slug ? 'true' : undefined}>{t(sport.name)}</Link>)}
   </nav>
 }

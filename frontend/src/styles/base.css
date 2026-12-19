@@ -1,0 +1,75 @@
+html { scroll-padding-block: calc(var(--header) + 16px) calc(var(--tabbar) + 16px); -webkit-text-size-adjust: 100%; }
+body { min-width: 0; font-size: var(--step-0); -webkit-font-smoothing: antialiased; }
+button { cursor: pointer; }
+button:disabled, fieldset:disabled button { cursor: wait; opacity: .6; }
+fieldset { min-inline-size: 0; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+main:focus { outline: none; }
+::selection { background: var(--lime); color: var(--night); }
+h1, h2, h3 { font-weight: var(--weight-head); letter-spacing: -.024em; line-height: 1.04; text-wrap: balance; overflow-wrap: break-word; }
+h1 { font-size: var(--step-4); }
+h2 { font-size: var(--step-3); }
+h3 { font-size: var(--step-1); letter-spacing: -.014em; line-height: 1.2; }
+p { line-height: 1.5; text-wrap: pretty; }
+strong { font-weight: 600; }
+.muted { color: var(--muted); }
+/* Only for labels that carry data (a status, a request type), never as decoration above a heading. */
+.eyebrow { display: block; color: var(--muted); font-size: var(--step--1); font-weight: 600; line-height: 1.4; }
+.preserve-lines { white-space: pre-line; }
+
+.skip-link {
+  position: fixed; top: 8px; left: 8px; z-index: 100; clip-path: inset(50%);
+  padding: var(--space-3) var(--space-5); color: var(--night); background: var(--lime); border-radius: var(--radius-s); font-weight: 650;
+}
+.skip-link:focus { clip-path: none; }
+
+.surface { background: var(--surface); border: 0; border-radius: var(--radius); min-width: 0; }
+
+/*
+  One system for every page:
+  canvas > .stage (large tinted panel) > white cards > photographs with the inner radius.
+  A dark photograph always lives inside a rounded card, never across the full window.
+*/
+.stage, .photo-head, .hero, .final-call, .community-profile-head { border-radius: var(--radius-stage); }
+.stage { position: relative; display: grid; gap: clamp(var(--space-3), 1.4vw, var(--space-5)); padding: clamp(var(--space-3), 1.6vw, var(--space-6)); background: var(--stage); box-shadow: var(--shadow-card), inset 0 0 0 1px var(--edge); }
+.photo-card { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; min-height: 320px; padding: var(--space-4); border-radius: var(--radius); background: var(--night); }
+.photo-card img { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; }
+.glass-note { max-width: 26rem; padding: var(--space-4) var(--space-5); border-radius: var(--radius-photo); color: var(--chalk); background: var(--glass); box-shadow: inset 0 0 0 1px var(--chalk-a10); backdrop-filter: blur(24px) saturate(1.8); }
+
+/* Shared photographic page head */
+.photo-head { position: relative; isolation: isolate; overflow: hidden; background: var(--night); color: var(--chalk); box-shadow: inset 0 0 0 1px var(--chalk-a10);
+  min-height: clamp(220px, 24vw, 360px); margin-top: var(--space-3); display: flex; align-items: flex-end; }
+.photo-head-image { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+.photo-head::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, var(--night-a85) 0%, var(--night-a35) 70%, var(--night-a25) 100%); }
+.photo-head-copy { width: 100%; padding: clamp(var(--space-5), 2.6vw, var(--space-8));
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); column-gap: var(--space-9); row-gap: var(--space-4); align-items: end; }
+.photo-head h1 { font-size: var(--step-5); letter-spacing: -.026em; line-height: .94; }
+.photo-head-copy:has(> :nth-child(3)) h1 { grid-row: span 2; }
+.photo-head p { justify-self: end; padding: var(--space-4) var(--space-5); border-radius: var(--radius-photo); color: var(--chalk-soft); background: var(--glass); box-shadow: inset 0 0 0 1px var(--chalk-a10); backdrop-filter: blur(24px) saturate(1.8); }
+.photo-head .button { justify-self: start; }
+.photo-head-catalog .photo-head-image { object-position: 50% 40%; }
+.photo-head-matches .photo-head-image { object-position: 50% 78%; }
+.photo-head-court5 .photo-head-image { object-position: 50% 45%; }
+.photo-head-keeper .photo-head-image { object-position: 50% 22%; }
+.photo-head :focus-visible { outline-color: var(--lime); }
+
+.page-intro, .booking-heading, .business-intro { padding-block: clamp(var(--space-5), 3.4vw, var(--space-9)) clamp(var(--space-4), 2vw, var(--space-6)); }
+.page-intro p, .booking-heading > p, .business-intro p { margin-top: var(--space-3); max-width: 60ch; }
+.booking-heading h1:focus { outline: none; }
+
+/* States */
+.feedback { border-block: 1px solid var(--border); padding: clamp(var(--space-8), 7vw, 88px) var(--space-4); text-align: center; }
+.feedback :is(h1, h2) { font-size: var(--step-3); }
+.feedback p { color: var(--muted); margin-top: var(--space-2); }
+.feedback .button { margin: var(--space-5) var(--space-1) 0; }
+.feedback-error { border-color: var(--danger); }
+.feedback-error :is(h1, h2) { color: var(--danger); }
+.message { padding: 13px var(--space-4); border-radius: var(--radius-s); background: var(--soft); color: var(--link); margin: var(--space-3) 0; font-size: var(--text-m); font-weight: 520; }
+.message-error { background: var(--danger-bg); color: var(--danger); }
+.message-error button { color: inherit; text-decoration-color: currentColor; }
+.skeleton { overflow: hidden; min-width: 0; }
+.skeleton > div { width: 100%; aspect-ratio: 16 / 10; border-radius: var(--radius-photo); background: var(--sunken); }
+.skeleton > span { display: block; height: 16px; width: 62%; margin-top: var(--space-3); border-radius: var(--radius-xs); background: var(--sunken); }
+.skeleton > span:last-child { width: 38%; }
+.skeleton > * { animation: breathe 1.5s ease-in-out infinite alternate; }
+@keyframes breathe { to { background-color: var(--border); } }

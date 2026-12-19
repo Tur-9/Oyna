@@ -75,7 +75,7 @@ function FacilityForm({ venue, done, cancel }: { venue: OwnedFacility | null; do
         <Field label={t("Closing time")}>{id => <input id={id} name="closes" type="time" required defaultValue={venue?.closes_at ?? '22:00'} />}</Field>
         <div className="span-all">
           <fieldset className="sports-options"><legend>{t("Sports")}</legend>
-            {sportOptions.map((sport, index) => <label key={sport.id}><input type="checkbox" name="sport" value={sport.id} defaultChecked={venue ? venue.sport_ids.includes(sport.id) : index === 0} /> {sport.name}</label>)}
+            {sportOptions.map((sport, index) => <label key={sport.id}><input type="checkbox" name="sport" value={sport.id} defaultChecked={venue ? venue.sport_ids.includes(sport.id) : index === 0} /> {t(sport.name)}</label>)}
           </fieldset>
         </div>
         <div className="span-all"><Field label={t("Description")}>{id => <textarea id={id} name="description" rows={3} maxLength={5000} defaultValue={venue?.description} />}</Field></div>
@@ -262,7 +262,7 @@ function OwnerContent() {
   const openMatches = useResource<ResultPage<Match>>(overview ? '/owner/matches/?status=OPEN&page_size=1' : null)
 
   return <>
-    <div className="page-intro business-intro"><span className="eyebrow">{t("OYNA / BUSINESS")}</span><h1>{t(title)}</h1>
+    <div className="page-intro business-intro"><h1>{t(title)}</h1>
       <p className="muted">{isCalendar ? t("Publish times, adjust available slots and manage offline blocks.") : t("Manage your venues, verification and schedules.")}</p></div>
     {session.status === 'authenticated' && session.user.owner_status && !approved && <div className="message verification-banner">
       <div><ReviewStatus status={session.user.owner_status} /> <span>{t("Owner verification is required for scheduling. You can still prepare facility drafts.")}</span></div>

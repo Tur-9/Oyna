@@ -1,4 +1,4 @@
-import { t } from '../../shared/i18n'
+import { language, t } from '../../shared/i18n'
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -91,7 +91,7 @@ function OwnerMatchContent() {
   const [notice, setNotice] = useState<Match | null>(null)
   if (!approved) return <Feedback title={t("Owner verification required")}><p>{t("Approved owners can publish open matches.")}</p></Feedback>
   return <>
-    <div className="page-intro business-intro"><span className="eyebrow">{t("OYNA / BUSINESS")}</span><h1>{t("Open match management")}</h1><p className="muted">{t("Publish fixtures and track held and paid places at your facilities.")}</p></div>
+    <div className="page-intro business-intro"><h1>{t("Open match management")}</h1><p className="muted">{t("Publish fixtures and track held and paid places at your facilities.")}</p></div>
     <SandboxNotice />
     {notice && <p className="message" role="status">{t("Match published. Its slot is now held.")} <Link className="text-link" to={`/matches/${notice.id}`}>{t("View match")}</Link></p>}
     {facilities.result.status === 'ready' && <PublishForm venues={facilities.result.data.filter(venue => venue.is_active &&
@@ -103,7 +103,7 @@ function OwnerMatchContent() {
     <section className="surface workspace-panel">
       <div className="section-heading"><h2>{t("Your matches")}</h2>
         <Field label={t("Match status")}>{id => <select id={id} value={params.get('status') ?? ''} onChange={event => setParams(event.currentTarget.value ? { status: event.currentTarget.value } : {})}>
-          <option value="">{t("All statuses")}</option><option value="OPEN">{t("Open")}</option><option value="CONFIRMED">{t("Confirmed")}</option><option value="EXPIRED">{t("Expired")}</option>
+          <option value="">{t("All statuses")}</option><option value="OPEN">{language() === 'en' ? 'Open' : t("Open state")}</option><option value="CONFIRMED">{t("Confirmed")}</option><option value="EXPIRED">{t("Expired")}</option>
         </select>}</Field>
       </div>
       {matches.result.status === 'loading' && <BookingSkeleton label={t("Loading owner matches…")} compact />}

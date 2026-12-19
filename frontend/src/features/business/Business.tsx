@@ -32,11 +32,11 @@ export function BusinessLayout({ role, children }: { role: 'OWNER' | 'ADMIN'; ch
     return () => media.removeEventListener('change', revealActivePage)
   }, [pathname, session.status])
   if (session.status === 'loading') return <Feedback title={t("Checking your session…")} />
-  if (session.status === 'error') return <Feedback title={t("Session unavailable")} error>
+  if (session.status === 'error') return <Feedback page title={t("Session unavailable")} error>
     <p>{session.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" replace />
-  if (session.user.role !== role) return <Feedback title={t("Access restricted")} error>
+  if (session.user.role !== role) return <Feedback page title={t("Access restricted")} error>
     <p>{role === 'OWNER' ? t("This workspace requires a venue owner account.") : t("This workspace requires an admin account.")}</p>
     <Link to="/profile" className="button button-outline">{t("My account")}</Link>
   </Feedback>

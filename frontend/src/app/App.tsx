@@ -2,7 +2,7 @@ import { CommunityPage } from '../features/community/Discovery'
 import { DiscoveryPage } from '../features/matches/Discovery'
 import { MatchDetailPage } from '../features/matches/MatchDetail'
 import { ParticipationPage, PaymentPage } from '../features/matches/Payments'
-import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Component, Suspense, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthPage, ProfilePage } from '../features/accounts/AccountPages'
@@ -14,28 +14,29 @@ import { InboxLink } from '../features/operations/InboxLink'
 import { changeLanguage, language, t, tf } from '../shared/i18n'
 import type { Language } from '../shared/i18n'
 import { Feedback } from '../shared/Feedback'
+import { lazyPage, warmPages } from './lazyPage'
 
 
-const BookingDetailsPage = lazy(() => import('../features/bookings/History').then(module => ({ default: module.BookingDetailsPage })))
-const BookingsPage = lazy(() => import('../features/bookings/History').then(module => ({ default: module.BookingsPage })))
-const OwnerReservationsPage = lazy(() => import('../features/business/Reservations').then(module => ({ default: module.OwnerReservationsPage })))
-const AdminPage = lazy(() => import('../features/business/Admin').then(module => ({ default: module.AdminPage })))
-const OwnerPage = lazy(() => import('../features/business/Owner').then(module => ({ default: module.OwnerPage })))
-const AnalyticsPage = lazy(() => import('../features/operations/Analytics').then(module => ({ default: module.AnalyticsPage })))
-const AdminOverviewPage = lazy(() => import('../features/operations/AdminWorkspace').then(module => ({ default: module.AdminOverviewPage })))
-const AdminRecordsPage = lazy(() => import('../features/operations/AdminWorkspace').then(module => ({ default: module.AdminRecordsPage })))
-const ReviewsPage = lazy(() => import('../features/reviews/Reviews').then(module => ({ default: module.ReviewsPage })))
-const OwnerMatchesPage = lazy(() => import('../features/matches/OwnerMatches').then(module => ({ default: module.OwnerMatchesPage })))
-const PricingPage = lazy(() => import('../features/pricing/Pricing').then(module => ({ default: module.PricingPage })))
-const ConfigureSplitPage = lazy(() => import('../features/splits/Splits').then(module => ({ default: module.ConfigureSplitPage })))
-const SplitDetailPage = lazy(() => import('../features/splits/Splits').then(module => ({ default: module.SplitDetailPage })))
-const SplitsPage = lazy(() => import('../features/splits/Splits').then(module => ({ default: module.SplitsPage })))
-const PlayerProfilePage = lazy(() => import('../features/community/Details').then(module => ({ default: module.PlayerProfilePage })))
-const TeamDetailsPage = lazy(() => import('../features/community/Details').then(module => ({ default: module.TeamDetailsPage })))
-const TeamRequestsPage = lazy(() => import('../features/community/Details').then(module => ({ default: module.TeamRequestsPage })))
-const ProfileEditorPage = lazy(() => import('../features/community/Edit').then(module => ({ default: module.ProfileEditorPage })))
-const TeamEditorPage = lazy(() => import('../features/community/Edit').then(module => ({ default: module.TeamEditorPage })))
-const NotificationsPage = lazy(() => import('../features/operations/Notifications').then(module => ({ default: module.NotificationsPage })))
+const BookingDetailsPage = lazyPage(() => import('../features/bookings/History').then(module => module.BookingDetailsPage))
+const BookingsPage = lazyPage(() => import('../features/bookings/History').then(module => module.BookingsPage))
+const OwnerReservationsPage = lazyPage(() => import('../features/business/Reservations').then(module => module.OwnerReservationsPage))
+const AdminPage = lazyPage(() => import('../features/business/Admin').then(module => module.AdminPage))
+const OwnerPage = lazyPage(() => import('../features/business/Owner').then(module => module.OwnerPage))
+const AnalyticsPage = lazyPage(() => import('../features/operations/Analytics').then(module => module.AnalyticsPage))
+const AdminOverviewPage = lazyPage(() => import('../features/operations/AdminWorkspace').then(module => module.AdminOverviewPage))
+const AdminRecordsPage = lazyPage(() => import('../features/operations/AdminWorkspace').then(module => module.AdminRecordsPage))
+const ReviewsPage = lazyPage(() => import('../features/reviews/Reviews').then(module => module.ReviewsPage))
+const OwnerMatchesPage = lazyPage(() => import('../features/matches/OwnerMatches').then(module => module.OwnerMatchesPage))
+const PricingPage = lazyPage(() => import('../features/pricing/Pricing').then(module => module.PricingPage))
+const ConfigureSplitPage = lazyPage(() => import('../features/splits/Splits').then(module => module.ConfigureSplitPage))
+const SplitDetailPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitDetailPage))
+const SplitsPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitsPage))
+const PlayerProfilePage = lazyPage(() => import('../features/community/Details').then(module => module.PlayerProfilePage))
+const TeamDetailsPage = lazyPage(() => import('../features/community/Details').then(module => module.TeamDetailsPage))
+const TeamRequestsPage = lazyPage(() => import('../features/community/Details').then(module => module.TeamRequestsPage))
+const ProfileEditorPage = lazyPage(() => import('../features/community/Edit').then(module => module.ProfileEditorPage))
+const TeamEditorPage = lazyPage(() => import('../features/community/Edit').then(module => module.TeamEditorPage))
+const NotificationsPage = lazyPage(() => import('../features/operations/Notifications').then(module => module.NotificationsPage))
 
 const showDemoBanner = import.meta.env.VITE_OYNA_DEMO_BANNER !== '0'
 
@@ -59,6 +60,24 @@ function ThemeIcon({ theme }: { theme: Theme }) {
         : <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" /></>}
     </svg>
   )
+}
+
+const navIcons = {
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
+  venues: 'M3 5h18v14H3zM12 5v14M12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9h3v6H3M21 9h-3v6h3',
+  matches: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5 3.8 2.8-1.4 4.4H9.6l-1.4-4.4zM12 3v5M20.6 9.5l-4.8 1.3M17.5 19l-3.1-3.8M6.5 19l3.1-3.8M3.4 9.5l4.8 1.3',
+  community: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6.5 9c.4-4 3-6 6.5-6s6.1 2 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.6c2 .8 3.200 2.700 3.500 5.400',
+  bookings: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M8.500 15l2.500 2.300 4.500-4.600',
+  workspace: 'M4 20V10M10 20V4M16 20v-8M21 20H3',
+  profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 9c.5-4.500 3.600-6.500 8-6.500s7.500 2 8 6.500',
+} as const
+
+// On phones the same navigation becomes a bottom bar, so each item carries a short visible label as well.
+function NavItem({ to, icon, label, short, end }: { to: string; icon: keyof typeof navIcons; label: string; short: string; end?: boolean }) {
+  return <NavLink to={to} end={end}>
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d={navIcons[icon]} /></svg>
+    <span className="nav-full">{label}</span><span className="nav-short" aria-hidden="true">{short}</span>
+  </NavLink>
 }
 
 const titles: Record<string, string> = {
@@ -136,11 +155,28 @@ export function App() {
   const pathname = location.pathname.replace(/\/+$/, '') || '/'
   const priorRoute = useRef(pathname)
   const main = useRef<HTMLElement>(null)
+  const [scrolled, setScrolled] = useState(false)
   const user = session.status === 'authenticated' ? session.user : null
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
+    const root = document.documentElement
+    // Colours switch at once: cross-fading every surface would pass through unreadable contrast.
+    root.classList.add('theme-switching')
+    root.dataset.theme = theme
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#000000' : '#EEF0F4')
+    void root.offsetHeight
+    const frame = requestAnimationFrame(() => root.classList.remove('theme-switching'))
+    return () => cancelAnimationFrame(frame)
   }, [theme])
+
+  useEffect(warmPages, [])
+
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 32)
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    return () => window.removeEventListener('scroll', update)
+  }, [])
 
   useEffect(() => {
     document.documentElement.lang = lang
@@ -169,19 +205,19 @@ export function App() {
   return (
     <>
       <a href="#main-content" className="skip-link">{t("Skip to content")}</a>
-      {showDemoBanner && <div className="demo-banner">{t("DEMONSTRATION · SAMPLE VENUES · KAZAKHSTAN")}</div>}
+      {showDemoBanner && <aside className="demo-banner" aria-label={t("Demo notice")}>{t("DEMONSTRATION · SAMPLE VENUES · KAZAKHSTAN")}</aside>}
       <div className="shell">
-        <header className="site-header">
+        <header className="site-header" data-scrolled={scrolled}>
           <Link to="/" className="brand" aria-label={t("Oyna home")}>{t("oyna")}<span>.</span></Link>
           <nav className="site-nav" aria-label={t("Main navigation")}>
-            <NavLink to="/" end>{t("Home")}</NavLink>
-            <NavLink to="/facilities">{t("Find a venue")}</NavLink>
-            <NavLink to="/matches">{t("Open matches")}</NavLink>
-            <NavLink to="/community">{t("Community")}</NavLink>
-            {user?.role === 'PLAYER' && <NavLink to="/bookings">{t("My bookings")}</NavLink>}
-            {user?.role === 'OWNER' && <NavLink className="workspace-header-link" to="/owner">{t("Workspace")}</NavLink>}
-            {user?.role === 'ADMIN' && <NavLink className="workspace-header-link" to="/admin">{t("Admin")}</NavLink>}
-            {user && <NavLink to="/profile">{user.role === 'PLAYER' ? t("My account") : tf("{0} account", t(roleLabels[user.role]))}</NavLink>}
+            <NavItem to="/" end icon="home" label={t("Home")} short={t("Home")} />
+            <NavItem to="/facilities" icon="venues" label={t("Find a venue")} short={t("Venues")} />
+            <NavItem to="/matches" icon="matches" label={t("Open matches")} short={t("Matches")} />
+            <NavItem to="/community" icon="community" label={t("Community")} short={t("Teams")} />
+            {user?.role === 'PLAYER' && <NavItem to="/bookings" icon="bookings" label={t("My bookings")} short={t("Bookings")} />}
+            {user?.role === 'OWNER' && <NavItem to="/owner" icon="workspace" label={t("Workspace")} short={t("Panel")} />}
+            {user?.role === 'ADMIN' && <NavItem to="/admin" icon="workspace" label={t("Admin")} short={t("Panel")} />}
+            {user && <NavItem to="/profile" icon="profile" label={user.role === 'PLAYER' ? t("My account") : tf("{0} account", t(roleLabels[user.role]))} short={t("Profile")} />}
           </nav>
           <div className="header-actions">
             {user && <InboxLink key={user.id} />}
@@ -192,14 +228,14 @@ export function App() {
             }}>
               <option value="en" lang="en">{t("EN")}</option><option value="ru" lang="ru">{t("RU")}</option><option value="kk" lang="kk">ҚАЗ</option>
             </select>
-            <button className="button button-outline theme-toggle" type="button" onClick={toggleTheme} aria-label={tf("Switch to {0} theme", t(theme === 'light' ? 'dark' : 'light'))}>
+            <button className="icon-button theme-toggle" type="button" onClick={toggleTheme} aria-label={tf("Switch to {0} theme", t(theme === 'light' ? 'dark' : 'light'))}>
               <ThemeIcon theme={theme} />
             </button>
-            {!user && session.status !== 'loading' && <NavLink className="button button-outline header-login" to="/login">{t("Sign in")}</NavLink>}
+            {!user && session.status !== 'loading' && <NavLink className="button header-login" to="/login">{t("Sign in")}</NavLink>}
           </div>
         </header>
         <main id="main-content" ref={main} tabIndex={-1}>
-          <RouteErrorBoundary key={pathname + lang}><Suspense fallback={<Feedback title={t("Loading page…")} />}><Routes key={lang}>
+          <RouteErrorBoundary key={pathname + lang}><div className="page"><Suspense fallback={<Feedback title={t("Loading page…")} />}><Routes key={lang}>
             <Route path="/" element={<HomePage showOwnerCta={session.status === 'anonymous'} />} />
             <Route path="/facilities" element={<CatalogPage />} />
             <Route path="/facilities/:id" element={<FacilityDetailPage />} />
@@ -245,11 +281,14 @@ export function App() {
                 <Link className="button button-primary" to="/">{t("Back to home")}</Link>
               </section>
             } />
-          </Routes></Suspense></RouteErrorBoundary>
+          </Routes></Suspense></div></RouteErrorBoundary>
         </main>
         <footer className="site-footer">
-          <span><strong>{t("oyna.")}</strong> <span className="footer-tagline">{t("Find your pitch.")}</span></span>
-          <span>{t("Kazakhstan")}</span>
+          <div className="footer-line">
+            <span className="footer-tagline">{t("Find your pitch.")} {t("Play your rules.")}</span>
+            <span>{t("Kazakhstan")}</span>
+          </div>
+          <span className="footer-wordmark" aria-hidden="true">oyna<i>.</i></span>
         </footer>
       </div>
     </>

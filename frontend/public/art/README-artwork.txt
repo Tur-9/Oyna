@@ -1,1 +1,8 @@
-These venue and hero illustrations were created for the Oyna demonstration. They depict fictional sports courts and do not represent a real venue or its amenities. The WebP versions are reduced-size derivatives of the local PNG illustrations. The original PNG paths remain available for stored facility records.
+photo/            Illustrative sport photographs. Sources and licence: photo/CREDITS.md.
+court-*.webp      640 px photographs shown for records that point to the matching court-*.png.
+court-*.png, pitch-*.svg
+                  Earlier illustrations. Venue records in the database store these paths, so the files stay.
+no-photo.svg      Shown when a venue has no picture.
+pitch-lines*.svg  Markings for the match page.
+
+Nothing here depicts a real Oyna venue or a real Oyna member. The venue page labels these pictures as illustrative.
