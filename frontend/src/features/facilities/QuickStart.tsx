@@ -43,7 +43,7 @@ export function QuickStart() {
   return <div className="quick" id="start" tabIndex={-1}>
     <div className="quick-head">
       <h2 id="quick-title"><span className="text-gradient">{t("What do we play?")}</span></h2>
-      <div className="segmented" role="group" aria-label={t("City")}>
+      <div className="segmented" role="group" aria-label={t("Where do we play?")}>
         <button type="button" aria-pressed={!city} onClick={() => setCity('')}>{t("All cities")}</button>
         {cities.result.status === 'ready' && cities.result.data.map(item =>
           <button type="button" key={item.slug} aria-pressed={city === item.slug} onClick={() => setCity(item.slug)}>{t(item.name)}</button>)}

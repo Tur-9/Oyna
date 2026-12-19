@@ -24,8 +24,9 @@ html, body { overflow-x: clip; }
 @media (min-width: 769px) {
   /* The same capsule as the tabs: the current place is dark, the rest are quiet */
   .site-nav { justify-self: center; gap: 2px; padding: var(--space-1); border-radius: var(--radius-pill); background: var(--surface); box-shadow: var(--shadow-card); }
-  .site-nav a { min-height: 44px; padding-inline: var(--space-4); border-radius: var(--radius-pill); transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
-  .site-nav a:hover { background: var(--soft); }
+  .site-nav a { min-height: 44px; padding-inline: var(--space-4); border-radius: var(--radius-pill); }
+  /* Only hover fades: a width change swaps the phone bar for this one at once, without half-mixed colours. */
+  .site-nav a:hover { background: var(--soft); transition: background-color var(--fast) var(--ease); }
   .site-nav a[aria-current="page"] { background: var(--strong); color: var(--on-strong); }
 }
 .header-actions { justify-self: end; display: flex; align-items: center; gap: var(--space-1); }
