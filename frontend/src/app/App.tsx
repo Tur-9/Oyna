@@ -37,7 +37,6 @@ const ProfileEditorPage = lazy(() => import('../features/community/Edit').then(m
 const TeamEditorPage = lazy(() => import('../features/community/Edit').then(module => ({ default: module.TeamEditorPage })))
 const NotificationsPage = lazy(() => import('../features/operations/Notifications').then(module => ({ default: module.NotificationsPage })))
 
-const showDemoBanner = import.meta.env.VITE_OYNA_DEMO_BANNER !== '0'
 
 type Theme = 'light' | 'dark'
 
@@ -169,7 +168,6 @@ export function App() {
   return (
     <>
       <a href="#main-content" className="skip-link">{t("Skip to content")}</a>
-      {showDemoBanner && <div className="demo-banner">{t("DEMONSTRATION · SAMPLE VENUES · KAZAKHSTAN")}</div>}
       <div className="shell">
         <header className="site-header">
           <Link to="/" className="brand" aria-label={t("Oyna home")}>{t("oyna")}<span>.</span></Link>

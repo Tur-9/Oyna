@@ -1,6 +1,7 @@
 from io import StringIO
 from os import environ
 from unittest.mock import patch
+from uuid import UUID
 
 from django.core.cache import caches
 from django.core.management import call_command
@@ -9,9 +10,12 @@ from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import OwnerStatus, Role, User
+from apps.bookings.tests import make_slot, reserve
 
+from .management.commands.retire_sample_venues import SPRINT6_VENUES
 from .models import City, Facility, FacilityPhoto, Sport, VerificationStatus
 from .schedule import local_today
+from .test_sprint_2 import client_for
 
 CATALOG = "/api/v1/facilities/"
 
@@ -24,6 +28,7 @@ def seed():
         call_command("seed_demo", stdout=StringIO())
 
 
+@override_settings(SHOW_SAMPLE_FACILITIES=True)
 class CatalogTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
@@ -112,6 +117,48 @@ class CatalogTests(APITestCase):
         photo = self.client.get(f"{CATALOG}{venue.pk}/").json()["photos"][0]
         self.assertEqual(photo["url"], "/art/venues/central-stadium-2022.jpg")
         self.assertEqual(photo["credit"]["license"], "CC BY-SA 4.0")
+
+    def test_public_cutover_retires_only_exact_legacy_fixtures_and_keeps_booking_history(self):
+        legacy = Facility.objects.get(pk=UUID("20000000-0000-4000-8000-000000000001"))
+        player = User.objects.get(role=Role.PLAYER)
+        player_client = client_for(player)
+        slot = make_slot(legacy)
+        historical = reserve(player_client, slot)
+        self.assertEqual(historical.status_code, 201)
+        fake_same_name = self.facility(name=legacy.name, is_sample=True)
+        legacy_key, real_key = sorted(SPRINT6_VENUES)[:2]
+        sprint_fixture = self.facility(id=legacy_key, is_sample=True)
+        real_reserved_id = self.facility(id=real_key)
+        free_slot = make_slot(legacy, start=slot.ends_at)
+
+        output = StringIO()
+        call_command("retire_sample_venues", stdout=output)
+        call_command("retire_sample_venues", stdout=output)
+        self.assertEqual(output.getvalue().splitlines(), [
+            "Deactivated 21 legacy sample venues.",
+            "Deactivated 0 legacy sample venues.",
+        ])
+        legacy.refresh_from_db()
+        sprint_fixture.refresh_from_db()
+        fake_same_name.refresh_from_db()
+        real_reserved_id.refresh_from_db()
+        self.assertFalse(legacy.is_active)
+        self.assertFalse(sprint_fixture.is_active)
+        self.assertTrue(fake_same_name.is_active)
+        self.assertTrue(real_reserved_id.is_active)
+
+        with override_settings(SHOW_SAMPLE_FACILITIES=False):
+            self.assertEqual(self.client.get(CATALOG).json()["count"], 1)
+            self.assertEqual(self.client.get(f"{CATALOG}{legacy.pk}/").status_code, 404)
+            self.assertEqual(self.client.get(f"{CATALOG}{fake_same_name.pk}/").status_code, 404)
+            self.assertEqual(
+                self.client.get(f"{CATALOG}{legacy.pk}/availability/", {"date": local_today()}).status_code,
+                404,
+            )
+            self.assertEqual(reserve(player_client, free_slot).status_code, 404)
+            receipt = player_client.get(f"/api/v1/bookings/{historical.json()['id']}/")
+            self.assertEqual(receipt.status_code, 200)
+            self.assertEqual(receipt.json()["facility"]["name"], legacy.name)
 
     @override_settings(
         CACHES={

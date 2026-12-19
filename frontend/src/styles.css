@@ -71,18 +71,9 @@ p { line-height: 1.6; }
   font-weight: 800;
 }
 .skip-link:focus { clip-path: none; }
-.demo-banner {
-  background: var(--soft);
-  color: var(--text);
-  text-align: center;
-  padding: 6px 12px;
-  font-size: .71rem;
-  font-weight: 800;
-  letter-spacing: .09em;
-}
 .shell {
   max-width: 1440px;
-  min-height: calc(100svh - 29px);
+  min-height: 100svh;
   margin: auto;
   padding: 0 40px;
   display: flex;
@@ -416,6 +407,12 @@ p { line-height: 1.6; }
 .search-panel .message { margin-bottom: 0; }
 .venue-image { display: block; }
 .venue-image:hover img { filter: brightness(1.05); }
+.venue-photo-placeholder {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; aspect-ratio: 2.04; background: var(--soft); color: var(--muted);
+  font-size: .85rem; font-weight: 700;
+}
+.venue-card .venue-photo-placeholder { aspect-ratio: 2.32; }
 .venue-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .venue-actions .button { padding-inline: 12px; white-space: nowrap; }
 .venue-address span { overflow-wrap: anywhere; }
@@ -548,7 +545,8 @@ p { line-height: 1.6; }
   .search-fields .field:has(select)::after { right: 12px; }
   .search-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .detail-heading { margin-bottom: 15px; }
-  .gallery-main img { aspect-ratio: 1.65; }
+  .gallery-main img, .gallery-main .venue-photo-placeholder { aspect-ratio: 1.65; }
+  .venue-card .venue-photo-placeholder { aspect-ratio: 2.1; }
   .business-layout { gap: 12px; }
   .business-nav { display: grid; }
   .business-nav nav { gap: 5px; }

@@ -31,7 +31,6 @@ WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ .
-ENV VITE_OYNA_DEMO_BANNER=1
 RUN npm run build
 
 FROM backend AS render

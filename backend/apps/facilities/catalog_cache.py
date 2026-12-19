@@ -9,7 +9,7 @@ from redis.exceptions import RedisError
 from rest_framework.response import Response
 
 logger = logging.getLogger(__name__)
-GENERATION_KEY = "catalog-generation"
+GENERATION_KEY = "catalog-generation-real-catalog"
 CATALOG_TTL = 30
 LOOKUP_TTL = 300
 

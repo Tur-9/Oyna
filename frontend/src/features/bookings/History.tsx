@@ -46,7 +46,7 @@ export function PlayerAccess({ children }: { children: ReactNode }) {
 
 function BookingCard({ booking }: { booking: Booking }) {
   return <article className="surface booking-card">
-    <BookingPhoto className="booking-card-image" url={booking.facility.cover_photo_url} />
+    <BookingPhoto className="booking-card-image" url={booking.facility.is_sample ? null : booking.facility.cover_photo_url} />
     <div className="booking-card-main">
       <div className="flex flex-wrap gap-2">
         <BookingStatus booking={booking} />
@@ -151,7 +151,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
     </div>
     <div className="checkout-grid">
       <section className="surface checkout-venue" aria-label={t("Reserved facility")}>
-        <BookingPhoto className="checkout-image" url={booking.facility.cover_photo_url} />
+        <BookingPhoto className="checkout-image" url={booking.facility.is_sample ? null : booking.facility.cover_photo_url} />
         <div className="checkout-venue-body">
           <div className="flex flex-wrap gap-2">
             <BookingStatus booking={booking} />

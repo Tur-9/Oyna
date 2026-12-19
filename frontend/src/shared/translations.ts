@@ -1,5 +1,7 @@
 // English source phrases map to Russian and Kazakh translations.
 export const translations: Record<string, readonly [string, string]> = {
+  "Booking with the venue": ["Бронирование у площадки", "Алаң иесі арқылы брондау"],
+  "Venue photo unavailable": ["Фотографии площадки нет", "Алаңның фотосы жоқ"],
   "Catalog view": ["Вид каталога", "Каталог көрінісі"],
   "List": ["Список", "Тізім"],
   "Map": ["Карта", "Карта"],

@@ -13,8 +13,6 @@ services:
         sync: false
       - key: DJANGO_SECRET_KEY
         generateValue: true
-      - key: OYNA_PUBLIC_SAMPLE_SCHEDULES
-        value: "1"
       - key: RENDER_REDIS_URL
         fromService:
           type: keyvalue

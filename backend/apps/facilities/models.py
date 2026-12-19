@@ -34,9 +34,10 @@ class VerificationStatus(models.TextChoices):
 
 class FacilityQuerySet(models.QuerySet):
     def published(self):
-        return self.filter(is_active=True, verification_status=VerificationStatus.APPROVED).filter(
+        eligible = self.filter(is_active=True, verification_status=VerificationStatus.APPROVED).filter(
             models.Exists(FacilitySport.objects.filter(facility_id=models.OuterRef("pk")))
         )
+        return eligible if settings.SHOW_SAMPLE_FACILITIES else eligible.filter(is_sample=False)
 
     @staticmethod
     def approved_owner():

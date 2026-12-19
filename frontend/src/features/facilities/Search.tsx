@@ -75,7 +75,7 @@ export function Search({ params, compact = false, sports }: { params: URLSearchP
             <option value="">{t("Any scheduled slots")}</option><option value="true">{t("Has available slots")}</option><option value="false">{t("Fully unavailable")}</option>
           </select>}</Field>
           <Field label={t("Venue type")}>{id => <select id={id} name="listing" defaultValue={defaults('listing')}>
-            <option value="">{t("All venues")}</option><option value="real">{t("Real venues")}</option><option value="sample">{t("Sample venues")}</option><option value="online">{t("Online booking")}</option>
+            <option value="">{t("All venues")}</option><option value="online">{t("Online booking")}</option>
           </select>}</Field>
           <Field label={t("Sort by")}>{id => <select id={id} name="sort" defaultValue={defaults('sort')}>
             <option value="recommended">{t("Recommended")}</option><option value="price_asc">{t("Lowest price")}</option>

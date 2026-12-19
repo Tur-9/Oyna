@@ -8,7 +8,7 @@ DEBUG = False
 ISOLATED_DEMO = False
 DEV_MODE = os.environ.get("OYNA_DEV_MODE") == "1"
 DEV_SEED = os.environ.get("OYNA_DEV_SEED") == "1"
-PUBLIC_SAMPLE_SCHEDULES = os.environ.get("OYNA_PUBLIC_SAMPLE_SCHEDULES") == "1"
+SHOW_SAMPLE_FACILITIES = DEV_MODE and os.environ.get("OYNA_QA_FIXTURES") == "1"
 RENDER_HOSTNAME = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "")
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
@@ -139,9 +139,3 @@ CELERY_BEAT_SCHEDULE = {
         "options": {"expires": 120},
     },
 }
-if PUBLIC_SAMPLE_SCHEDULES:
-    CELERY_BEAT_SCHEDULE["extend-sample-schedules"] = {
-        "task": "apps.operations.tasks.extend_sample_schedules",
-        "schedule": 6 * 60 * 60.0,
-        "options": {"expires": 60 * 60},
-    }
