@@ -1,6 +1,6 @@
 import { t, tf } from '../../shared/i18n'
 import { MatchPreview } from '../matches/Discovery'
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { money } from '../../shared/almaty'
 import { Feedback, LocationPin } from '../../shared/Feedback'
@@ -10,6 +10,8 @@ import { Search, searchKeys } from './Search'
 import type { Facility, Lookup, Page } from './types'
 
 import { VenueImage } from '../../shared/VenueImage'
+
+const CatalogMap = lazy(() => import('./CatalogMap'))
 
 function FacilityCard({ venue, date, priority, catalogBack }: { venue: Facility; date: string | null; priority: boolean; catalogBack: string }) {
   const to = `/facilities/${venue.id}${date ? `?date=${encodeURIComponent(date)}` : ''}`
@@ -106,6 +108,13 @@ export function CatalogPage() {
   const sports = useResource<Lookup[]>('/sports/')
   const location = useLocation()
   const results = useRef<HTMLElement>(null)
+  const mapView = params.get('view') === 'map'
+  const listParams = new URLSearchParams(params)
+  listParams.delete('view')
+  const listUrl = `/facilities${listParams.size ? `?${listParams}` : ''}`
+  const mapParams = new URLSearchParams(listParams)
+  mapParams.delete('page')
+  mapParams.set('view', 'map')
   useEffect(() => {
     if (location.state?.focusCatalogResults && window.matchMedia('(max-width: 768px)').matches) {
       results.current?.focus({ preventScroll: true })
@@ -122,9 +131,15 @@ export function CatalogPage() {
       <Search key={formKey} params={params} sports={sports} />
       <section ref={results} tabIndex={-1} aria-labelledby="catalog-venue-heading">
         <h2 id="catalog-venue-heading" className="sr-only">{t("Venue results")}</h2>
-        <VenueList params={params} />
+        <nav className="venue-view-switch" aria-label={t("Catalog view")}>
+          <Link className="button button-outline" to={listUrl} aria-current={mapView ? undefined : 'page'}>{t("List")}</Link>
+          <Link className="button button-outline" to={`/facilities?${mapParams}`} aria-current={mapView ? 'page' : undefined}>{t("Map")}</Link>
+        </nav>
+        {mapView
+          ? <Suspense fallback={<p className="muted" role="status">{t("Loading map…")}</p>}><CatalogMap params={params} listUrl={listUrl} /></Suspense>
+          : <VenueList params={params} />}
       </section>
-      {(!params.get('sport') || params.get('sport') === 'football') && <MatchPreview />}
+      {!mapView && (!params.get('sport') || params.get('sport') === 'football') && <MatchPreview />}
     </section>
   )
 }

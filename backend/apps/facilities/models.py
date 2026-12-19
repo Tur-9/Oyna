@@ -134,6 +134,10 @@ class FacilityPhoto(models.Model):
     facility = models.ForeignKey(Facility, on_delete=models.CASCADE, related_name="photos")
     url = models.CharField(max_length=200, validators=[local_photo])
     alt_text = models.CharField(max_length=120)
+    credit_author = models.CharField(max_length=160, blank=True)
+    credit_source_url = models.URLField(max_length=500, blank=True)
+    credit_license = models.CharField(max_length=80, blank=True)
+    credit_license_url = models.URLField(max_length=500, blank=True)
     display_order = models.PositiveSmallIntegerField(default=0)
 
     class Meta:

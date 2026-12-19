@@ -249,7 +249,7 @@ export function App() {
         </main>
         <footer className="site-footer">
           <span><strong>{t("oyna.")}</strong> <span className="footer-tagline">{t("Find your pitch.")}</span></span>
-          <span>{t(showDemoBanner ? "Kazakhstan · Fictional venue data" : "Kazakhstan")}</span>
+          <span>{t("Kazakhstan")}</span>
         </footer>
       </div>
     </>

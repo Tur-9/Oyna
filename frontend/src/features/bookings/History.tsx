@@ -32,11 +32,12 @@ export function BookingPagination({ params, result }: { params: URLSearchParams;
 
 export function PlayerAccess({ children }: { children: ReactNode }) {
   const { session, retry } = useSession()
+  const location = useLocation()
   if (session.status === 'loading') return <BookingSkeleton label={t("Checking your session…")} />
   if (session.status === 'error') return <Feedback title={t("Session unavailable")} error>
     <p>{session.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
-  if (session.status !== 'authenticated') return <Navigate to="/login" replace />
+  if (session.status !== 'authenticated') return <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search }} />
   if (session.user.role !== 'PLAYER') return <Feedback title={t("Player account required")} error>
     <Link className="button button-outline" to="/profile">{t("My account")}</Link>
   </Feedback>
@@ -179,7 +180,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
         }}>{t("Cancel reservation")}</button>}
         {booking.match_id && <><p className="muted">{t("Individual cancellation is unavailable for confirmed group bookings.")}</p>
           <Link className="button button-primary" to={`/matches/${booking.match_id}`}>{t("View match")}</Link></>}
-        {booking.type === 'PRIVATE' && <Link className="button button-outline" to={`/bookings/${booking.id}/split`}>{t("Split payment")}</Link>}
+        {booking.split_payment_enabled && <Link className="button button-outline" to={`/bookings/${booking.id}/split`}>{t("Split payment")}</Link>}
         <Link className="button button-outline" to="/bookings">{t("My bookings")}</Link>
       </section>
     </div>

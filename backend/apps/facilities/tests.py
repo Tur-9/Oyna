@@ -99,6 +99,20 @@ class CatalogTests(APITestCase):
         self.assertEqual(self.client.get(CATALOG, {"listing": "real", "min_price_kzt": 0}).json()["count"], 0)
         self.assertEqual(self.client.get(CATALOG, {"listing": "online"}).json()["count"], 20)
 
+    def test_map_catalog_excludes_fictional_and_unlocated_venues_and_returns_photo_credits(self):
+        self.facility(is_sample=True, latitude=43.25, longitude=76.9)
+        self.facility(latitude=43.25)
+        call_command("seed_almaty", stdout=StringIO())
+        response = self.client.get(CATALOG, {"located": "true", "city": "almaty"})
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()["results"]
+        self.assertTrue(rows)
+        self.assertTrue(all(row["latitude"] and row["longitude"] and not row["is_sample"] for row in rows))
+        venue = Facility.objects.get(source_slug="almaty-central-stadium")
+        photo = self.client.get(f"{CATALOG}{venue.pk}/").json()["photos"][0]
+        self.assertEqual(photo["url"], "/art/venues/central-stadium-2022.jpg")
+        self.assertEqual(photo["credit"]["license"], "CC BY-SA 4.0")
+
     @override_settings(
         CACHES={
             "default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"},

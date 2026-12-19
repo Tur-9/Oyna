@@ -1,7 +1,7 @@
 import { t, tf, validateMessage } from '../../shared/i18n'
 import { FacilityReviewLink } from '../reviews/FacilityReviewLink'
 import { MatchPreview } from '../matches/Discovery'
-import { useState } from 'react'
+import { lazy, Suspense, useId, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { calendarDay, money } from '../../shared/almaty'
 import { Feedback, LocationPin } from '../../shared/Feedback'
@@ -11,15 +11,21 @@ import { VenueRate } from './Facilities'
 import { VenueImage } from '../../shared/VenueImage'
 import type { Calendar, Detail } from './types'
 
+const MapCanvas = lazy(() => import('./MapCanvas').then(module => ({ default: module.MapCanvas })))
+
 function Gallery({ detail }: { detail: Detail }) {
   const [index, setIndex] = useState(0)
-  const photos = detail.photos.length ? detail.photos : [{ url: null, alt_text: '' }]
+  const photos = detail.photos.length ? detail.photos : [{ url: null, alt_text: '', credit: null }]
   const photo = photos[index] ?? photos[0]
   return <div className="gallery" aria-label={t("Venue gallery")}>
     <div className="gallery-main">
       <VenueImage key={photo.url} url={photo.url} alt={detail.is_sample ? t(photo.alt_text) : photo.alt_text} priority />
       {photos.length > 1 && <span className="gallery-count" aria-live="polite">{index + 1} / {photos.length}</span>}
     </div>
+    {photo.credit && <p className="venue-photo-credit">
+      {photo.alt_text} {' · '}{t("Photo by")} <a href={photo.credit.source_url} target="_blank" rel="noopener noreferrer">{photo.credit.author}</a>
+      {' · '}<a href={photo.credit.license_url} target="_blank" rel="noopener noreferrer">{photo.credit.license}</a>
+    </p>}
     {photos.length > 1 && <div className="gallery-strip">
       {photos.map((item, number) => <button key={number} className="gallery-thumb" type="button" onClick={() => setIndex(number)} aria-label={tf("Show image {0}: {1}", number + 1, detail.is_sample ? t(item.alt_text) : item.alt_text)} aria-pressed={index === number}>
         <VenueImage url={item.url} />
@@ -29,15 +35,26 @@ function Gallery({ detail }: { detail: Detail }) {
 }
 
 function Location({ detail }: { detail: Detail }) {
+  const [mapVisible, setMapVisible] = useState(false)
+  const mapId = useId()
   const latitude = detail.latitude
   const longitude = detail.longitude
   const hasCoordinates = !detail.is_sample && latitude !== null && longitude !== null
   return <section className="surface detail-panel location-panel">
     <h2>{t("Location")}</h2>
     <p className="muted"><LocationPin /> {detail.address} · {t(detail.city.name)}</p>
-    {hasCoordinates ? (
-      <div className="action-row"><a className="button button-outline" href={`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`} target="_blank" rel="noopener noreferrer">{t("Open map (new tab)")}</a><a className="text-link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t("© OpenStreetMap contributors")}</a></div>
-    ) : <div className="location-art">
+    {hasCoordinates ? <>
+      <div className="action-row">
+        <button type="button" className="button button-outline" aria-expanded={mapVisible} aria-controls={mapId}
+          onClick={() => setMapVisible(visible => !visible)}>{t(mapVisible ? "Hide map" : "Show map")}</button>
+        <a className="text-link" href={`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`} target="_blank" rel="noopener noreferrer">{t("Open map (new tab)")}</a>
+      </div>
+      <div id={mapId} className="venue-location-map" hidden={!mapVisible}>
+        {mapVisible && <Suspense fallback={<p role="status" className="muted">{t("Loading map…")}</p>}>
+          <MapCanvas pins={[{ id: detail.id, name: detail.name, latitude, longitude }]} selectedId={detail.id} />
+        </Suspense>}
+      </div>
+    </> : <div className="location-art">
       <div className="location-caption"><LocationPin />
         <div><strong>{t(detail.city.name)}</strong><p>{detail.is_sample ? t("Illustrative location for a fictional venue") : t("Map coordinates unavailable")}</p></div>
       </div>

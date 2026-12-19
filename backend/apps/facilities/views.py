@@ -61,12 +61,16 @@ class FacilityList(PublicList):
         params = request.query_params
         # User-entered text and live availability have higher cardinality or change independently.
         return (
-            set(params) <= {"city", "sport", "listing", "sort", "page", "page_size"}
+            set(params) <= {"city", "sport", "listing", "located", "sort", "page", "page_size"}
             and all(len(values) == 1 for _, values in params.lists())
             and ("city" not in params or params["city"] in CITY_NAMES)
             and ("sport" not in params or params["sport"] in SPORT_NAMES)
             and params.get("page", "1") in {"1", "2", "3", "4", "5"}
-            and params.get("page_size", "20") in {"3", "20"}
+            and ("located" not in params or params["located"] == "true")
+            and (
+                params.get("page_size", "20") in {"3", "20"}
+                or (params.get("located") == "true" and params.get("page_size") == "100")
+            )
         )
 
     def get_queryset(self):
@@ -88,6 +92,8 @@ class FacilityList(PublicList):
                     "online": {"owner__isnull": False},
                 }[listing]
             )
+        if filters.get("located"):
+            query = query.filter(is_sample=False, latitude__isnull=False, longitude__isnull=False)
         if "min_price_kzt" in filters:
             query = query.filter(hourly_price_kzt__gte=filters["min_price_kzt"])
         if "max_price_kzt" in filters:

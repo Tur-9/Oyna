@@ -10,12 +10,17 @@ export type Facility = {
   cover_photo_url: string | null
   is_sample: boolean
   source_url: string
+  latitude: number | null
+  longitude: number | null
+}
+export type FacilityPhoto = {
+  url: string
+  alt_text: string
+  credit: { author: string; source_url: string; license: string; license_url: string } | null
 }
 export type Detail = Facility & {
   description: string
-  photos: { url: string; alt_text: string }[]
-  latitude: number | null
-  longitude: number | null
+  photos: FacilityPhoto[]
   amenities: string[]
   opens_at: string | null
   closes_at: string | null

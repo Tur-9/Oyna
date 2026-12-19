@@ -40,6 +40,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const destination = typeof requested === 'string' && (
     /^\/facilities\/[a-f\d-]{36}\/reserve\?/.test(requested) ||
     /^\/(?:matches|community\/teams)\/[a-f\d-]{36}$/.test(requested) ||
+    /^\/bookings(?:\/[a-f\d-]{36})?(?:\?|$)/.test(requested) ||
     requested === '/notifications' || requested.startsWith('/notifications?')
   ) ? requested : '/profile'
 

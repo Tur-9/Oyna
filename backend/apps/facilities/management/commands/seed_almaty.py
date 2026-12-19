@@ -3,7 +3,7 @@ from datetime import time
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from apps.facilities.models import Facility, VerificationStatus
+from apps.facilities.models import Facility, FacilityPhoto, VerificationStatus
 from apps.facilities.taxonomy import ensure_taxonomies
 
 LISTINGS = [
@@ -57,6 +57,11 @@ LISTINGS = [
         "sports": ("football",),
         "url": "https://pole.kz/",
         "note": "По данным площадки, работает круглосуточно.",
+        "photo": {
+            "filename": "spartak-stadium-2022.jpg",
+            "alt_text": "Стадион «Спартак», 2022 год",
+            "commons_page": "Spartak-Almaty_2022a.jpg",
+        },
     },
     {
         "slug": "abb-arena",
@@ -89,6 +94,60 @@ LISTINGS = [
         "sports": ("tennis",),
         "url": "https://ktf.kz/ru/regions/branches/?id=1",
     },
+    {
+        "slug": "maqsat-tennis",
+        "name": "Maqsat Tennis",
+        "address": "ул. Абиша Кекилбайулы, 191",
+        "sports": ("tennis",),
+        "url": "https://tennis-academy.kz/maqsat",
+        "note": "Крытые теннисные корты.",
+    },
+    {
+        "slug": "maqsat-padel",
+        "name": "Maqsat Padel",
+        "address": "ул. Алишера Навои, 298А",
+        "sports": ("padel",),
+        "url": "https://tennis-academy.kz/padel",
+        "coordinates": ("43.202403", "76.888979"),
+        "note": "Открытые падел-корты.",
+    },
+    {
+        "slug": "abylaikhan-sports",
+        "name": "Спортивный комплекс «Абылай хан»",
+        "address": "пр. Сейфуллина, 14",
+        "sports": ("football", "basketball", "volleyball"),
+        "url": "https://abylaikhan.taplink.ws/",
+        "coordinates": ("43.333712", "76.945762"),
+    },
+    {
+        "slug": "olzha-zharokova",
+        "name": "Olzha Sports «Олжа»",
+        "address": "ул. Жарокова, 24/1",
+        "sports": ("football",),
+        "url": "https://pole.kz/",
+        "note": "По данным площадки, работает круглосуточно.",
+    },
+    {
+        "slug": "olzha-kaznu",
+        "name": "Olzha Sports «КазНУ»",
+        "address": "пр. Аль-Фараби, 71/20а, территория КазНУ",
+        "sports": ("football",),
+        "url": "https://pole.kz/",
+        "note": "По данным площадки, работает круглосуточно.",
+    },
+    {
+        "slug": "almaty-central-stadium",
+        "name": "Центральный стадион Алматы",
+        "address": "ул. Сатпаева, 29/3 (территория стадиона)",
+        "sports": ("football",),
+        "url": "https://centralstadium.kz/arenda-sportivnyh-sooruzheniy/",
+        "coordinates": ("43.238331", "76.924350"),
+        "photo": {
+            "filename": "central-stadium-2022.jpg",
+            "alt_text": "Центральный стадион Алматы, 2022 год",
+            "commons_page": "Ortalyq-Almaty_2022c.jpg",
+        },
+    },
 ]
 
 
@@ -118,4 +177,16 @@ class Command(BaseCommand):
                 },
             )
             venue.sports.set(sports[slug] for slug in listing["sports"])
+            if photo := listing.get("photo"):
+                FacilityPhoto.objects.update_or_create(
+                    facility=venue,
+                    url=f"/art/venues/{photo['filename']}",
+                    defaults={
+                        "alt_text": photo["alt_text"],
+                        "credit_author": "CD",
+                        "credit_source_url": f"https://commons.wikimedia.org/wiki/File:{photo['commons_page']}",
+                        "credit_license": "CC BY-SA 4.0",
+                        "credit_license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+                    },
+                )
         self.stdout.write(self.style.SUCCESS(f"Loaded {len(LISTINGS)} Almaty directory listings."))

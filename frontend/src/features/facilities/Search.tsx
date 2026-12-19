@@ -19,10 +19,12 @@ export function Search({ params, compact = false, sports }: { params: URLSearchP
   const [availability, setAvailability] = useState(params.get('available') ?? '')
   const activeCount = searchKeys.filter(key => key !== 'q' && params.get(key)).length
   const defaults = (name: string) => params.get(name) ?? ''
+  const resetTarget = params.get('view') === 'map' ? '/facilities?view=map' : '/facilities'
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const next = new URLSearchParams()
+    if (params.get('view') === 'map') next.set('view', 'map')
     for (const [name, value] of new FormData(event.currentTarget)) {
       const trimmed = String(value).trim()
       if (trimmed && !(name === 'sort' && trimmed === 'recommended')) next.set(name, trimmed)
@@ -86,7 +88,7 @@ export function Search({ params, compact = false, sports }: { params: URLSearchP
         {t("Filter options could not load.")} <button type="button" className="text-link" onClick={() => { cities.retry(); sports.retry() }}>{t("Retry options")}</button>
       </div>}
       {!compact && <div className="search-actions">
-        <Link className="button button-outline" to="/facilities" state={{ focusCatalogResults: true }} onClick={event => {
+        <Link className="button button-outline" to={resetTarget} state={{ focusCatalogResults: true }} onClick={event => {
           event.currentTarget.closest('form')?.reset()
           setMinPrice('')
           setDate('')

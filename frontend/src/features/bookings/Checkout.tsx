@@ -80,7 +80,10 @@ function Review({ venue, slot, back, refresh, loading }: { venue: Detail; slot: 
       <p className="muted">{t("No online payment is collected. Cancel at least two hours before the start.")}</p>
       {updatedPrice !== null && <p className="muted">{t("Previous quote")} {money(slot.total_price_kzt)}</p>}
       {failure && <p role="alert" className={`message ${failure.code === 'PRICE_CHANGED' ? '' : 'message-error'}`}>{failure.message}</p>}
-      {session.status === 'anonymous' && <Link to="/login" state={{ returnTo }} className="button button-primary">{t("Sign in to reserve")}</Link>}
+      {session.status === 'anonymous' && <div className="action-row">
+        <Link to="/login" state={{ returnTo }} className="button button-primary">{t("Sign in to reserve")}</Link>
+        <Link to="/register" state={{ returnTo }} className="button button-outline">{t("Create an account")}</Link>
+      </div>}
       {session.status === 'authenticated' && session.user.role === 'PLAYER' &&
         <button type="button" className="button button-primary" disabled={pending} onClick={reserve}>
           {pending ? t("Confirming…") : updatedPrice !== null ? t("Confirm updated price") : t("Confirm reservation")}
