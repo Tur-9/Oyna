@@ -1,5 +1,6 @@
 import os
 import re
+from base64 import b64decode
 from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
@@ -25,7 +26,13 @@ def required_list(name):
     return values
 
 
-if len(BASE_SECRET_KEY) < 50 or len(set(BASE_SECRET_KEY)) < 5 or BASE_SECRET_KEY.startswith("django-insecure-"):
+# Render Blueprints generate 32 random bytes encoded as 44 base64 characters.
+if RENDER_HOSTNAME and re.fullmatch(r"[A-Za-z0-9+/]{43}=", BASE_SECRET_KEY):
+    SECRET_KEY = b64decode(BASE_SECRET_KEY, validate=True).hex()
+else:
+    SECRET_KEY = BASE_SECRET_KEY
+
+if len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5 or SECRET_KEY.startswith("django-insecure-"):
     raise ImproperlyConfigured("Generate a strong production DJANGO_SECRET_KEY of at least 50 characters.")
 
 ALLOWED_HOSTS = required_list("DJANGO_ALLOWED_HOSTS")
