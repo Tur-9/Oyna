@@ -44,6 +44,8 @@ postgres_data/
 logs/
 *.log
 .cache/
+.oyna-tools/
+.npm-oyna-cache/
 *.tmp
 *.bak
 .DS_Store

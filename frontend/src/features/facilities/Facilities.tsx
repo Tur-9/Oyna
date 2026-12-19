@@ -11,12 +11,12 @@ import type { Facility, Lookup, Page } from './types'
 
 import { VenueImage } from '../../shared/VenueImage'
 
-function FacilityCard({ venue, date, priority }: { venue: Facility; date: string | null; priority: boolean }) {
+function FacilityCard({ venue, date, priority, catalogBack }: { venue: Facility; date: string | null; priority: boolean; catalogBack: string }) {
   const to = `/facilities/${venue.id}${date ? `?date=${encodeURIComponent(date)}` : ''}`
   const football = venue.sports.some(sport => sport.slug === 'football')
   return (
     <article className="venue-card">
-      <Link to={to} tabIndex={-1} aria-hidden="true" className="venue-image">
+      <Link to={to} state={{ catalogBack }} tabIndex={-1} aria-hidden="true" className="venue-image">
         <VenueImage url={venue.cover_photo_url} priority={priority} />
       </Link>
       <div className="venue-body">
@@ -27,12 +27,20 @@ function FacilityCard({ venue, date, priority }: { venue: Facility; date: string
         <h3>{venue.name}</h3>
         <p className="venue-address"><LocationPin /> <span>{t(venue.city.name)} · {venue.address}</span></p>
         <div className="venue-actions">
-          <p className="venue-price">{money(venue.hourly_price_kzt)} <span>{t("base / hour")}</span></p>
-          <Link className="button button-outline" to={to} aria-label={tf(football ? "View pitch: {0}" : "View venue: {0}", venue.name)}>{t(football ? "View pitch" : "View venue")}</Link>
+          <VenueRate venue={venue} />
+          <Link className="button button-outline" to={to} state={{ catalogBack }} aria-label={tf(football ? "View pitch: {0}" : "View venue: {0}", venue.name)}>{t(football ? "View pitch" : "View venue")}</Link>
         </div>
       </div>
     </article>
   )
+}
+
+export function VenueRate({ venue }: { venue: Facility }) {
+  return <p className="venue-price">
+    {venue.hourly_price_kzt === null
+      ? <span>{t("Ask the venue for prices")}</span>
+      : <>{money(venue.hourly_price_kzt)} <span>{t(venue.source_url ? "listed / hour" : "base / hour")}</span></>}
+  </p>
 }
 
 function VenueList({ params, featured = false }: { params: URLSearchParams; featured?: boolean }) {
@@ -83,7 +91,7 @@ function VenueList({ params, featured = false }: { params: URLSearchParams; feat
   return (
     <>
       {!featured && <p className="result-count" role="status">{count} {count === 1 ? t("venue") : t("venues")}</p>}
-      <div className="venue-grid">{results.map((venue, index) => <FacilityCard key={venue.id} venue={venue} date={params.get('date')} priority={index === 0} />)}</div>
+      <div className="venue-grid">{results.map((venue, index) => <FacilityCard key={venue.id} venue={venue} date={params.get('date')} priority={index === 0} catalogBack={pageLink(page)} />)}</div>
       {!featured && (previous || next) && <nav className="pagination" aria-label={t("Catalog pages")}>
         {previous && <Link className="button button-outline" to={pageLink(page - 1)}>{t("Previous")}</Link>}
         <span>{t("Page")} {page}</span>
@@ -103,7 +111,7 @@ export function CatalogPage() {
       results.current?.focus({ preventScroll: true })
     }
   }, [location])
-  const formKey = searchKeys.map(key => params.get(key) ?? '').join('|')
+  const formKey = JSON.stringify(searchKeys.map(key => params.get(key)))
   return (
     <section className="catalog">
       <div className="page-intro">

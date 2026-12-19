@@ -6,11 +6,20 @@ from django.core.exceptions import ImproperlyConfigured
 
 from .settings import *  # noqa: F403
 from .settings import MIDDLEWARE as BASE_MIDDLEWARE
+from .settings import RENDER_HOSTNAME
 from .settings import SECRET_KEY as BASE_SECRET_KEY
 
 
 def required_list(name):
-    values = [value.strip() for value in os.environ.get(name, "").split(",") if value.strip()]
+    render_default = {
+        "DJANGO_ALLOWED_HOSTS": RENDER_HOSTNAME,
+        "DJANGO_CSRF_TRUSTED_ORIGINS": f"https://{RENDER_HOSTNAME}" if RENDER_HOSTNAME else "",
+    }
+    values = [
+        value.strip()
+        for value in os.environ.get(name, render_default[name]).split(",")
+        if value.strip()
+    ]
     if not values:
         raise ImproperlyConfigured(f"{name} must be set in production.")
     return values

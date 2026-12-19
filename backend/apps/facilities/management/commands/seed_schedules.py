@@ -17,7 +17,7 @@ class Command(BaseCommand):
     help = "Extend local demonstration schedules and add illustrative venue details."
 
     def handle(self, *args, **options):
-        if not (settings.DEV_MODE and settings.DEV_SEED):
+        if not ((settings.DEV_MODE and settings.DEV_SEED) or settings.PUBLIC_SAMPLE_SCHEDULES):
             raise CommandError("Schedule seeding requires local demonstration mode.")
         owner_id = UUID("10000000-0000-4000-8000-000000000002")
         created = 0
@@ -72,7 +72,15 @@ class Command(BaseCommand):
         )
 
     def add_slots(self, venue, index, today, current):
-        created = 0
+        start_of_range = datetime.combine(today, time.min, ALMATY)
+        end_of_range = start_of_range + timedelta(days=10)
+        slots = list(overlaps(venue.slots.all(), start_of_range, end_of_range).values_list("starts_at", "ends_at"))
+        claims = list(
+            overlaps(active_claims(venue.pk), start_of_range, end_of_range).values_list("starts_at", "ends_at")
+        )
+        occupied = slots + claims
+        new_slots = []
+        demo_block = None
         for offset in range(10):
             day = today + timedelta(days=offset)
             for hour in HOURS:
@@ -80,14 +88,13 @@ class Command(BaseCommand):
                     continue
                 start = datetime.combine(day, time(hour), ALMATY)
                 end = start + timedelta(hours=1)
-                if start <= current or overlaps(venue.slots.all(), start, end).exists():
+                if start <= current or any(existing_start < end and existing_end > start
+                                           for existing_start, existing_end in occupied):
                     continue
-                if overlaps(active_claims(venue.pk), start, end).exists():
-                    continue
-                slot = Slot.objects.create(facility=venue, starts_at=start, ends_at=end)
-                created += 1
+                slot = Slot(facility=venue, starts_at=start, ends_at=end)
+                new_slots.append(slot)
                 if index == 1 and offset == 1 and hour == 12:
-                    SlotClaim.objects.create(
+                    demo_block = SlotClaim(
                         facility=venue,
                         slot=slot,
                         kind=ClaimKind.OWNER_BLOCK,
@@ -95,4 +102,7 @@ class Command(BaseCommand):
                         ends_at=end,
                         reason="Illustrative maintenance window",
                     )
-        return created
+        Slot.objects.bulk_create(new_slots)
+        if demo_block:
+            demo_block.save()
+        return len(new_slots)

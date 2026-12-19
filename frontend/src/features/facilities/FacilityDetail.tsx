@@ -2,11 +2,12 @@ import { t, tf, validateMessage } from '../../shared/i18n'
 import { FacilityReviewLink } from '../reviews/FacilityReviewLink'
 import { MatchPreview } from '../matches/Discovery'
 import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { calendarDay, money } from '../../shared/almaty'
 import { Feedback, LocationPin } from '../../shared/Feedback'
 import { useResource } from '../../shared/useResource'
 import { DateControl, SlotStatus, SlotTime } from './Calendar'
+import { VenueRate } from './Facilities'
 import { VenueImage } from '../../shared/VenueImage'
 import type { Calendar, Detail } from './types'
 
@@ -71,6 +72,7 @@ function Schedule({ id, date }: { id: string; date: string }) {
 
 export function FacilityDetailPage() {
   const { id } = useParams()
+  const { state } = useLocation()
   const [params, setParams] = useSearchParams()
   const date = calendarDay(params.get('date'))
   const { result, retry } = useResource<Detail>(id ? `/facilities/${encodeURIComponent(id)}/` : null)
@@ -83,23 +85,31 @@ export function FacilityDetailPage() {
     <Link className="button button-outline" to="/facilities">{t("Back to venues")}</Link>
   </Feedback>
   const venue = result.data
+  const catalogBack = typeof state?.catalogBack === 'string' && state.catalogBack.startsWith('/facilities?')
+    ? state.catalogBack : '/facilities'
   return <div className="facility-detail">
-    <Link className="text-link back-link" to="/facilities">{t("All venues")}</Link>
+    <Link className="text-link back-link" to={catalogBack}>{t("All venues")}</Link>
     <div className="detail-heading">
       <div>
         <div className="flex flex-wrap gap-2">{venue.sports.map(sport => <span className="pill" key={sport.slug}>{t(sport.name)}</span>)}{venue.is_sample && <span className="pill pill-pending">{t("Sample venue")}</span>}</div>
         <h1>{venue.name}</h1>
         <p className="venue-address"><LocationPin /> {t(venue.city.name)} · {venue.address}</p>
       </div>
-      <p className="venue-price">{money(venue.hourly_price_kzt)} <span>{t("base / hour")}</span></p>
+      <VenueRate venue={venue} />
     </div>
     <div className="detail-grid">
       <Gallery key={venue.id} detail={venue} />
       <section className="surface detail-panel availability-panel" aria-labelledby="availability-title">
         <div><span className="eyebrow">{t("ASIA / ALMATY")}</span><h2 id="availability-title">{t("Availability")}</h2></div>
-        <p className="muted">{t("Daily hours ·")} {venue.opens_at}–{venue.closes_at}</p>
-        <DateControl date={date} onChange={day => setParams({ date: day })} />
-        <Schedule key={`${venue.id}-${date}`} id={venue.id} date={date} />
+        {venue.opens_at && venue.closes_at && <p className="muted">{t("Daily hours ·")} {venue.opens_at}–{venue.closes_at}</p>}
+        {venue.source_url ? <>
+          <p>{t("Contact the venue directly for bookings and current prices.")}</p>
+          {venue.source_note && <p className="muted">{venue.source_note}</p>}
+          <a className="button button-primary" href={venue.source_url} target="_blank" rel="noopener noreferrer">{t("Venue website (new tab)")}</a>
+        </> : <>
+          <DateControl date={date} onChange={day => setParams({ date: day }, { state })} />
+          <Schedule key={`${venue.id}-${date}`} id={venue.id} date={date} />
+        </>}
       </section>
       <div className="detail-flow">
         <section className="surface detail-panel">
@@ -111,8 +121,8 @@ export function FacilityDetailPage() {
             : <p className="muted">{t("Amenities have not been listed.")}</p>}
         </section>
         <Location detail={venue} />
-        <FacilityReviewLink id={venue.id} />
-        {venue.sports.some(sport => sport.slug === 'football') && <MatchPreview facilityId={venue.id} />}
+        {!venue.source_url && <FacilityReviewLink id={venue.id} />}
+        {!venue.source_url && venue.sports.some(sport => sport.slug === 'football') && <MatchPreview facilityId={venue.id} />}
       </div>
     </div>
   </div>

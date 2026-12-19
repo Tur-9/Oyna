@@ -14,7 +14,7 @@ Oyna is an academic sports venue and community platform for Kazakhstan. Players 
 
 ## Architecture
 
-React, TypeScript, Vite and Tailwind CSS power the frontend. Nginx serves it and proxies the Django REST Framework API on the same origin. Django uses session authentication and CSRF protection. PostgreSQL stores bookings, exclusive slot claims and payment events. A separate worker processes match expiry and reservation reminders. The API uses Asia/Almaty as its business timezone.
+React, TypeScript, Vite and Tailwind CSS power the frontend. Nginx serves it and proxies the Django REST Framework API on the same origin. Django uses session authentication and CSRF protection. PostgreSQL stores bookings, exclusive slot claims and payment events. Redis caches public catalog and lookup responses. Celery Worker and Beat process match expiry and upcoming reservation reminders. The API uses Asia/Almaty as its business timezone.
 
 See the [architecture](docs/architecture/ARCHITECTURE.md) and [API contract](docs/api/API_CONTRACT.md) for module boundaries, concurrency rules and endpoints.
 
@@ -42,6 +42,8 @@ docker compose ps
 ```
 
 Open [Oyna at localhost:8080](http://localhost:8080). The initializer generates credentials from [the template](.env.example) and preserves an existing `.env`. Keep `POSTGRES_PASSWORD`, `DJANGO_SECRET_KEY` and `OYNA_DEMO_PASSWORD` private. Use `OYNA_MOCK_PAYMENTS=1` only in an isolated demonstration environment. Production settings and required secrets are documented in the [deployment runbook](docs/releases/DEPLOYMENT.md).
+
+For the free hosted demo, follow the [Render and Neon setup](docs/releases/RENDER_NEON.md). To load the public Almaty directory locally, run `docker compose exec -T backend python manage.py seed_almaty`. Directory listings link visitors to the operators. The online booking demonstration uses the labeled Oyna sample facilities.
 
 The backend applies migrations on startup. PostgreSQL data persists in the Compose project's named volume. Check the current migration state with these commands.
 
@@ -110,7 +112,7 @@ Use `python scripts/package-source.py /tmp/oyna-source.tar.gz` to create a sanit
 
 ## Known limitations
 
-- Payment and refund records are simulations, and the venue and account fixtures are fictional.
+- Payment and refund records are simulations. Oyna sample facilities and demonstration accounts are fictional.
 - Open matches use the ten-player football pilot rules. The other sports support private reservations.
 - Verified reviews attest to eligible completed reservations. Historical occupancy uses the limitations documented in the [Release 2 summary](docs/releases/RELEASE_2_SUMMARY.md).
 - Automated checks and screenshots are distinct from formal acceptance, operator feedback and native-speaker review.

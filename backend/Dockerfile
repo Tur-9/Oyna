@@ -13,15 +13,32 @@ RUN set -eu; \
     ! apk info -e sqlite-libs
 FROM python-runtime AS wheel-builder
 RUN apk add --no-cache gcc=15.2.0-r5 musl-dev=1.2.6-r3 libpq-dev=18.7-r0
-COPY requirements.lock requirements-build.lock ./
+COPY backend/requirements.lock backend/requirements-build.lock ./
 RUN pip install --no-cache-dir --require-hashes -r requirements-build.lock \
     && pip install --no-cache-dir --require-hashes --no-build-isolation --prefix /install -r requirements.lock
 
-FROM python-runtime
+FROM python-runtime AS backend
 RUN pip uninstall --yes pip
 COPY --from=wheel-builder /install/ /usr/local/
 RUN python -c 'from psycopg import pq; assert pq.__impl__ == "c"; assert pq.version() == 180007'
-COPY . .
+COPY backend/ .
 RUN addgroup -S oyna && adduser -S -D -H -G oyna oyna
 USER oyna
 CMD ["sh", "entrypoint.sh"]
+
+FROM node:24.16.0-bookworm-slim@sha256:2c87ef9bd3c6a3bd4b472b4bec2ce9d16354b0c574f736c476489d09f560a203 AS render-ui
+WORKDIR /ui
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ .
+ENV VITE_OYNA_DEMO_BANNER=1
+RUN npm run build
+
+FROM backend AS render
+USER root
+RUN apk add --no-cache nginx
+COPY --from=render-ui /ui/dist/ /srv/oyna/
+COPY deployment/render-nginx.conf deployment/render_entrypoint.py ./
+ENV DJANGO_SETTINGS_MODULE=config.settings_production
+USER oyna
+CMD ["python", "render_entrypoint.py"]

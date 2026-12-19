@@ -51,6 +51,7 @@ class FacilitySerializer(serializers.ModelSerializer):
             "hourly_price_kzt",
             "cover_photo_url",
             "is_sample",
+            "source_url",
         )
 
 
@@ -74,6 +75,7 @@ class CatalogQuery(serializers.Serializer):
     max_price_kzt = serializers.IntegerField(required=False, min_value=0, max_value=2**31 - 1)
     date = CatalogDate(required=False)
     available = serializers.ChoiceField(choices=("true", "false"), required=False)
+    listing = serializers.ChoiceField(choices=("real", "sample", "online"), required=False)
     sort = serializers.ChoiceField(
         choices=("recommended", "price_asc", "price_desc", "name"), default="recommended"
     )
@@ -123,8 +125,8 @@ class FacilityDetailSerializer(FacilitySerializer):
     photos = serializers.SerializerMethodField()
     latitude = serializers.DecimalField(max_digits=8, decimal_places=6, coerce_to_string=False)
     longitude = serializers.DecimalField(max_digits=9, decimal_places=6, coerce_to_string=False)
-    opens_at = serializers.TimeField(format="%H:%M")
-    closes_at = serializers.TimeField(format="%H:%M")
+    opens_at = serializers.TimeField(format="%H:%M", allow_null=True)
+    closes_at = serializers.TimeField(format="%H:%M", allow_null=True)
 
     def get_photos(self, facility):
         return [{"url": photo.url, "alt_text": photo.alt_text} for photo in safe_photos(facility)]
@@ -138,6 +140,7 @@ class FacilityDetailSerializer(FacilitySerializer):
             "amenities",
             "opens_at",
             "closes_at",
+            "source_note",
         )
 
 

@@ -20,7 +20,7 @@ prod ps
 prod exec -T backend python manage.py migrate --check
 prod exec -T backend python manage.py bootstrap_taxonomies
 prod exec -T backend python manage.py check --deploy
-prod logs --tail=30 backend match-worker frontend
+prod logs --tail=30 backend celery-worker celery-beat frontend
 ```
 
 The application role owns its database and runs migrations without PostgreSQL superuser, role-creation or database-creation privileges. Keep administrator credentials on the database service. The web process applies migrations before receiving traffic. The production PostgreSQL pin uses Alpine for new deployments and starts directly as the PostgreSQL user. Transfer an existing Debian PostgreSQL database through a verified logical dump and restore into a new volume. Keep the original database until verification and cutover are complete. Back up data and verify restore on isolated infrastructure before any future schema or image upgrade. Ingress serves one year of HSTS for the application origin. Django's `W005` and `W021` are expected with the current subdomain and preload policy. Decide those policies with the domain operator before enabling either. The edge adds a same-origin CSP, denies framing and constrains request size to 32 KiB. The styles attribute exception supports dynamic chart dimensions. Same-origin sessions and CSRF cookies are Secure. Nginx overwrites the scheme and client address and strips forwarded host and address inputs. Read the framework and proxy guidance when configuring a different ingress. [Django deployment checks](https://docs.djangoproject.com/en/5.2/ref/checks/#security) · [Nginx proxy module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
@@ -75,7 +75,7 @@ The release audit verified local PostgreSQL backup inventory and a restore into 
 
 ## Operations
 
-- Monitor all four Compose health checks, API and worker availability, 429/5xx rates and job expiry delays. The worker refreshes a heartbeat after a successful pass. A Docker health status surfaces failures. Container restart policies recover an exited process, while an unhealthy but running process requires operator investigation.
+- Monitor the Compose health checks, Celery Worker and Beat logs, 429/5xx rates, and match-expiry and reminder delays. Redis persists the queue in the production Compose stack. An unhealthy process may require operator investigation.
 - Forward bounded stdout/stderr logs to the chosen operational sink. Limit retention and access. Access logs omit query strings, credentials and cookies. Redact and scope logs before sharing.
 - Recheck dependency and container advisories on the exact built artifacts with current advisory data. Review database privileges and retest backup and restore on the chosen infrastructure. Dependency manifests include a separate build-only lock for Psycopg, which is linked to Alpine system libpq. The compiled backend runs exclusively against PostgreSQL.
 - GitHub Actions workflow `.github/workflows/qa.yml` runs migrations, PostgreSQL and Chromium suites, backend and frontend lint, translation coverage, type checks and production build. Confirm its first hosted run when repository publication is authorized.

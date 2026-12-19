@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: oyna-demo
+    runtime: docker
+    region: frankfurt
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health/
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: OYNA_PUBLIC_SAMPLE_SCHEDULES
+        value: "1"
+      - key: RENDER_REDIS_URL
+        fromService:
+          type: keyvalue
+          name: oyna-demo-redis
+          property: connectionString
+  - type: keyvalue
+    name: oyna-demo-redis
+    region: frankfurt
+    plan: free
+    ipAllowList: []
+    maxmemoryPolicy: noeviction

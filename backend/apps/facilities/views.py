@@ -1,4 +1,4 @@
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.db.models.functions import Lower
 from django.utils import timezone
 from rest_framework.generics import ListAPIView, RetrieveAPIView
@@ -6,6 +6,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from .catalog_cache import CATALOG_TTL, LOOKUP_TTL, cached_list
 from .models import City, Facility, Sport
 from .schedule import calendar_data, eligible_slots, free_slots
 from .serializers import (
@@ -16,11 +17,22 @@ from .serializers import (
     FacilitySerializer,
     SportLookupSerializer,
 )
+from .taxonomy import CITY_NAMES, SPORT_NAMES
 
 
 class PublicList(ListAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
+    cache_ttl = LOOKUP_TTL
+
+    def cacheable(self, request):
+        return not request.query_params
+
+    def list(self, request, *args, **kwargs):
+        load = super().list
+        if not self.cacheable(request):
+            return load(request, *args, **kwargs)
+        return cached_list(request, self.cache_ttl, lambda: load(request, *args, **kwargs))
 
 
 class CatalogPagination(PageNumberPagination):
@@ -40,9 +52,22 @@ class SportList(PublicList):
 
 
 class FacilityList(PublicList):
-    queryset = Facility.objects.public().select_related("city").prefetch_related("sports", "photos")
+    queryset = Facility.objects.catalog().select_related("city").prefetch_related("sports", "photos")
     serializer_class = FacilitySerializer
     pagination_class = CatalogPagination
+    cache_ttl = CATALOG_TTL
+
+    def cacheable(self, request):
+        params = request.query_params
+        # User-entered text and live availability have higher cardinality or change independently.
+        return (
+            set(params) <= {"city", "sport", "listing", "sort", "page", "page_size"}
+            and all(len(values) == 1 for _, values in params.lists())
+            and ("city" not in params or params["city"] in CITY_NAMES)
+            and ("sport" not in params or params["sport"] in SPORT_NAMES)
+            and params.get("page", "1") in {"1", "2", "3", "4", "5"}
+            and params.get("page_size", "20") in {"3", "20"}
+        )
 
     def get_queryset(self):
         form = CatalogQuery(data=self.request.query_params.dict())
@@ -55,21 +80,29 @@ class FacilityList(PublicList):
             query = query.filter(city__slug=city)
         if sport := filters.get("sport"):
             query = query.filter(sports__slug=sport)
+        if listing := filters.get("listing"):
+            query = query.filter(
+                **{
+                    "real": {"is_sample": False},
+                    "sample": {"is_sample": True},
+                    "online": {"owner__isnull": False},
+                }[listing]
+            )
         if "min_price_kzt" in filters:
             query = query.filter(hourly_price_kzt__gte=filters["min_price_kzt"])
         if "max_price_kzt" in filters:
             query = query.filter(hourly_price_kzt__lte=filters["max_price_kzt"])
         if day := filters.get("date"):
             slots = eligible_slots(OuterRef("pk"), day, timezone.now())
-            query = query.filter(Exists(slots))
+            query = query.filter(Exists(slots), owner__isnull=False)
             if "available" in filters:
                 is_free = Exists(free_slots(slots))
                 query = query.filter(is_free if filters["available"] == "true" else ~is_free)
         return query.order_by(
             *{
-                "recommended": ("id",),
-                "price_asc": ("hourly_price_kzt", "id"),
-                "price_desc": ("-hourly_price_kzt", "id"),
+                "recommended": ("is_sample", "id"),
+                "price_asc": (F("hourly_price_kzt").asc(nulls_last=True), "id"),
+                "price_desc": (F("hourly_price_kzt").desc(nulls_last=True), "id"),
                 "name": (Lower("name"), "id"),
             }[filters["sort"]]
         )
@@ -83,6 +116,8 @@ class FacilityDetail(RetrieveAPIView):
 
 
 class FacilityAvailability(FacilityDetail):
+    queryset = Facility.objects.public().select_related("city")
+
     def get(self, request, *args, **kwargs):
         facility = self.get_object()
         form = CalendarQuery(data=request.query_params.dict())

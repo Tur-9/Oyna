@@ -1,5 +1,15 @@
 // English source phrases map to Russian and Kazakh translations.
 export const translations: Record<string, readonly [string, string]> = {
+  "Name or address": ["Название или адрес", "Атауы немесе мекенжайы"],
+  "Choose a date to filter by availability.": ["Выберите дату, чтобы искать по доступности.", "Бос уақытты іздеу үшін күнді таңдаңыз."],
+  "Venue type": ["Тип площадки", "Алаң түрі"],
+  "Real venues": ["Реальные площадки", "Нақты алаңдар"],
+  "Sample venues": ["Демонстрационные площадки", "Демо алаңдар"],
+  "Online booking": ["Онлайн-бронирование", "Онлайн брондау"],
+  "Ask the venue for prices": ["Уточните цены у площадки", "Бағаны алаңнан нақтылаңыз"],
+  "listed / hour": ["указано за час", "көрсетілген сағаттық баға"],
+  "Contact the venue directly for bookings and current prices.": ["За бронированием и актуальными ценами обращайтесь напрямую на площадку.", "Брондау және ағымдағы бағалар туралы алаңға тікелей хабарласыңыз."],
+  "Venue website (new tab)": ["Сайт площадки (новая вкладка)", "Алаң сайты (жаңа қойынды)"],
   "KAZAKHSTAN / FIVE-A-SIDE": ["КАЗАХСТАН / ФУТБОЛ 5×5", "ҚАЗАҚСТАН / 5×5 ФУТБОЛ"],
   "Illustration of a football court": ["Иллюстрация футбольной площадки", "Футбол алаңының суреті"],
   "Illustration of a basketball court": ["Иллюстрация баскетбольной площадки", "Баскетбол алаңының суреті"],

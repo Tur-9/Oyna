@@ -5,12 +5,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ROOT_FILES = {
-    ".env.example", ".gitignore", "README.md", "compose.yaml", "compose.qa.yaml", "compose.production.yaml",
+    ".dockerignore", ".env.example", ".gitignore", "README.md", "compose.yaml", "compose.qa.yaml",
+    "compose.production.yaml", "render.yaml",
 }
 SOURCE_DIRS = {"backend", "deployment", "docs", "frontend", "scripts", ".github"}
 SKIP = {
     ".git", ".venv", "node_modules", "__pycache__", ".ruff_cache", ".pytest_cache", "dist",
-    "test-results", "playwright-report", ".cache", ".pnpm-store", "media", "logs",
+    "test-results", "playwright-report", ".cache", ".npm-oyna-cache", ".pnpm-store", "media", "logs",
 }
 BLOCKED_SUFFIXES = {".dump", ".sqlite", ".sqlite3", ".db", ".pem", ".key", ".pfx", ".p12", ".pyc", ".log", ".zip"}
 ALLOWED_SUFFIXES = {

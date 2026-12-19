@@ -198,7 +198,8 @@ def facility_review(venue):
 
 class AdminFacilities(AdminView):
     def get(self, request):
-        query = Facility.objects.select_related("owner", "city").prefetch_related("sports", "photos")
+        query = Facility.objects.filter(owner__isnull=False).select_related("owner", "city")
+        query = query.prefetch_related("sports", "photos")
         if status := request.query_params.get("verification_status"):
             if status not in VerificationStatus.values:
                 raise ValidationError({"verification_status": ["Choose a valid facility status."]})
@@ -209,7 +210,7 @@ class AdminFacilities(AdminView):
 class AdminFacilityDecision(AdminView):
     @transaction.atomic
     def post(self, request, pk):
-        ref = get_object_or_404(Facility, pk=pk)
+        ref = get_object_or_404(Facility, pk=pk, owner__isnull=False)
         owner = User.objects.select_for_update().get(pk=ref.owner_id)
         venue = get_object_or_404(Facility.objects.select_for_update(), pk=pk)
         data = parsed(ReviewInput, request.data)

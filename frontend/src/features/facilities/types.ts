@@ -6,9 +6,10 @@ export type Facility = {
   city: Taxonomy
   sports: Taxonomy[]
   address: string
-  hourly_price_kzt: number
+  hourly_price_kzt: number | null
   cover_photo_url: string | null
   is_sample: boolean
+  source_url: string
 }
 export type Detail = Facility & {
   description: string
@@ -16,11 +17,15 @@ export type Detail = Facility & {
   latitude: number | null
   longitude: number | null
   amenities: string[]
-  opens_at: string
-  closes_at: string
+  opens_at: string | null
+  closes_at: string | null
+  source_note: string
 }
 export type Status = 'PENDING' | 'APPROVED' | 'REJECTED'
 export type OwnedFacility = Detail & {
+  hourly_price_kzt: number
+  opens_at: string
+  closes_at: string
   city_id: number
   sport_ids: number[]
   is_active: boolean
