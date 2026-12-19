@@ -2,6 +2,7 @@ from io import StringIO
 from os import environ
 from unittest.mock import patch
 
+from django.core.cache import caches
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import override_settings
@@ -10,6 +11,7 @@ from rest_framework.test import APITestCase
 from apps.accounts.models import OwnerStatus, Role, User
 
 from .models import City, Facility, FacilityPhoto, Sport, VerificationStatus
+from .schedule import local_today
 
 CATALOG = "/api/v1/facilities/"
 
@@ -80,6 +82,57 @@ class CatalogTests(APITestCase):
         self.assertEqual(
             self.client.get(CATALOG).json(), {"count": 0, "next": None, "previous": None, "results": []}
         )
+
+    def test_almaty_import_is_idempotent_and_directory_only(self):
+        call_command("seed_almaty", stdout=StringIO())
+        added = self.client.get(CATALOG, {"city": "almaty", "listing": "real"}).json()
+        self.assertGreater(added["count"], 0)
+        self.assertTrue(all(row["source_url"].startswith("https://") for row in added["results"]))
+        call_command("seed_almaty", stdout=StringIO())
+        self.assertEqual(self.client.get(CATALOG, {"listing": "real"}).json(), added)
+        venue = self.client.get(f"{CATALOG}{added['results'][0]['id']}/").json()
+        self.assertIsNone(venue["hourly_price_kzt"])
+        self.assertEqual(
+            self.client.get(f"{CATALOG}{venue['id']}/availability/", {"date": local_today()}).status_code,
+            404,
+        )
+        self.assertEqual(self.client.get(CATALOG, {"listing": "real", "min_price_kzt": 0}).json()["count"], 0)
+        self.assertEqual(self.client.get(CATALOG, {"listing": "online"}).json()["count"], 20)
+
+    def test_map_catalog_excludes_fictional_and_unlocated_venues_and_returns_photo_credits(self):
+        self.facility(is_sample=True, latitude=43.25, longitude=76.9)
+        self.facility(latitude=43.25)
+        call_command("seed_almaty", stdout=StringIO())
+        response = self.client.get(CATALOG, {"located": "true", "city": "almaty"})
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()["results"]
+        self.assertTrue(rows)
+        self.assertTrue(all(row["latitude"] and row["longitude"] and not row["is_sample"] for row in rows))
+        venue = Facility.objects.get(source_slug="almaty-central-stadium")
+        photo = self.client.get(f"{CATALOG}{venue.pk}/").json()["photos"][0]
+        self.assertEqual(photo["url"], "/art/venues/central-stadium-2022.jpg")
+        self.assertEqual(photo["credit"]["license"], "CC BY-SA 4.0")
+
+    @override_settings(
+        CACHES={
+            "default": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"},
+            "catalog": {
+                "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                "LOCATION": "catalog-invalidation-test",
+            },
+        }
+    )
+    def test_public_catalog_cache_invalidates_on_commit_and_only_caches_stable_queries(self):
+        caches["catalog"].clear()
+        self.assertEqual(self.client.get(CATALOG).json()["count"], 20)
+        with self.assertNumQueries(0):
+            self.assertEqual(self.client.get(CATALOG).json()["count"], 20)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.facility()
+        self.assertEqual(self.client.get(CATALOG).json()["count"], 21)
+        self.client.get(CATALOG, {"date": local_today()})
+        with self.assertNumQueries(1):
+            self.client.get(CATALOG, {"date": local_today()})
 
     def test_pagination_is_stable_and_rejects_nonexistent_pages(self):
         base = self.client.get(CATALOG).json()

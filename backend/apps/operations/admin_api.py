@@ -148,7 +148,7 @@ class AdminTable(AdminView):
             )
         if resource == "facilities":
             rows = (
-                Facility.objects.select_related("owner", "city")
+                Facility.objects.filter(owner__isnull=False).select_related("owner", "city")
                 .prefetch_related("sports", "photos")
                 .order_by("name", "id")
             )

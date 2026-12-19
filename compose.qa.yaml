@@ -4,6 +4,9 @@ services:
     volumes: !reset []
     tmpfs:
       - /var/lib/postgresql/data
+  backend:
+    environment:
+      OYNA_CACHE_URL: ""
   frontend:
     ports: !override
       - "127.0.0.1:${OYNA_QA_PORT:-8081}:8080"

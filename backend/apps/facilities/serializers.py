@@ -36,6 +36,8 @@ class FacilitySerializer(serializers.ModelSerializer):
     city = CitySerializer(read_only=True)
     sports = SportSerializer(many=True, read_only=True)
     cover_photo_url = serializers.SerializerMethodField()
+    latitude = serializers.DecimalField(max_digits=8, decimal_places=6, coerce_to_string=False)
+    longitude = serializers.DecimalField(max_digits=9, decimal_places=6, coerce_to_string=False)
 
     def get_cover_photo_url(self, facility):
         return next((photo.url for photo in safe_photos(facility)), None)
@@ -51,6 +53,9 @@ class FacilitySerializer(serializers.ModelSerializer):
             "hourly_price_kzt",
             "cover_photo_url",
             "is_sample",
+            "source_url",
+            "latitude",
+            "longitude",
         )
 
 
@@ -74,6 +79,8 @@ class CatalogQuery(serializers.Serializer):
     max_price_kzt = serializers.IntegerField(required=False, min_value=0, max_value=2**31 - 1)
     date = CatalogDate(required=False)
     available = serializers.ChoiceField(choices=("true", "false"), required=False)
+    listing = serializers.ChoiceField(choices=("real", "sample", "online"), required=False)
+    located = serializers.BooleanField(required=False)
     sort = serializers.ChoiceField(
         choices=("recommended", "price_asc", "price_desc", "name"), default="recommended"
     )
@@ -121,23 +128,32 @@ class BlockInput(StrictSerializer):
 
 class FacilityDetailSerializer(FacilitySerializer):
     photos = serializers.SerializerMethodField()
-    latitude = serializers.DecimalField(max_digits=8, decimal_places=6, coerce_to_string=False)
-    longitude = serializers.DecimalField(max_digits=9, decimal_places=6, coerce_to_string=False)
-    opens_at = serializers.TimeField(format="%H:%M")
-    closes_at = serializers.TimeField(format="%H:%M")
+    opens_at = serializers.TimeField(format="%H:%M", allow_null=True)
+    closes_at = serializers.TimeField(format="%H:%M", allow_null=True)
 
     def get_photos(self, facility):
-        return [{"url": photo.url, "alt_text": photo.alt_text} for photo in safe_photos(facility)]
+        return [
+            {
+                "url": photo.url,
+                "alt_text": photo.alt_text,
+                "credit": {
+                    "author": photo.credit_author,
+                    "source_url": photo.credit_source_url,
+                    "license": photo.credit_license,
+                    "license_url": photo.credit_license_url,
+                } if photo.credit_author else None,
+            }
+            for photo in safe_photos(facility)
+        ]
 
     class Meta(FacilitySerializer.Meta):
         fields = FacilitySerializer.Meta.fields + (
             "description",
             "photos",
-            "latitude",
-            "longitude",
             "amenities",
             "opens_at",
             "closes_at",
+            "source_note",
         )
 
 

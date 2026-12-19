@@ -1,24 +1,31 @@
 import { t, tf, validateMessage } from '../../shared/i18n'
 import { FacilityReviewLink } from '../reviews/FacilityReviewLink'
 import { MatchPreview } from '../matches/Discovery'
-import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { lazy, Suspense, useId, useState } from 'react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { calendarDay, money } from '../../shared/almaty'
 import { Feedback, LocationPin } from '../../shared/Feedback'
 import { useResource } from '../../shared/useResource'
 import { DateControl, SlotStatus, SlotTime } from './Calendar'
+import { VenueRate } from './Facilities'
 import { VenueImage } from '../../shared/VenueImage'
 import type { Calendar, Detail } from './types'
 
+const MapCanvas = lazy(() => import('./MapCanvas').then(module => ({ default: module.MapCanvas })))
+
 function Gallery({ detail }: { detail: Detail }) {
   const [index, setIndex] = useState(0)
-  const photos = detail.photos.length ? detail.photos : [{ url: null, alt_text: '' }]
+  const photos = detail.photos.length ? detail.photos : [{ url: null, alt_text: '', credit: null }]
   const photo = photos[index] ?? photos[0]
   return <div className="gallery" aria-label={t("Venue gallery")}>
     <div className="gallery-main">
       <VenueImage key={photo.url} url={photo.url} alt={detail.is_sample ? t(photo.alt_text) : photo.alt_text} priority />
       {photos.length > 1 && <span className="gallery-count" aria-live="polite">{index + 1} / {photos.length}</span>}
     </div>
+    {photo.credit && <p className="venue-photo-credit">
+      {photo.alt_text} {' · '}{t("Photo by")} <a href={photo.credit.source_url} target="_blank" rel="noopener noreferrer">{photo.credit.author}</a>
+      {' · '}<a href={photo.credit.license_url} target="_blank" rel="noopener noreferrer">{photo.credit.license}</a>
+    </p>}
     {photos.length > 1 && <div className="gallery-strip">
       {photos.map((item, number) => <button key={number} className="gallery-thumb" type="button" onClick={() => setIndex(number)} aria-label={tf("Show image {0}: {1}", number + 1, detail.is_sample ? t(item.alt_text) : item.alt_text)} aria-pressed={index === number}>
         <VenueImage url={item.url} />
@@ -28,15 +35,26 @@ function Gallery({ detail }: { detail: Detail }) {
 }
 
 function Location({ detail }: { detail: Detail }) {
+  const [mapVisible, setMapVisible] = useState(false)
+  const mapId = useId()
   const latitude = detail.latitude
   const longitude = detail.longitude
   const hasCoordinates = !detail.is_sample && latitude !== null && longitude !== null
   return <section className="surface detail-panel location-panel">
     <h2>{t("Location")}</h2>
     <p className="muted"><LocationPin /> {detail.address} · {t(detail.city.name)}</p>
-    {hasCoordinates ? (
-      <div className="action-row"><a className="button button-outline" href={`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`} target="_blank" rel="noopener noreferrer">{t("Open map (new tab)")}</a><a className="text-link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t("© OpenStreetMap contributors")}</a></div>
-    ) : <div className="location-art">
+    {hasCoordinates ? <>
+      <div className="action-row">
+        <button type="button" className="button button-outline" aria-expanded={mapVisible} aria-controls={mapId}
+          onClick={() => setMapVisible(visible => !visible)}>{t(mapVisible ? "Hide map" : "Show map")}</button>
+        <a className="text-link" href={`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`} target="_blank" rel="noopener noreferrer">{t("Open map (new tab)")}</a>
+      </div>
+      <div id={mapId} className="venue-location-map" hidden={!mapVisible}>
+        {mapVisible && <Suspense fallback={<p role="status" className="muted">{t("Loading map…")}</p>}>
+          <MapCanvas pins={[{ id: detail.id, name: detail.name, latitude, longitude }]} selectedId={detail.id} />
+        </Suspense>}
+      </div>
+    </> : <div className="location-art">
       <div className="location-caption"><LocationPin />
         <div><strong>{t(detail.city.name)}</strong><p>{detail.is_sample ? t("Illustrative location for a fictional venue") : t("Map coordinates unavailable")}</p></div>
       </div>
@@ -71,6 +89,7 @@ function Schedule({ id, date }: { id: string; date: string }) {
 
 export function FacilityDetailPage() {
   const { id } = useParams()
+  const { state } = useLocation()
   const [params, setParams] = useSearchParams()
   const date = calendarDay(params.get('date'))
   const { result, retry } = useResource<Detail>(id ? `/facilities/${encodeURIComponent(id)}/` : null)
@@ -83,23 +102,31 @@ export function FacilityDetailPage() {
     <Link className="button button-outline" to="/facilities">{t("Back to venues")}</Link>
   </Feedback>
   const venue = result.data
+  const catalogBack = typeof state?.catalogBack === 'string' && state.catalogBack.startsWith('/facilities?')
+    ? state.catalogBack : '/facilities'
   return <div className="facility-detail">
-    <Link className="text-link back-link" to="/facilities">{t("All venues")}</Link>
+    <Link className="text-link back-link" to={catalogBack}>{t("All venues")}</Link>
     <div className="detail-heading">
       <div>
         <div className="flex flex-wrap gap-2">{venue.sports.map(sport => <span className="pill" key={sport.slug}>{t(sport.name)}</span>)}{venue.is_sample && <span className="pill pill-pending">{t("Sample venue")}</span>}</div>
         <h1>{venue.name}</h1>
         <p className="venue-address"><LocationPin /> {t(venue.city.name)} · {venue.address}</p>
       </div>
-      <p className="venue-price">{money(venue.hourly_price_kzt)} <span>{t("base / hour")}</span></p>
+      <VenueRate venue={venue} />
     </div>
     <div className="detail-grid">
       <Gallery key={venue.id} detail={venue} />
       <section className="surface detail-panel availability-panel" aria-labelledby="availability-title">
         <div><span className="eyebrow">{t("ASIA / ALMATY")}</span><h2 id="availability-title">{t("Availability")}</h2></div>
-        <p className="muted">{t("Daily hours ·")} {venue.opens_at}–{venue.closes_at}</p>
-        <DateControl date={date} onChange={day => setParams({ date: day })} />
-        <Schedule key={`${venue.id}-${date}`} id={venue.id} date={date} />
+        {venue.opens_at && venue.closes_at && <p className="muted">{t("Daily hours ·")} {venue.opens_at}–{venue.closes_at}</p>}
+        {venue.source_url ? <>
+          <p>{t("Contact the venue directly for bookings and current prices.")}</p>
+          {venue.source_note && <p className="muted">{venue.source_note}</p>}
+          <a className="button button-primary" href={venue.source_url} target="_blank" rel="noopener noreferrer">{t("Venue website (new tab)")}</a>
+        </> : <>
+          <DateControl date={date} onChange={day => setParams({ date: day }, { state })} />
+          <Schedule key={`${venue.id}-${date}`} id={venue.id} date={date} />
+        </>}
       </section>
       <div className="detail-flow">
         <section className="surface detail-panel">
@@ -111,8 +138,8 @@ export function FacilityDetailPage() {
             : <p className="muted">{t("Amenities have not been listed.")}</p>}
         </section>
         <Location detail={venue} />
-        <FacilityReviewLink id={venue.id} />
-        {venue.sports.some(sport => sport.slug === 'football') && <MatchPreview facilityId={venue.id} />}
+        {!venue.source_url && <FacilityReviewLink id={venue.id} />}
+        {!venue.source_url && venue.sports.some(sport => sport.slug === 'football') && <MatchPreview facilityId={venue.id} />}
       </div>
     </div>
   </div>

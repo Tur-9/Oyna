@@ -1,6 +1,6 @@
 import { t, tf } from '../../shared/i18n'
 import { MatchPreview } from '../matches/Discovery'
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { money } from '../../shared/almaty'
 import { Feedback, LocationPin } from '../../shared/Feedback'
@@ -11,12 +11,14 @@ import type { Facility, Lookup, Page } from './types'
 
 import { VenueImage } from '../../shared/VenueImage'
 
-function FacilityCard({ venue, date, priority }: { venue: Facility; date: string | null; priority: boolean }) {
+const CatalogMap = lazy(() => import('./CatalogMap'))
+
+function FacilityCard({ venue, date, priority, catalogBack }: { venue: Facility; date: string | null; priority: boolean; catalogBack: string }) {
   const to = `/facilities/${venue.id}${date ? `?date=${encodeURIComponent(date)}` : ''}`
   const football = venue.sports.some(sport => sport.slug === 'football')
   return (
     <article className="venue-card">
-      <Link to={to} tabIndex={-1} aria-hidden="true" className="venue-image">
+      <Link to={to} state={{ catalogBack }} tabIndex={-1} aria-hidden="true" className="venue-image">
         <VenueImage url={venue.cover_photo_url} priority={priority} />
       </Link>
       <div className="venue-body">
@@ -27,12 +29,20 @@ function FacilityCard({ venue, date, priority }: { venue: Facility; date: string
         <h3>{venue.name}</h3>
         <p className="venue-address"><LocationPin /> <span>{t(venue.city.name)} · {venue.address}</span></p>
         <div className="venue-actions">
-          <p className="venue-price">{money(venue.hourly_price_kzt)} <span>{t("base / hour")}</span></p>
-          <Link className="button button-outline" to={to} aria-label={tf(football ? "View pitch: {0}" : "View venue: {0}", venue.name)}>{t(football ? "View pitch" : "View venue")}</Link>
+          <VenueRate venue={venue} />
+          <Link className="button button-outline" to={to} state={{ catalogBack }} aria-label={tf(football ? "View pitch: {0}" : "View venue: {0}", venue.name)}>{t(football ? "View pitch" : "View venue")}</Link>
         </div>
       </div>
     </article>
   )
+}
+
+export function VenueRate({ venue }: { venue: Facility }) {
+  return <p className="venue-price">
+    {venue.hourly_price_kzt === null
+      ? <span>{t("Ask the venue for prices")}</span>
+      : <>{money(venue.hourly_price_kzt)} <span>{t(venue.source_url ? "listed / hour" : "base / hour")}</span></>}
+  </p>
 }
 
 function VenueList({ params, featured = false }: { params: URLSearchParams; featured?: boolean }) {
@@ -83,7 +93,7 @@ function VenueList({ params, featured = false }: { params: URLSearchParams; feat
   return (
     <>
       {!featured && <p className="result-count" role="status">{count} {count === 1 ? t("venue") : t("venues")}</p>}
-      <div className="venue-grid">{results.map((venue, index) => <FacilityCard key={venue.id} venue={venue} date={params.get('date')} priority={index === 0} />)}</div>
+      <div className="venue-grid">{results.map((venue, index) => <FacilityCard key={venue.id} venue={venue} date={params.get('date')} priority={index === 0} catalogBack={pageLink(page)} />)}</div>
       {!featured && (previous || next) && <nav className="pagination" aria-label={t("Catalog pages")}>
         {previous && <Link className="button button-outline" to={pageLink(page - 1)}>{t("Previous")}</Link>}
         <span>{t("Page")} {page}</span>
@@ -98,12 +108,19 @@ export function CatalogPage() {
   const sports = useResource<Lookup[]>('/sports/')
   const location = useLocation()
   const results = useRef<HTMLElement>(null)
+  const mapView = params.get('view') === 'map'
+  const listParams = new URLSearchParams(params)
+  listParams.delete('view')
+  const listUrl = `/facilities${listParams.size ? `?${listParams}` : ''}`
+  const mapParams = new URLSearchParams(listParams)
+  mapParams.delete('page')
+  mapParams.set('view', 'map')
   useEffect(() => {
     if (location.state?.focusCatalogResults && window.matchMedia('(max-width: 768px)').matches) {
       results.current?.focus({ preventScroll: true })
     }
   }, [location])
-  const formKey = searchKeys.map(key => params.get(key) ?? '').join('|')
+  const formKey = JSON.stringify(searchKeys.map(key => params.get(key)))
   return (
     <section className="catalog">
       <div className="page-intro">
@@ -114,9 +131,15 @@ export function CatalogPage() {
       <Search key={formKey} params={params} sports={sports} />
       <section ref={results} tabIndex={-1} aria-labelledby="catalog-venue-heading">
         <h2 id="catalog-venue-heading" className="sr-only">{t("Venue results")}</h2>
-        <VenueList params={params} />
+        <nav className="venue-view-switch" aria-label={t("Catalog view")}>
+          <Link className="button button-outline" to={listUrl} aria-current={mapView ? undefined : 'page'}>{t("List")}</Link>
+          <Link className="button button-outline" to={`/facilities?${mapParams}`} aria-current={mapView ? 'page' : undefined}>{t("Map")}</Link>
+        </nav>
+        {mapView
+          ? <Suspense fallback={<p className="muted" role="status">{t("Loading map…")}</p>}><CatalogMap params={params} listUrl={listUrl} /></Suspense>
+          : <VenueList params={params} />}
       </section>
-      {(!params.get('sport') || params.get('sport') === 'football') && <MatchPreview />}
+      {!mapView && (!params.get('sport') || params.get('sport') === 'football') && <MatchPreview />}
     </section>
   )
 }

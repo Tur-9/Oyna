@@ -1,10 +1,15 @@
 import os
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from django.core.exceptions import ImproperlyConfigured
 
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 DEBUG = False
 ISOLATED_DEMO = False
 DEV_MODE = os.environ.get("OYNA_DEV_MODE") == "1"
 DEV_SEED = os.environ.get("OYNA_DEV_SEED") == "1"
+PUBLIC_SAMPLE_SCHEDULES = os.environ.get("OYNA_PUBLIC_SAMPLE_SCHEDULES") == "1"
+RENDER_HOSTNAME = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "")
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
 INSTALLED_APPS = [
@@ -36,11 +41,42 @@ DATABASES = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("POSTGRES_DB", "oyna"),
         "USER": os.environ.get("POSTGRES_USER", "oyna"),
-        "PASSWORD": os.environ["POSTGRES_PASSWORD"],
+        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
         "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
     },
 }
+if database_url := os.environ.get("DATABASE_URL"):
+    parts = urlsplit(database_url)
+    if parts.scheme not in {"postgres", "postgresql"} or not parts.hostname or not parts.path[1:]:
+        raise ImproperlyConfigured("DATABASE_URL must be a PostgreSQL connection string.")
+    parameters = parse_qs(parts.query)
+    sslmode = parameters.get("sslmode", ["require"])[-1]
+    if sslmode not in {"require", "verify-ca", "verify-full"}:
+        raise ImproperlyConfigured("DATABASE_URL must require TLS.")
+    # Neon supports SCRAM channel binding even when sslmode only requires encryption.
+    channel_binding = (
+        "require"
+        if parts.hostname.endswith(".neon.tech")
+        else parameters.get("channel_binding", ["prefer"])[-1]
+    )
+    if channel_binding not in {"disable", "prefer", "require"}:
+        raise ImproperlyConfigured("DATABASE_URL has an invalid channel_binding option.")
+    DATABASES["default"].update(
+        NAME=unquote(parts.path[1:]),
+        USER=unquote(parts.username or ""),
+        PASSWORD=unquote(parts.password or ""),
+        HOST=parts.hostname,
+        PORT=parts.port or 5432,
+        OPTIONS={
+            "sslmode": sslmode,
+            "channel_binding": channel_binding,
+            "connect_timeout": 10,
+        },
+        DISABLE_SERVER_SIDE_CURSORS=True,
+    )
+elif not DATABASES["default"]["PASSWORD"]:
+    raise ImproperlyConfigured("Set POSTGRES_PASSWORD or DATABASE_URL.")
 AUTH_USER_MODEL = "accounts.User"
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -69,3 +105,43 @@ REST_FRAMEWORK = {
 }
 
 MOCK_PAYMENTS = os.environ.get("OYNA_MOCK_PAYMENTS") == "1"
+
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    "catalog": {"BACKEND": "django.core.cache.backends.dummy.DummyCache"},
+}
+render_redis_url = os.environ.get("RENDER_REDIS_URL", "")
+if cache_url := os.environ.get("OYNA_CACHE_URL") or render_redis_url:
+    CACHES["catalog"] = {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": cache_url,
+        "KEY_PREFIX": "oyna",
+        "OPTIONS": {"socket_connect_timeout": 0.2, "socket_timeout": 0.2},
+    }
+
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL") or render_redis_url or "memory://"
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_ACKS_LATE = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_BROKER_CONNECTION_TIMEOUT = 5
+CELERY_BROKER_TRANSPORT_OPTIONS = {"socket_connect_timeout": 5, "socket_timeout": 5}
+CELERY_BEAT_SCHEDULE = {
+    "release-expired-matches": {
+        "task": "apps.operations.tasks.release_expired_matches",
+        "schedule": 10.0,
+        "options": {"expires": 20},
+    },
+    "reservation-maintenance": {
+        "task": "apps.operations.tasks.reservation_maintenance",
+        "schedule": 60.0,
+        "options": {"expires": 120},
+    },
+}
+if PUBLIC_SAMPLE_SCHEDULES:
+    CELERY_BEAT_SCHEDULE["extend-sample-schedules"] = {
+        "task": "apps.operations.tasks.extend_sample_schedules",
+        "schedule": 6 * 60 * 60.0,
+        "options": {"expires": 60 * 60},
+    }

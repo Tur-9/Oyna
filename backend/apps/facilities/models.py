@@ -33,31 +33,42 @@ class VerificationStatus(models.TextChoices):
 
 
 class FacilityQuerySet(models.QuerySet):
+    def published(self):
+        return self.filter(is_active=True, verification_status=VerificationStatus.APPROVED).filter(
+            models.Exists(FacilitySport.objects.filter(facility_id=models.OuterRef("pk")))
+        )
+
+    @staticmethod
+    def approved_owner():
+        return models.Q(owner__role=Role.OWNER, owner__is_active=True, owner__owner_status=OwnerStatus.APPROVED)
+
     def public(self):
-        return self.filter(
-            is_active=True,
-            verification_status=VerificationStatus.APPROVED,
-            owner__role=Role.OWNER,
-            owner__is_active=True,
-            owner__owner_status=OwnerStatus.APPROVED,
-        ).filter(models.Exists(FacilitySport.objects.filter(facility_id=models.OuterRef("pk"))))
+        return self.published().filter(self.approved_owner())
+
+    def catalog(self):
+        return self.published().filter(self.approved_owner() | models.Q(owner__isnull=True))
 
 
 class Facility(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="facilities")
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="facilities"
+    )
     city = models.ForeignKey(City, on_delete=models.PROTECT)
     sports = models.ManyToManyField(Sport, through="FacilitySport")
     name = models.CharField(max_length=120)
     address = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     amenities = models.JSONField(default=list, blank=True)
-    opens_at = models.TimeField(default=time(9))
-    closes_at = models.TimeField(default=time(22))
+    opens_at = models.TimeField(default=time(9), null=True)
+    closes_at = models.TimeField(default=time(22), null=True)
     review_reason = models.CharField(max_length=500, blank=True)
     latitude = models.DecimalField(max_digits=8, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
-    hourly_price_kzt = models.PositiveIntegerField()
+    hourly_price_kzt = models.PositiveIntegerField(null=True)
+    source_slug = models.SlugField(max_length=100, unique=True, null=True, editable=False)
+    source_url = models.URLField(max_length=500, blank=True)
+    source_note = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
     verification_status = models.CharField(
         max_length=8,
@@ -77,6 +88,23 @@ class Facility(models.Model):
             models.CheckConstraint(condition=models.Q(hourly_price_kzt__gt=0), name="positive_hourly_price"),
             models.CheckConstraint(
                 condition=models.Q(closes_at__gt=models.F("opens_at")), name="valid_working_hours"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        owner__isnull=False, source_slug__isnull=True, source_url="", source_note="",
+                        opens_at__isnull=False, closes_at__isnull=False, hourly_price_kzt__isnull=False,
+                    )
+                    | (
+                        models.Q(owner__isnull=True, source_slug__isnull=False, is_sample=False)
+                        & ~models.Q(source_url="")
+                        & (
+                            models.Q(opens_at__isnull=False, closes_at__isnull=False)
+                            | models.Q(opens_at__isnull=True, closes_at__isnull=True)
+                        )
+                    )
+                ),
+                name="valid_facility_listing_source",
             ),
             models.CheckConstraint(
                 condition=models.Q(verification_status__in=VerificationStatus.values),
@@ -106,6 +134,10 @@ class FacilityPhoto(models.Model):
     facility = models.ForeignKey(Facility, on_delete=models.CASCADE, related_name="photos")
     url = models.CharField(max_length=200, validators=[local_photo])
     alt_text = models.CharField(max_length=120)
+    credit_author = models.CharField(max_length=160, blank=True)
+    credit_source_url = models.URLField(max_length=500, blank=True)
+    credit_license = models.CharField(max_length=80, blank=True)
+    credit_license_url = models.URLField(max_length=500, blank=True)
     display_order = models.PositiveSmallIntegerField(default=0)
 
     class Meta:

@@ -24,7 +24,7 @@ def player_lock(player_id):
 
 def venue_lock(facility_id):
     # Ownership is immutable in the current API. Follow the scheduling write order.
-    venue = get_object_or_404(Facility.objects.only("owner_id"), pk=facility_id)
+    venue = get_object_or_404(Facility.objects.only("owner_id"), pk=facility_id, owner__isnull=False)
     owner_lock(venue.owner_id)
     return facility_lock(venue.owner_id, facility_id)
 
