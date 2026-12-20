@@ -45,7 +45,7 @@ export function AdminOverviewPage() {
 function Overview() {
   const resource = useResource<Record<string, number>>('/admin/overview/')
   return <>
-    <div className="business-intro ops-heading"><span className="eyebrow">{t("OYNA ADMIN")}</span><h1>{t('Platform overview')}</h1>
+    <div className="business-intro ops-heading"><h1>{t('Platform overview')}</h1>
       <p>{t('Review account activity, venue approvals and moderation queues.')}</p></div>
     <ResourcePanel resource={resource} label={t('platform statistics')}>{data => <div className="insight-grid">
       {overview.map(([key, label, href]) => <Link className="surface insight-kpi admin-kpi" to={href} key={key}>
@@ -126,7 +126,7 @@ function RecordTable({ type }: { type: Section }) {
   const resource = useResource<Page<Row>>(path + '?' + query)
   const section = sections[type]
   return <>
-    <div className="business-intro ops-heading"><span className="eyebrow">{t("OYNA ADMIN")}</span><h1>{t(section.title)}</h1>
+    <div className="business-intro ops-heading"><h1>{t(section.title)}</h1>
       {type.endsWith('payments') && <p>{t('Simulated event volume. No real money was processed.')}</p>}</div>
     <form className="surface ops-filters" key={query.toString()} onSubmit={event => {
       event.preventDefault()

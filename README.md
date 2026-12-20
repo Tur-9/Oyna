@@ -25,7 +25,7 @@ See the [architecture](docs/architecture/ARCHITECTURE.md) and [API contract](doc
 | `deployment/`, `compose*.yaml` | Proxy, runtime and deployment configuration |
 | `scripts/` | Local environment initialization and sanitized source packaging |
 | `docs/architecture/`, `docs/api/` | Technical reference |
-| `docs/design/` | Premium Hybrid design system and historical prototype |
+| `docs/design/` | OYNA 3.0 design system and the historical v1 prototype |
 | `docs/qa/`, `docs/reports/` | QA plans, sprint reports and audit records |
 | `docs/releases/` | Deployment runbook and Release 2 scope |
 | `docs/academic/`, `docs/management/` | Revised TSIS submissions and project planning records |

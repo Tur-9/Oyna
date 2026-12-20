@@ -63,7 +63,7 @@ function AdminContent({ resource }: { resource: 'owners' | 'facilities' }) {
   const [target, setTarget] = useState<Target | null>(null)
   const [notice, setNotice] = useState('')
   return <>
-    <div className="page-intro business-intro"><span className="eyebrow">{t("OYNA / ADMIN")}</span><h1>{resource === 'owners' ? t("Owner verification") : t("Facility verification")}</h1>
+    <div className="page-intro business-intro"><h1>{resource === 'owners' ? t("Owner verification") : t("Facility verification")}</h1>
       <p className="muted">{resource === 'owners' ? t("Review venue owner accounts before they can publish times.") : t("Review venue listings before they appear in the public catalog.")}</p></div>
     <section className="surface workspace-panel">
       <div className="section-heading admin-heading">

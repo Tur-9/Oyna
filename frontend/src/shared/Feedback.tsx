@@ -1,14 +1,17 @@
 import { t } from './i18n'
 import type { ReactNode } from 'react'
 
-export function Feedback({ title, children, error = false }: {
+export function Feedback({ title, children, error = false, page = false }: {
   title: string
   children?: ReactNode
   error?: boolean
+  /** The message is the whole page, so its title is the page heading */
+  page?: boolean
 }) {
+  const Heading = page ? 'h1' : 'h2'
   return (
     <div className={`feedback ${error ? 'feedback-error' : ''}`} role={error ? 'alert' : 'status'}>
-      <h2>{t(title)}</h2>
+      <Heading>{t(title)}</Heading>
       {children}
     </div>
   )

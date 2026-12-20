@@ -9,16 +9,25 @@ import type { Lookup } from './types'
 
 export const searchKeys = ['q', 'city', 'sport', 'listing', 'min_price_kzt', 'max_price_kzt', 'date', 'available', 'sort'] as const
 
-export function Search({ params, compact = false, sports }: { params: URLSearchParams; compact?: boolean; sports: ReturnType<typeof useResource<Lookup[]>> }) {
+/** Filters most people never need; they stay folded until asked for or already in use. */
+export const extraKeys = ['min_price_kzt', 'max_price_kzt', 'available', 'listing', 'sort'] as const
+export const phone = () => window.matchMedia('(max-width: 768px)').matches
+
+export function Search({ params, sports, expanded, setExpanded }: {
+  params: URLSearchParams
+  sports: ReturnType<typeof useResource<Lookup[]>>
+  expanded: boolean
+  setExpanded: (value: boolean) => void
+}) {
   const navigate = useNavigate()
-  const cities = useResource<Lookup[]>(compact ? null : '/cities/')
+  const cities = useResource<Lookup[]>('/cities/')
   const filterId = useId()
-  const [expanded, setExpanded] = useState(false)
   const [minPrice, setMinPrice] = useState(params.get('min_price_kzt') ?? '')
   const [date, setDate] = useState(params.get('date') ?? '')
   const [availability, setAvailability] = useState(params.get('available') ?? '')
   const activeCount = searchKeys.filter(key => key !== 'q' && params.get(key)).length
   const defaults = (name: string) => params.get(name) ?? ''
+
   const resetTarget = params.get('view') === 'map' ? '/facilities?view=map' : '/facilities'
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -29,74 +38,73 @@ export function Search({ params, compact = false, sports }: { params: URLSearchP
       const trimmed = String(value).trim()
       if (trimmed && !(name === 'sort' && trimmed === 'recommended')) next.set(name, trimmed)
     }
-    setExpanded(false)
-    navigate(next.size ? `/facilities?${next}` : '/facilities', { state: { focusCatalogResults: !compact } })
+    if (phone()) setExpanded(false)
+    navigate(next.size ? `/facilities?${next}` : '/facilities', { state: { focusCatalogResults: true } })
   }
 
   return (
-    <form className={`surface search-panel ${compact ? 'search-compact' : ''}`} onSubmit={submit} onInvalid={event => {
+    <form className="search-panel catalog-search" onSubmit={submit} onInvalid={event => {
       const input = event.target
-      if (!compact && !expanded && input instanceof HTMLElement && input.closest('.catalog-filter-content')) {
+      if (!expanded && input instanceof HTMLElement && input.closest('.catalog-filter-content')) {
         setExpanded(true)
         requestAnimationFrame(() => input.focus())
       }
     }} aria-label={t("Find venues")}>
-      <div className={compact ? "search-fields" : "catalog-search-row"}>
+      <div className="catalog-search-row">
         <Field label={t("Search venue")}>{id => <input id={id} name="q" maxLength={120} placeholder={t("Name or address")} defaultValue={defaults('q')} />}</Field>
-        {!compact && <div className="catalog-search-controls">
+        <div className="catalog-search-controls">
           <button className="button button-forest" type="submit">{t("Search venues")}</button>
-          <button className="button button-outline" type="button" aria-expanded={expanded} aria-controls={filterId} onClick={() => setExpanded(value => !value)}>
+          <button className="button button-outline" type="button" aria-expanded={expanded} aria-controls={filterId} onClick={() => setExpanded(!expanded)}>
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16M8 5v4m7 1v4m-6 1v4" /></svg>
             {t("Advanced filters")}{activeCount > 0 && <span className="filter-count">{activeCount}</span>}
           </button>
-        </div>}
+        </div>
       </div>
-      <div id={filterId} className={compact ? "search-compact-extra" : `catalog-filter-content ${expanded ? "catalog-filters-open" : ""}`}>
-      <div className="search-fields">
-        {!compact && <Field label={t("City")}>{id => <select id={id} name="city" defaultValue={defaults('city')} key={cities.result.status}>
+      <div id={filterId} className={`catalog-filter-content ${expanded ? "catalog-filters-open" : ""}`}>
+      <div className="search-fields search-primary">
+        <Field label={t("City")}>{id => <select id={id} name="city" defaultValue={defaults('city')} key={cities.result.status}>
           <option value="">{t("All cities")}</option>
           {cities.result.status !== 'ready' && defaults('city') && <option value={defaults('city')}>{defaults('city')}</option>}
           {cities.result.status === 'ready' && cities.result.data.map(city => <option value={city.slug} key={city.id}>{t(city.name)}</option>)}
-        </select>}</Field>}
+        </select>}</Field>
+        <Field label={t("Date (Almaty)")}>{id => <input id={id} name="date" type="date" min={almatyToday()} value={date} onChange={event => {
+          const next = event.currentTarget.value
+          setDate(next)
+          if (!next) setAvailability('')
+        }} />}</Field>
+        <button className="button button-forest" type="submit">{t("Apply filters")}</button>
+      </div>
+      <div className="search-fields search-extra">
         <Field label={t("Sport")}>{id => <select id={id} name="sport" defaultValue={defaults('sport')} key={sports.result.status}>
           <option value="">{t("All sports")}</option>
           {sports.result.status !== 'ready' && defaults('sport') && <option value={defaults('sport')}>{defaults('sport')}</option>}
           {sports.result.status === 'ready' && sports.result.data.map(sport => <option value={sport.slug} key={sport.id}>{t(sport.name)}</option>)}
         </select>}</Field>
-        {!compact && <Field label={t("Min hourly price (₸)")}>{id => <input id={id} name="min_price_kzt" type="number" min="0" max="2147483647" placeholder={t("Any minimum")} value={minPrice} onChange={event => setMinPrice(event.currentTarget.value)} />}</Field>}
+        <Field label={t("Min hourly price (₸)")}>{id => <input id={id} name="min_price_kzt" type="number" min="0" max="2147483647" placeholder={t("Any minimum")} value={minPrice} onChange={event => setMinPrice(event.currentTarget.value)} />}</Field>
         <Field label={t("Max hourly price (₸)")}>{id => <input id={id} name="max_price_kzt" type="number" min={minPrice || "0"} max="2147483647" placeholder={t("Any maximum")} defaultValue={defaults('max_price_kzt')} />}</Field>
-        {!compact && <>
-          <Field label={t("Date (Almaty)")}>{id => <input id={id} name="date" type="date" min={almatyToday()} value={date} onChange={event => {
-            const next = event.currentTarget.value
-            setDate(next)
-            if (!next) setAvailability('')
-          }} />}</Field>
-          <Field label={t("Availability")} help={date ? undefined : "Choose a date to filter by availability."}>{id => <select id={id} name="available" value={availability} disabled={!date} onChange={event => setAvailability(event.currentTarget.value)}>
-            <option value="">{t("Any scheduled slots")}</option><option value="true">{t("Has available slots")}</option><option value="false">{t("Fully unavailable")}</option>
-          </select>}</Field>
-          <Field label={t("Venue type")}>{id => <select id={id} name="listing" defaultValue={defaults('listing')}>
-            <option value="">{t("All venues")}</option><option value="real">{t("Real venues")}</option><option value="sample">{t("Sample venues")}</option><option value="online">{t("Online booking")}</option>
-          </select>}</Field>
-          <Field label={t("Sort by")}>{id => <select id={id} name="sort" defaultValue={defaults('sort')}>
+        <Field label={t("Availability")} help={date ? undefined : "Choose a date to filter by availability."}>{id => <select id={id} name="available" value={availability} disabled={!date} onChange={event => setAvailability(event.currentTarget.value)}>
+          <option value="">{t("Any scheduled slots")}</option><option value="true">{t("Has available slots")}</option><option value="false">{t("Fully unavailable")}</option>
+        </select>}</Field>
+        <Field label={t("Venue type")}>{id => <select id={id} name="listing" defaultValue={defaults('listing')}>
+          <option value="">{t("All venues")}</option><option value="real">{t("Real venues")}</option><option value="sample">{t("Sample venues")}</option><option value="online">{t("Online booking")}</option>
+        </select>}</Field>
+        <Field label={t("Sort by")}>{id => <select id={id} name="sort" defaultValue={defaults('sort')}>
             <option value="recommended">{t("Recommended")}</option><option value="price_asc">{t("Lowest price")}</option>
             <option value="price_desc">{t("Highest price")}</option><option value="name">{t("Venue name")}</option>
           </select>}</Field>
-        </>}
-        {compact && <button className="button button-forest" type="submit">{t("Search venues")}</button>}
       </div>
       {(cities.result.status === 'error' || sports.result.status === 'error') && <div className="message message-error" role="alert">
         {t("Filter options could not load.")} <button type="button" className="text-link" onClick={() => { cities.retry(); sports.retry() }}>{t("Retry options")}</button>
       </div>}
-      {!compact && <div className="search-actions">
+      <div className="search-actions">
         <Link className="button button-outline" to={resetTarget} state={{ focusCatalogResults: true }} onClick={event => {
           event.currentTarget.closest('form')?.reset()
           setMinPrice('')
           setDate('')
           setAvailability('')
-          setExpanded(false)
+          if (phone()) setExpanded(false)
         }}>{t("Reset filters")}</Link>
-        <button className="button button-forest" type="submit">{t("Apply filters")}</button>
-      </div>}
+      </div>
       </div>
     </form>
   )

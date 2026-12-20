@@ -27,7 +27,7 @@ function OwnerReservationList() {
   }
 
   return <>
-    <div className="page-intro business-intro"><span className="eyebrow">{t("OYNA / BUSINESS")}</span><h1>{t("Reservations")}</h1>
+    <div className="page-intro business-intro"><h1>{t("Reservations")}</h1>
       <p className="muted">{t("Private and group reservations at your facilities.")}</p>
     </div>
     <section className="surface workspace-panel">
