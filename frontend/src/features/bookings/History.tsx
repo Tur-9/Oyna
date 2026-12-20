@@ -1,3 +1,4 @@
+import { BookingSteps } from './BookingSteps'
 import { language, t, tf } from '../../shared/i18n'
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -34,11 +35,11 @@ export function PlayerAccess({ children }: { children: ReactNode }) {
   const { session, retry } = useSession()
   const location = useLocation()
   if (session.status === 'loading') return <BookingSkeleton label={t("Checking your session…")} />
-  if (session.status === 'error') return <Feedback title={t("Session unavailable")} error>
+  if (session.status === 'error') return <Feedback page title={t("Session unavailable")} error>
     <p>{session.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search }} />
-  if (session.user.role !== 'PLAYER') return <Feedback title={t("Player account required")} error>
+  if (session.user.role !== 'PLAYER') return <Feedback page title={t("Player account required")} error>
     <Link className="button button-outline" to="/profile">{t("My account")}</Link>
   </Feedback>
   return children
@@ -72,7 +73,6 @@ function HistoryContent() {
   const { result, retry } = useResource<BookingPage>(`/bookings/?${query}`)
   return <section className="booking-shell">
     <div className="booking-heading">
-      <span className="eyebrow">{t("OYNA / PLAYER")}</span>
       <div className="booking-history-link action-row"><Link className="text-link" to="/participations">{t("My matches")}</Link><Link className="text-link" to="/splits">{t("My booking splits")}</Link></div>
       <h1>{t("My bookings")}</h1>
       <p className="muted">{t("Review your private and group reservations.")}</p>
@@ -144,7 +144,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
   return <section className="booking-shell">
     <Link className="text-link back-link" to={booking.period === 'upcoming' ? '/bookings' : `/bookings?period=${booking.period}`}>{t("Back to my bookings")}</Link>
     <div className="booking-heading">
-      <span className="eyebrow">{booking.type === 'GROUP' ? t("OYNA / GROUP RESERVATION") : t("OYNA / PRIVATE RESERVATION")}</span>
+      {heading === 'Reservation confirmed' && <BookingSteps current={3} />}
       <h1 tabIndex={-1} ref={successFocus}>{heading}</h1>
       {notice && notice !== 'Reservation confirmed.' && <p className="message" role="status">{t(notice)}</p>}
       {deadlinePassed && failure && <p className="message message-error" role="alert">{failure.message}</p>}
@@ -202,7 +202,7 @@ function DetailContent({ id }: { id: string }) {
   const { result, retry } = useResource<Booking>(`/bookings/${encodeURIComponent(id)}/`)
   const { state } = useLocation()
   if (result.status === 'loading') return <BookingSkeleton label={t("Loading reservation…")} />
-  if (result.status === 'error') return <Feedback title={result.error.status === 404 ? t("Reservation not found") : t("Could not load the reservation")} error>
+  if (result.status === 'error') return <Feedback page title={result.error.status === 404 ? t("Reservation not found") : t("Could not load the reservation")} error>
     {result.error.status !== 404 && <button className="button button-outline" onClick={retry}>{t("Try again")}</button>}
     <Link className="button button-outline" to="/bookings">{t("My bookings")}</Link>
   </Feedback>

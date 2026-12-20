@@ -39,7 +39,7 @@ function PaymentCheckout({ initial }: { initial: Payment }) {
 
   return <section className="booking-shell match-page payment-page">
     <Link className="text-link back-link" to={`/matches/${payment.match_id}`}>{t("Back to match")}</Link>
-    <div className="booking-heading"><span className="eyebrow">{t("OYNA / MATCH PARTICIPATION")}</span><h1>{t("Mock payment checkout")}</h1></div>
+    <div className="booking-heading"><h1>{t("Mock payment checkout")}</h1></div>
     <SandboxNotice />
     <div className="surface checkout-summary payment-panel">
       <div className="match-card-line"><h2>{t("Match contribution")}</h2><span className="pill" role="status">{t(paymentLabels[payment.payment_status])}</span></div>
@@ -64,7 +64,7 @@ function PaymentCheckout({ initial }: { initial: Payment }) {
 function PaymentContent({ id }: { id: string }) {
   const { result, retry } = useResource<Payment>(`/payments/${encodeURIComponent(id)}/`)
   if (result.status === 'loading') return <BookingSkeleton label={t("Loading mock payment…")} />
-  if (result.status === 'error') return <Feedback title={t("Payment unavailable")} error>
+  if (result.status === 'error') return <Feedback page title={t("Payment unavailable")} error>
     <p>{result.error.message}</p>{result.error.status !== 404 && <button className="button button-outline" onClick={retry}>{t("Try again")}</button>}
     <Link className="button button-outline" to="/participations">{t("My matches")}</Link>
   </Feedback>
@@ -74,9 +74,9 @@ function PaymentContent({ id }: { id: string }) {
 function PlayerGate({ children }: { children: React.ReactNode }) {
   const { session, retry } = useSession()
   if (session.status === 'loading') return <BookingSkeleton label={t("Checking your session…")} />
-  if (session.status === 'error') return <Feedback title={t("Session unavailable")} error><button className="button button-outline" onClick={retry}>{t("Try again")}</button></Feedback>
+  if (session.status === 'error') return <Feedback page title={t("Session unavailable")} error><button className="button button-outline" onClick={retry}>{t("Try again")}</button></Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" replace />
-  if (session.user.role !== 'PLAYER') return <Feedback title={t("Player account required")} error><Link className="button button-outline" to="/profile">{t("My account")}</Link></Feedback>
+  if (session.user.role !== 'PLAYER') return <Feedback page title={t("Player account required")} error><Link className="button button-outline" to="/profile">{t("My account")}</Link></Feedback>
   return children
 }
 
@@ -89,11 +89,11 @@ function ParticipationContent() {
   const [params] = useSearchParams()
   const { result, retry } = useResource<ResultPage<HistoryParticipation>>(`/me/participations/?${params}`)
   return <section className="booking-shell match-page">
-    <div className="booking-heading"><span className="eyebrow">{t("OYNA / PLAYER")}</span><h1>{t("My matches")}</h1><p className="muted">{t("Track your places, mock payments and group bookings.")}</p></div>
+    <div className="booking-heading"><h1>{t("My matches")}</h1><p className="muted">{t("Track your places, mock payments and group bookings.")}</p></div>
     <SandboxNotice />
     <nav className="booking-tabs" aria-label={t("Participation filters")}>
       <Link to="/participations" aria-current={!params.has('status') ? 'page' : undefined}>{t("All")}</Link>
-      {Object.entries(participationLabels).map(([key, label]) => <Link key={key} to={`?status=${key}`} aria-current={params.get('status') === key ? 'page' : undefined}>{label}</Link>)}
+      {Object.entries(participationLabels).map(([key, label]) => <Link key={key} to={`?status=${key}`} aria-current={params.get('status') === key ? 'page' : undefined}>{t(label)}</Link>)}
     </nav>
     {result.status === 'loading' && <BookingSkeleton label={t("Loading match history…")} compact />}
     {result.status === 'error' && <Feedback title={t("Could not load match history")} error><p>{result.error.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button></Feedback>}

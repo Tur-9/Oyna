@@ -1,4 +1,4 @@
-import { t, tf } from '../../shared/i18n'
+import { counted, t, tf } from '../../shared/i18n'
 import { useRef, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { displayDay, almatyDate } from '../../shared/almaty'
@@ -21,7 +21,7 @@ export function PlayerProfilePage() {
     <ResourcePanel resource={resource} label={t("player profile")}>{player => <>
       <header className="surface community-profile-head">
         <Avatar player={player} large />
-        <div><span className="eyebrow">{t("PLAYER PROFILE")}</span><h1>{player.display_name}</h1>
+        <div><h1>{player.display_name}</h1>
           <p className="muted">{player.city ? taxonomy(player.city) : ''}</p>
           {player.is_sample && <span className="pill pill-pending">{t("Demo profile")}</span>}</div>
       </header>
@@ -83,8 +83,8 @@ function TeamOverview({ team }: { team: TeamDetail }) {
   return <>
     <header className="surface community-profile-head">
       <span className="team-crest avatar-large" aria-hidden="true">{team.name.split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase()}</span>
-      <div><span className="eyebrow">{t("TEAM PROFILE")}</span><h1>{team.name}</h1>
-        <p className="muted">{taxonomy(team.city)} · {taxonomy(team.sport)} · {members.length} {members.length === 1 ? t("member") : t("members")}</p>
+      <div><h1>{team.name}</h1>
+        <p className="muted">{taxonomy(team.city)} · {taxonomy(team.sport)} · {counted(members.length, 'member', 'members')}</p>
         <div className="community-tags"><span className="pill">{team.recruiting ? t("Recruiting") : t("Applications closed")}</span>
           {team.is_sample && <span className="pill pill-pending">{t("Demo team")}</span>}</div>
       </div>
@@ -155,7 +155,7 @@ function RequestRows({ initial }: { initial: TeamRequest[] }) {
     <div className="community-row-list">
       {rows.map(row => <article className="surface community-row" key={row.id}>
         <div><span className="eyebrow">{human(row.kind)} · {row.outgoing ? t("Sent") : t("Received")}</span>
-          <h3><Link className="text-link" to={`/community/teams/${row.team_id}`}>{row.team_name}</Link></h3><p className="muted">{row.player.display_name}</p></div>
+          <h2 className="row-title"><Link className="text-link" to={`/community/teams/${row.team_id}`}>{row.team_name}</Link></h2><p className="muted">{row.player.display_name}</p></div>
         <span className={`pill ${row.status === 'PENDING' ? 'pill-pending' : ''}`}>{human(row.status)}</span>
         {row.status === 'PENDING' && <div className="action-row">{(row.outgoing ? ['withdraw'] : ['accept', 'reject']).map(action =>
           <button className={`button ${action === 'accept' ? 'button-primary' : 'button-outline'}`} key={action} disabled={mutation.busy} onClick={async () => {
@@ -174,12 +174,12 @@ function Requests() {
   const requests = useResource<Page<TeamRequest>>(showingMemberships ? null : `/community/requests/?page=${encodeURIComponent(page)}`)
   const memberships = useResource<Page<Membership>>(showingMemberships ? `/community/memberships/?page=${encodeURIComponent(page)}` : null)
   return <CommunityShell>
-    <div className="booking-heading"><span className="eyebrow">{t("OYNA / COMMUNITY")}</span><h1>{t("Invitations & applications")}</h1></div>
+    <div className="booking-heading"><h1>{t("Invitations & applications")}</h1></div>
     <nav className="booking-tabs" aria-label={t("Team activity")}><Link to="/community/requests" aria-current={!showingMemberships ? 'page' : undefined}>{t("Requests")}</Link>
       <Link to="?view=memberships" aria-current={showingMemberships ? 'page' : undefined}>{t("Membership history")}</Link></nav>
     {showingMemberships ? <ResourcePanel resource={memberships} label={t("membership history")}>{result => result.results.length ? <>
       <div className="community-row-list">{result.results.map(row => <article className="surface community-row" key={row.team_id + row.joined_at}>
-        <div><h3><Link className="text-link" to={`/community/teams/${row.team_id}`}>{row.team_name}</Link></h3>
+        <div><h2 className="row-title"><Link className="text-link" to={`/community/teams/${row.team_id}`}>{row.team_name}</Link></h2>
           <p className="muted">{human(row.role)} {t("· Joined")} {displayDay(almatyDate(new Date(row.joined_at)))}</p></div>
         <span className="pill">{row.left_at ? tf("Left {0}", displayDay(almatyDate(new Date(row.left_at)))) : t("Active member")}</span>
       </article>)}</div><DirectoryPagination result={result} params={params} />

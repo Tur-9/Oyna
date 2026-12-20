@@ -1,0 +1,47 @@
+.booking-shell { padding-bottom: var(--space-6); }
+.checkout-grid, .booking-skeleton { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); align-items: start; gap: var(--space-6) clamp(var(--space-6), 4vw, 72px); }
+.checkout-venue { padding: var(--space-2) var(--space-2) clamp(var(--space-4), 2vw, var(--space-6)); box-shadow: var(--shadow-card); }
+.checkout-image { display: block; width: 100%; height: auto; aspect-ratio: 16 / 8.5; object-fit: cover; border-radius: var(--radius-photo); background: var(--night-green); }
+.checkout-venue-body { display: grid; gap: var(--space-3); padding: var(--space-5) clamp(var(--space-3), 1.6vw, var(--space-5)) 0; }
+.checkout-venue-body h2 { font-size: var(--step-4); letter-spacing: -.026em; overflow-wrap: anywhere; }
+.checkout-summary { display: grid; gap: var(--space-3); padding: clamp(var(--space-5), 2.4vw, var(--space-7)); position: sticky; top: calc(var(--header) + 8px); }
+.checkout-summary h2 { font-size: var(--step-2); margin-bottom: 6px; }
+.checkout-line, .checkout-total { display: flex; flex-wrap: wrap; gap: 6px var(--space-3); justify-content: space-between; align-items: baseline; }
+.checkout-total { border-top: 2px solid var(--text); padding-top: var(--space-3); font-weight: 600; }
+.checkout-total strong { font-size: var(--step-3); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.checkout-summary .button-primary { min-height: 54px; }
+.checkout-back { justify-self: center; min-height: 44px; background: none; text-decoration: underline; text-underline-offset: .24em; }
+.booking-facts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); border-top: 1px solid var(--border); padding-top: var(--space-4); }
+.booking-facts dt { font-size: var(--text-s); margin-bottom: var(--space-1); color: var(--muted); }
+.booking-facts dd { font-size: var(--step-1); font-weight: 620; letter-spacing: -.014em; overflow-wrap: anywhere; }
+
+.booking-heading { position: relative; }
+.booking-history-link { float: right; gap: var(--space-5); }
+.booking-history-link .text-link { min-height: 44px; }
+.booking-list { display: grid; }
+.booking-card { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; align-items: center; gap: var(--space-6); padding-block: var(--space-5); background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+.booking-card-image { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-photo); background: var(--night-green); }
+.booking-card-main { display: grid; gap: 7px; min-width: 0; }
+.booking-card-main h2 { font-size: var(--step-2); overflow-wrap: anywhere; }
+.booking-card-time { font-weight: 600; font-variant-numeric: tabular-nums; }
+.booking-card-time span { color: var(--muted); font-weight: 480; font-size: var(--text-s); }
+.booking-card-action { display: grid; gap: var(--space-2); justify-items: end; }
+.booking-card-action strong { font-size: var(--step-2); letter-spacing: -.024em; font-variant-numeric: tabular-nums; }
+.booking-status-cancelled { background: var(--danger-bg); color: var(--danger); }
+.booking-status-completed { color: var(--muted); background: var(--sunken); }
+.booking-skeleton-compact { grid-template-columns: minmax(0, 1fr); }
+.booking-skeleton-compact .skeleton > div { aspect-ratio: auto; height: 84px; }
+
+@media (max-width: 768px) {
+  .checkout-grid, .booking-skeleton { grid-template-columns: minmax(0, 1fr); }
+  .checkout-summary { position: static; }
+  .booking-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .booking-facts > div:first-child { grid-column: 1 / -1; }
+  .booking-history-link { float: none; margin-bottom: var(--space-3); }
+  .booking-card { grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-3) var(--space-4); }
+  .booking-card-image { align-self: start; aspect-ratio: 1; }
+  .booking-card-action { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+}
+@media (max-width: 600px) {
+  .checkout-image { aspect-ratio: 16 / 9; }
+}

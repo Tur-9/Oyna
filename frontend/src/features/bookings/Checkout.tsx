@@ -1,3 +1,4 @@
+import { BookingSteps } from './BookingSteps'
 import { t } from '../../shared/i18n'
 import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -113,7 +114,7 @@ function CheckoutForSlot({ id, date, slotId }: { id: string; date: string; slotI
   return <section className="booking-shell">
     <Link className="text-link back-link" to={back}>{t("Back to availability")}</Link>
     <div className="booking-heading">
-      <span className="eyebrow">{t("OYNA / PRIVATE RESERVATION")}</span>
+      <BookingSteps current={2} />
       <h1>{t("Review your reservation")}</h1>
     </div>
     {unavailable && <Feedback title={t("Could not load the reservation")} error>
