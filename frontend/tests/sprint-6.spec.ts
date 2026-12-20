@@ -93,7 +93,7 @@ test('R2-02 and S6 locale filter multi-sport venues and persist Russian, Kazakh 
   await select.selectOption('en')
   await page.getByRole('link', { name: `View venue: ${name}` }).click()
   await expect(page.getByText('Glass walls')).toBeVisible()
-  await expect(page.getByText('Illustrative location for a fictional venue')).toBeVisible()
+  await expect(page.getByText('Map coordinates unavailable')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Open matches', exact: true })).toHaveCount(0)
   await capture(page, 'padel-venue')
 })

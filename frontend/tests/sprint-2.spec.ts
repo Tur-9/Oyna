@@ -85,7 +85,7 @@ test('US-04 and US-05 browse real gallery, the Almaty calendar and missing-venue
   await expect(page).toHaveURL(`/facilities/${arena}?date=${tomorrow()}`)
   await expect(page.getByRole('heading', { name: 'Arena 01' })).toBeVisible()
   await expect(page.getByText('Changing rooms')).toBeVisible()
-  await expect(page.getByText('Illustrative location for a fictional venue')).toBeVisible()
+  await expect(page.getByText('Map coordinates unavailable')).toBeVisible()
   await page.getByRole('button', { name: /Show image 2/ }).click()
   await expect(page.getByRole('img', { name: 'Illustrated alternate pitch view' })).toBeVisible()
   await expect(page.getByRole('button', { name: /12:00.*Blocked/ })).toBeDisabled()
