@@ -19,10 +19,8 @@ def main():
     )
 
     subprocess.run([sys.executable, "manage.py", "migrate", "--noinput"], check=True)
+    subprocess.run([sys.executable, "manage.py", "retire_sample_venues"], check=True)
     subprocess.run([sys.executable, "manage.py", "seed_almaty"], check=True)
-    if os.environ.get("OYNA_PUBLIC_SAMPLE_SCHEDULES") == "1":
-        subprocess.run([sys.executable, "manage.py", "seed_demo", "--catalog-only"], check=True)
-        subprocess.run([sys.executable, "manage.py", "seed_schedules"], check=True)
 
     stopped = Event()
     signal.signal(signal.SIGTERM, lambda *_: stopped.set())

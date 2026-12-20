@@ -110,8 +110,6 @@ services:
     security_opt: ["no-new-privileges:true"]
     build:
       context: ./frontend
-      args:
-        VITE_OYNA_DEMO_BANNER: ${OYNA_ISOLATED_DEMO:-0}
     ports:
       - "${OYNA_BIND_ADDRESS:-127.0.0.1}:${OYNA_HTTPS_PORT:-8443}:8443"
     volumes:

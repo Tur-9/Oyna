@@ -1,6 +1,10 @@
-import { t } from '../../shared/i18n'
+import { counted, formatDate, t } from '../../shared/i18n'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Arrow } from '../../shared/Arrow'
+import { Photo } from '../../shared/Photo'
+import type { PhotoName } from '../../shared/Photo'
 import { RequestError } from '../../shared/Form'
 import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
@@ -15,7 +19,13 @@ export function useTaxonomy() {
 export function CommunityNav() {
   const { session } = useSession()
   const player = session.status === 'authenticated' && session.user.role === 'PLAYER'
-  return <nav className="booking-tabs community-tabs" aria-label={t("Community navigation")}>
+  const { pathname } = useLocation()
+  const tabs = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const current = tabs.current?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (tabs.current && current) tabs.current.scrollLeft = current.offsetLeft - tabs.current.offsetLeft - 16
+  }, [pathname, player])
+  return <nav ref={tabs} className="booking-tabs community-tabs" aria-label={t("Community navigation")}>
     <NavLink to="/community/players">{t("Players")}</NavLink>
     <NavLink to="/community/teams">{t("Teams")}</NavLink>
     {player && <>
@@ -25,14 +35,14 @@ export function CommunityNav() {
   </nav>
 }
 
-export function CommunityShell({ children }: { children: ReactNode }) {
-  return <section className="booking-shell community-shell"><CommunityNav />{children}</section>
+export function CommunityShell({ children, head }: { children: ReactNode; head?: ReactNode }) {
+  return <section className="booking-shell community-shell">{head}<CommunityNav />{children}</section>
 }
 
-export function CommunityHeading({ label, title, children }: { label: string; title: string; children?: ReactNode }) {
-  return <header className="community-hero">
-    <div><span className="eyebrow">{t(label)}</span><h1>{title}</h1>{children}</div>
-    <div className="community-pitch" aria-hidden="true"><span /><i /><b /></div>
+export function CommunityHeading({ photo, title, children }: { photo: PhotoName; title: string; children?: ReactNode }) {
+  return <header className={`photo-head photo-head-${photo}`}>
+    <Photo name={photo} className="photo-head-image" priority />
+    <div className="photo-head-copy"><h1>{title}</h1>{children}</div>
   </header>
 }
 
@@ -42,7 +52,7 @@ export function Avatar({ player, large = false }: { player: PlayerStub; large?: 
 }
 
 export function PlayerCard({ player }: { player: Profile }) {
-  return <article className="surface community-card">
+  return <article className="community-card player-card">
     <div className="community-card-identity">
       <Avatar player={player} />
       <div><h2>{player.display_name}</h2><p className="muted">{[player.city && taxonomy(player.city), player.level && human(player.level)].filter(Boolean).join(' · ') || t("Player")}</p></div>
@@ -52,12 +62,12 @@ export function PlayerCard({ player }: { player: Profile }) {
       {player.sports.map(sport => <span className="pill" key={sport}>{taxonomy(sport)}</span>)}
     </div>
     {player.about && <p className="community-clamp">{player.about}</p>}
-    <Link className="button button-outline" to={`/community/players/${player.id}`}>{t("View profile")}<span className="sr-only"> {t("for")} {player.display_name}</span></Link>
+    <Link className="text-link" to={`/community/players/${player.id}`}>{t("View profile")}<span className="sr-only"> {t("for")} {player.display_name}</span><Arrow /></Link>
   </article>
 }
 
 export function TeamCard({ team }: { team: Team }) {
-  return <article className="surface community-card">
+  return <article className="community-card team-card">
     <div className="community-card-identity">
       <span className="team-crest" aria-hidden="true">{team.name.split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase()}</span>
       <div><h2>{team.name}</h2><p className="muted">{taxonomy(team.city)} · {taxonomy(team.sport)}</p></div>
@@ -67,10 +77,13 @@ export function TeamCard({ team }: { team: Team }) {
       {team.is_sample && <span className="pill pill-pending">{t("Demo team")}</span>}
     </div>
     {team.description && <p className="community-clamp">{team.description}</p>}
-    <p className="muted">{team.member_count} {team.member_count === 1 ? t("member") : t("members")}{team.level ? ` · ${human(team.level)}` : ''}</p>
-    <Link className="button button-outline" to={`/community/teams/${team.id}`}>{t("View team")}<span className="sr-only"> {team.name}</span></Link>
+    <p className="muted">{counted(team.member_count, 'member', 'members')}{team.level ? ` · ${human(team.level)}` : ''}</p>
+    <Link className="text-link" to={`/community/teams/${team.id}`}>{t("View team")}<span className="sr-only"> {team.name}</span><Arrow /></Link>
   </article>
 }
+
+// 5 January 2026 is a Monday.
+const shortDay = (index: number) => formatDate(new Date(Date.UTC(2026, 0, 5 + index)), { weekday: 'short', timeZone: 'UTC' })
 
 export function PreferenceSummary({ preferences }: { preferences: Preferences }) {
   return <dl className="community-facts">
@@ -79,7 +92,7 @@ export function PreferenceSummary({ preferences }: { preferences: Preferences })
     <div><dt>{t("Weekly availability")}</dt><dd>{preferences.availability.length ? <ul className="community-tags">
       {days.map((day, index) => {
         const selected = periods.filter(period => preferences.availability.includes(`${index}-${period}`))
-        return selected.length ? <li className="pill" key={day}>{day.slice(0, 3)} · {selected.map(human).join(', ')}</li> : null
+        return selected.length ? <li className="pill" key={day}>{shortDay(index)} · {selected.map(human).join(', ')}</li> : null
       })}
     </ul> : t("Unspecified")}</dd></div>
   </dl>

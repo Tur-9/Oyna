@@ -1,4 +1,4 @@
-import { t, tf } from '../../shared/i18n'
+import { counted, t, tf } from '../../shared/i18n'
 import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { almatyDate, displayDay, localTime, money } from '../../shared/almaty'
@@ -91,8 +91,8 @@ function ConfigureSplit({ booking, actor }: { booking: Booking; actor: PlayerStu
 
   return <div className="community-columns split-configure">
     <DirectoryPicker selected={selected} add={profile => setSelected(previous => [...previous, profile])} own={actor.id} />
-    <form className="surface community-section" onSubmit={event => { event.preventDefault(); if (valid) dialog.current?.showModal() }}>
-      <div><h2>{t("Share allocation")}</h2><p className="muted">{players.length} {players.length === 1 ? t("person") : t("people")} {t("including you")}</p></div>
+    <form className="surface community-section" data-unsaved={selected.length ? 'changed' : ''} onSubmit={event => { event.preventDefault(); if (valid) dialog.current?.showModal() }}>
+      <div><h2>{t("Share allocation")}</h2><p className="muted">{counted(players.length, 'person', 'people')} {t("including you")}</p></div>
       <fieldset className="community-options"><legend>{t("Split method")}</legend><div className="community-checks">
         <label><input name="split-mode" type="radio" checked={!custom} onChange={() => setCustom(false)} /> {t("Equal shares")}</label>
         <label><input name="split-mode" type="radio" checked={custom} onChange={() => setCustom(true)} /> {t("Custom amounts")}</label>
@@ -131,7 +131,7 @@ function NewSplit({ id }: { id: string }) {
   return <section className="booking-shell community-shell">
     <Link to={`/bookings/${id}`} className="text-link back-link">{t("Back to reservation")}</Link>
     <ResourcePanel resource={booking} label={t("reservation")}>{data => <>
-      <div className="booking-heading"><span className="eyebrow">{t("OYNA / PRIVATE RESERVATION")}</span><h1>{t("Split this booking")}</h1>
+      <div className="booking-heading"><h1>{t("Split this booking")}</h1>
         <p className="muted">{data.facility.name} · <BookingTime slot={data} year /></p></div>
       <p className="message">{t(noticeText)}</p>
       {data.type !== 'PRIVATE' ? <Feedback title={t("Private reservation required")} /> :
@@ -158,7 +158,7 @@ function SplitList() {
   const splits = useResource<Page<Split>>(`/splits/?page=${encodeURIComponent(page)}`)
   return <section className="booking-shell community-shell">
     <Link className="text-link back-link" to="/bookings">{t("Back to my bookings")}</Link>
-    <div className="booking-heading"><span className="eyebrow">{t("OYNA / PLAYER")}</span><h1>{t("My booking splits")}</h1>
+    <div className="booking-heading"><h1>{t("My booking splits")}</h1>
       <p className="muted">{t("Track invitations, participant shares and mock refunds.")}</p></div>
     <ResourcePanel resource={splits} label={t("booking splits")}>{result => result.results.length ? <>
       <div className="community-row-list">{result.results.map(group => <article key={group.id} className="surface community-row">
@@ -238,7 +238,7 @@ function Detail({ id }: { id: string }) {
   const { state } = useLocation()
   return <section className="booking-shell community-shell">
     <Link className="text-link back-link" to="/splits">{t("Back to my booking splits")}</Link>
-    <div className="booking-heading"><span className="eyebrow">{t("OYNA / PRIVATE RESERVATION")}</span><h1>{t("Booking split")}</h1></div>
+    <div className="booking-heading"><h1>{t("Booking split")}</h1></div>
     <div className="action-row"><button className="button button-outline" onClick={() => { setLocal(undefined); data.retry() }}>{t("Refresh payment progress")}</button></div>
     {state?.sent && <p className="message" role="status">{t("Split invitations sent.")}</p>}
     <ResourcePanel resource={data} label={t("booking split")}>{group => <SplitDetails group={local ?? group} update={setLocal} />}</ResourcePanel>

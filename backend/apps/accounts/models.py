@@ -10,6 +10,7 @@ class Role(models.TextChoices):
     PLAYER = "PLAYER", "Player"
     OWNER = "OWNER", "Owner"
     ADMIN = "ADMIN", "Admin"
+    ORGANIZER = "ORGANIZER", "Organizer"
 
 
 class OwnerStatus(models.TextChoices):
@@ -48,7 +49,7 @@ class User(AbstractUser):
     email = models.EmailField(unique=True)
     display_name = models.CharField(max_length=80)
     city = models.ForeignKey("facilities.City", null=True, blank=True, on_delete=models.SET_NULL)
-    role = models.CharField(max_length=6, choices=Role, default=Role.PLAYER)
+    role = models.CharField(max_length=9, choices=Role, default=Role.PLAYER)
     owner_status = models.CharField(max_length=8, choices=OwnerStatus, null=True, blank=True)
 
     auth_epoch = models.PositiveIntegerField(default=0)
@@ -64,14 +65,16 @@ class User(AbstractUser):
             models.CheckConstraint(
                 condition=(
                     models.Q(role=Role.OWNER, owner_status__in=OwnerStatus.values, owner_status__isnull=False)
-                    | models.Q(role__in=[Role.PLAYER, Role.ADMIN], owner_status__isnull=True)
+                    | models.Q(role__in=[Role.PLAYER, Role.ADMIN, Role.ORGANIZER], owner_status__isnull=True)
                 ),
                 name="valid_account_role_and_owner_status",
             ),
             models.CheckConstraint(
                 condition=(
                     models.Q(role=Role.ADMIN, is_staff=True)
-                    | models.Q(role__in=[Role.PLAYER, Role.OWNER], is_staff=False, is_superuser=False)
+                    | models.Q(
+                        role__in=[Role.PLAYER, Role.OWNER, Role.ORGANIZER], is_staff=False, is_superuser=False
+                    )
                 ),
                 name="staff_and_superuser_require_admin_role",
             ),

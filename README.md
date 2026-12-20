@@ -25,7 +25,7 @@ See the [architecture](docs/architecture/ARCHITECTURE.md) and [API contract](doc
 | `deployment/`, `compose*.yaml` | Proxy, runtime and deployment configuration |
 | `scripts/` | Local environment initialization and sanitized source packaging |
 | `docs/architecture/`, `docs/api/` | Technical reference |
-| `docs/design/` | Premium Hybrid design system and historical prototype |
+| `docs/design/` | OYNA 3.0 design system and the historical v1 prototype |
 | `docs/qa/`, `docs/reports/` | QA plans, sprint reports and audit records |
 | `docs/releases/` | Deployment runbook and Release 2 scope |
 | `docs/academic/`, `docs/management/` | Revised TSIS submissions and project planning records |
@@ -43,7 +43,7 @@ docker compose ps
 
 Open [Oyna at localhost:8080](http://localhost:8080). The initializer generates credentials from [the template](.env.example) and preserves an existing `.env`. Keep `POSTGRES_PASSWORD`, `DJANGO_SECRET_KEY` and `OYNA_DEMO_PASSWORD` private. Use `OYNA_MOCK_PAYMENTS=1` only in an isolated demonstration environment. Production settings and required secrets are documented in the [deployment runbook](docs/releases/DEPLOYMENT.md).
 
-For the free hosted demo, follow the [Render and Neon setup](docs/releases/RENDER_NEON.md). To load the public Almaty directory locally, run `docker compose exec -T backend python manage.py seed_almaty`. Directory listings link visitors to the operators. The online booking demonstration uses the labeled Oyna sample facilities.
+For the free hosted directory, follow the [Render and Neon setup](docs/releases/RENDER_NEON.md). Standard startup loads the verified Almaty directory. Its independent listings link to operators. Online reservations become available when an approved venue owner publishes slots in Oyna.
 
 The backend applies migrations on startup. PostgreSQL data persists in the Compose project's named volume. Check the current migration state with these commands.
 
@@ -52,16 +52,11 @@ docker compose exec -T backend python manage.py migrate --check
 docker compose exec -T backend python manage.py makemigrations --check --dry-run
 ```
 
-## Synthetic demonstration data
+## Private QA fixtures
 
-Local startup creates labeled sample venues and the `player@demo.example.test`, `owner@demo.example.test` and `admin@demo.example.test` accounts. Their local password is stored under `OYNA_DEMO_PASSWORD` in your ignored `.env`. Use separate browser profiles when comparing player, owner and administrator views.
+The isolated QA stack below creates labeled fixture venues and the `player@demo.example.test`, `owner@demo.example.test` and `admin@demo.example.test` accounts. Their local password is stored under `OYNA_DEMO_PASSWORD` in your ignored `.env`. Use separate browser profiles when comparing player, owner and administrator views.
 
-```bash
-docker compose exec -T backend python manage.py seed_schedules
-docker compose exec -T backend python manage.py seed_sprint6
-```
-
-The expanded fixtures cover football, basketball, volleyball, tennis, padel and badminton across Almaty, Astana and Shymkent. They also provide synthetic reviews, notifications and analytics data.
+The expanded fixtures are available through `qa exec -T backend python manage.py seed_sprint6`. They provide test venues, reviews, notifications and analytics data.
 
 ### Demonstrate a private booking
 
@@ -69,11 +64,11 @@ Search for Arena 01, choose an available date and slot, then sign in as the demo
 
 ### Demonstrate an open match
 
-Run `docker compose exec -T backend python manage.py demo_matches --run`. The command prints links for a ten-player confirmation and an incomplete expired match. Sign in using any of the printed synthetic player accounts to inspect group bookings, participation and mock refunds. Use `demo_matches --short-cutoff` to observe the local expiry worker in real time.
+Run `qa exec -T backend python manage.py demo_matches --run`. The command prints links for a ten-player confirmation and an incomplete expired match. Sign in using any of the printed synthetic player accounts to inspect group bookings, participation and mock refunds. Use `demo_matches --short-cutoff` to observe the local expiry worker in real time.
 
 ### Demonstrate Sprint 5
 
-Run `docker compose exec -T backend python manage.py seed_sprint5`. Open **Community → Teams → Demo City Rovers** and sign in as the synthetic captain to inspect compatibility recommendations. Use the links printed by the seed command to inspect the split-payment workflow as an invited payer and the effective tariff preview as an owner. The [Sprint 5 report](docs/reports/SPRINT_5_REPORT.md) documents the fixture.
+Run `qa exec -T backend python manage.py seed_sprint5`. Open **Community → Teams → Demo City Rovers** and sign in as the synthetic captain to inspect compatibility recommendations. Use the links printed by the seed command to inspect the split-payment workflow as an invited payer and the effective tariff preview as an owner. The [Sprint 5 report](docs/reports/SPRINT_5_REPORT.md) documents the fixture.
 
 ## Final release verification
 

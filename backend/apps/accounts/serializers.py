@@ -32,7 +32,7 @@ class LoginSerializer(StrictSerializer):
 
 class RegistrationSerializer(LoginSerializer):
     display_name = serializers.CharField(max_length=80)
-    role = serializers.ChoiceField(choices=[Role.PLAYER, Role.OWNER], default=Role.PLAYER)
+    role = serializers.ChoiceField(choices=[Role.PLAYER, Role.OWNER, Role.ORGANIZER], default=Role.PLAYER)
 
     def validate(self, attrs):
         user = User(email=attrs["email"], display_name=attrs["display_name"])

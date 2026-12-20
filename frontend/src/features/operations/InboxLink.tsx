@@ -17,7 +17,7 @@ export function InboxLink() {
   const count = resource.result.status === 'ready' ? resource.result.data.unread_count : 0
   const badge = count > 99 ? '99+' : String(count)
   const label = count ? `${t('Notifications')} · ${badge} ${t('unread')}` : t('Notifications')
-  return <Link to="/notifications" className="button button-outline inbox-link" aria-label={label}>
+  return <Link to="/notifications" className="icon-button inbox-link" aria-label={label}>
     <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
     </svg>

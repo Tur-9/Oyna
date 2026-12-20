@@ -32,23 +32,23 @@ export function BusinessLayout({ role, children }: { role: 'OWNER' | 'ADMIN'; ch
     return () => media.removeEventListener('change', revealActivePage)
   }, [pathname, session.status])
   if (session.status === 'loading') return <Feedback title={t("Checking your session…")} />
-  if (session.status === 'error') return <Feedback title={t("Session unavailable")} error>
+  if (session.status === 'error') return <Feedback page title={t("Session unavailable")} error>
     <p>{session.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" replace />
-  if (session.user.role !== role) return <Feedback title={t("Access restricted")} error>
+  if (session.user.role !== role) return <Feedback page title={t("Access restricted")} error>
     <p>{role === 'OWNER' ? t("This workspace requires a venue owner account.") : t("This workspace requires an admin account.")}</p>
     <Link to="/profile" className="button button-outline">{t("My account")}</Link>
   </Feedback>
   const links = role === 'OWNER'
-    ? [['/owner', 'Overview'], ['/owner/facilities', 'Facilities'], ['/owner/calendar', 'Calendar'], ['/owner/bookings', 'Reservations'], ['/owner/matches', 'Open matches'], ['/owner/pricing', 'Pricing'], ['/owner/analytics', 'Analytics']]
+    ? [['/owner', 'Overview'], ['/owner/facilities', 'Facilities'], ['/owner/calendar', 'Calendar'], ['/owner/bookings', 'Reservations'], ['/owner/matches', 'Open matches'], ['/owner/tournaments', 'Tournament requests'], ['/owner/pricing', 'Pricing'], ['/owner/analytics', 'Analytics']]
     : [['/admin', 'Overview'], ['/admin/users', 'Users'], ['/admin/owners', 'Owners'], ['/admin/facilities', 'Facilities'],
       ['/admin/bookings', 'Bookings'], ['/admin/reviews', 'Reviews'], ['/admin/reports', 'Reports'],
       ['/admin/match-payments', 'Match payments'], ['/admin/split-payments', 'Split payments'], ['/admin/audit', 'Audit log'],
       ['/admin/analytics', 'Analytics']]
   return <div className="business-layout">
     <aside className="workspace business-nav">
-      <div className="business-brand"><Link className="brand" to="/">{t("oyna")}<span>.</span></Link><strong>{role === 'OWNER' ? t("BUSINESS") : t("ADMIN")}</strong></div>
+      <div className="business-brand"><Link className="brand" translate="no" to="/">{t("oyna")}<span>.</span></Link><strong>{role === 'OWNER' ? t("BUSINESS") : t("ADMIN")}</strong></div>
       <nav ref={workspaceNav} aria-label={role === 'OWNER' ? t("Business workspace") : t("Admin workspace")}>
         {links.map(([path, label]) => <NavLink to={path} end key={path} aria-current={pathname === path ? 'page' : undefined}>{t(label)}</NavLink>)}
       </nav>

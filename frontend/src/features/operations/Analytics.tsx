@@ -2,7 +2,7 @@ import { useSearchParams } from 'react-router-dom'
 import { almatyToday, displayDay, money, shiftDay } from '../../shared/almaty'
 import { Feedback } from '../../shared/Feedback'
 import { Field } from '../../shared/Form'
-import { locale, t } from '../../shared/i18n'
+import { numberLocale, t } from '../../shared/i18n'
 import { ResourcePanel } from '../../shared/ResourcePanel'
 import { useResource } from '../../shared/useResource'
 import { BusinessLayout } from '../business/Business'
@@ -24,8 +24,8 @@ type Analytics = {
   facilities: (Occupancy & { id: string; name: string; is_sample: boolean; confirmed: number; booking_value: number })[]
   facility_count: number
 }
-const number = (value: number) => new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(value)
-const rate = (value: number | null) => value === null ? '—' : new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1 }).format(value / 100)
+const number = (value: number) => new Intl.NumberFormat(numberLocale(), { maximumFractionDigits: 2 }).format(value)
+const rate = (value: number | null) => value === null ? '—' : new Intl.NumberFormat(numberLocale(), { style: 'percent', maximumFractionDigits: 1 }).format(value / 100)
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 function Stat({ label, value, detail }: { label: string; value: string; detail: string }) {
@@ -138,7 +138,7 @@ function AnalyticsContent({ admin }: { admin: boolean }) {
     ? all.result.status === 'ready' ? all.result.data.results : []
     : venues.result.status === 'ready' ? venues.result.data : []
   return <>
-    <div className="business-intro ops-heading"><span className="eyebrow">{admin ? t("OYNA ADMIN") : t("OYNA BUSINESS")}</span><h1>{t('Analytics')}</h1>
+    <div className="business-intro ops-heading"><h1>{t('Analytics')}</h1>
       <p>{t(admin ? 'Platform-wide reservation and simulated payment activity.' : 'Track your facilities, reservations and match outcomes.')}</p></div>
     <form className="surface ops-filters analytics-filters" key={range.toString()} onSubmit={event => {
       event.preventDefault()

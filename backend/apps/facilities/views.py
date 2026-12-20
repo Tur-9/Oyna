@@ -52,7 +52,7 @@ class SportList(PublicList):
 
 
 class FacilityList(PublicList):
-    queryset = Facility.objects.catalog().select_related("city").prefetch_related("sports", "photos")
+    queryset = Facility.objects.select_related("city").prefetch_related("sports", "photos")
     serializer_class = FacilitySerializer
     pagination_class = CatalogPagination
     cache_ttl = CATALOG_TTL
@@ -77,7 +77,7 @@ class FacilityList(PublicList):
         form = CatalogQuery(data=self.request.query_params.dict())
         form.is_valid(raise_exception=True)
         filters = form.validated_data
-        query = super().get_queryset()
+        query = super().get_queryset().catalog()
         if term := filters.get("q"):
             query = query.filter(Q(name__icontains=term) | Q(address__icontains=term))
         if city := filters.get("city"):
@@ -120,9 +120,15 @@ class FacilityDetail(RetrieveAPIView):
     queryset = FacilityList.queryset
     serializer_class = FacilityDetailSerializer
 
+    def get_queryset(self):
+        return super().get_queryset().catalog()
+
 
 class FacilityAvailability(FacilityDetail):
-    queryset = Facility.objects.public().select_related("city")
+    queryset = Facility.objects.select_related("city")
+
+    def get_queryset(self):
+        return self.queryset.public()
 
     def get(self, request, *args, **kwargs):
         facility = self.get_object()

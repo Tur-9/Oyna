@@ -1,3 +1,4 @@
+import { markSaved } from '../../app/unsaved'
 import { t } from '../../shared/i18n'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -47,10 +48,12 @@ function ProfileForm({ initial }: { initial: Profile }) {
   const patch = (value: Partial<Profile>) => setProfile(previous => ({ ...previous, ...value }))
   const { cities, sports } = useTaxonomy()
   const mutation = useMutation()
-  return <form className="surface community-form" onSubmit={async event => {
+  return <form className="surface community-form" data-unsaved="" onSubmit={async event => {
     event.preventDefault()
+    const form = event.currentTarget
     const { display_name, city, sports, level, positions, availability, about, avatar, is_public, show_details } = profile
-    await mutation.submit<Profile>('/community/players/me/', { display_name, city, sports, level, positions, availability, about, avatar, is_public, show_details }, { method: 'PUT', notice: 'Player profile saved.' })
+    const response = await mutation.submit<Profile>('/community/players/me/', { display_name, city, sports, level, positions, availability, about, avatar, is_public, show_details }, { method: 'PUT', notice: 'Player profile saved.' })
+    if (response) markSaved(form)
   }}>
     <fieldset disabled={mutation.busy} className="community-form-fields">
       <h2>{t("Player information")}</h2>
@@ -69,7 +72,7 @@ function ProfileForm({ initial }: { initial: Profile }) {
       </div>
       <fieldset className="community-options"><legend>{t("Preferred sports")}</legend>
         <ResourcePanel resource={sports} label={t("sports")}>{items => <div className="community-checks">{items.map(sport => <label key={sport.slug}>
-          <input type="checkbox" checked={profile.sports.includes(sport.slug)} onChange={e => patch({ sports: toggle(profile.sports, sport.slug, e.target.checked) })} />{sport.name}
+          <input type="checkbox" checked={profile.sports.includes(sport.slug)} onChange={e => patch({ sports: toggle(profile.sports, sport.slug, e.target.checked) })} />{t(sport.name)}
         </label>)}</div>}</ResourcePanel>
       </fieldset>
       <PreferenceFields value={profile} change={patch} />
@@ -87,7 +90,7 @@ function ProfileForm({ initial }: { initial: Profile }) {
 function OwnProfile() {
   const resource = useResource<Profile>('/community/players/me/')
   return <CommunityShell>
-    <div className="booking-heading"><span className="eyebrow">{t("OYNA / COMMUNITY")}</span><h1>{t("My player profile")}</h1>
+    <div className="booking-heading"><h1>{t("My player profile")}</h1>
       <p className="muted">{t("Choose how you appear to other players and which preferences captains can use.")}</p></div>
     <ResourcePanel resource={resource} label={t("your profile")}>{profile => <ProfileForm initial={profile} />}</ResourcePanel>
   </CommunityShell>
@@ -103,7 +106,7 @@ function TeamForm({ initial }: { initial?: Team }) {
   const { cities, sports } = useTaxonomy()
   const mutation = useMutation()
   const navigate = useNavigate()
-  return <form className="surface community-form" onSubmit={async event => {
+  return <form className="surface community-form" data-unsaved="" onSubmit={async event => {
     event.preventDefault()
     const { name, description, city, sport, level, positions, availability, recruiting } = team
     const response = await mutation.submit<Team>(initial ? `/community/teams/${initial.id}/edit/` : '/community/teams/create/',
@@ -143,7 +146,7 @@ function TeamEditContent({ id }: { id: string }) {
 export function TeamEditorPage() {
   const { id } = useParams()
   return <PlayerAccess><CommunityShell>
-    <div className="booking-heading"><Link to={id ? `/community/teams/${id}` : '/community/teams'} className="text-link back-link">{t("Back to")} {id ? t("team") : t("teams")}</Link>
+    <div className="booking-heading"><Link to={id ? `/community/teams/${id}` : '/community/teams'} className="text-link back-link">{id ? t("Back to team") : t("Back to teams")}</Link>
       <h1>{id ? t("Edit your team") : t("Create a team")}</h1></div>
     {id ? <TeamEditContent key={id} id={id} /> : <TeamForm />}
   </CommunityShell></PlayerAccess>

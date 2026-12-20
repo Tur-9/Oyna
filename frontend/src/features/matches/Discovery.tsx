@@ -1,30 +1,42 @@
-import { t, validateMessage } from '../../shared/i18n'
+import { counted, t, validateMessage } from '../../shared/i18n'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { almatyToday, money } from '../../shared/almaty'
+import { almatyDate, almatyToday, displayDay, localTime, money } from '../../shared/almaty'
+import { Arrow } from '../../shared/Arrow'
 import { Feedback } from '../../shared/Feedback'
 import { Field } from '../../shared/Form'
+import { Reveal } from '../../shared/motion'
+import { Photo } from '../../shared/Photo'
 import { useResource } from '../../shared/useResource'
-import { BookingSkeleton, BookingTime } from '../bookings/BookingUI'
+import { BookingSkeleton } from '../bookings/BookingUI'
 import type { Lookup } from '../facilities/types'
-import { MatchBadge, MatchCard, MatchPagination, SandboxNotice } from './MatchUI'
+import { Lineup, MatchCard, MatchPagination, SandboxNotice } from './MatchUI'
 import type { Match, ResultPage } from './types'
 
-export function MatchPreview({ facilityId }: { facilityId?: string }) {
+export function MatchPreview({ facilityId, stage = false }: { facilityId?: string; stage?: boolean }) {
   const suffix = facilityId ? `&facility_id=${facilityId}` : ''
   const { result } = useResource<ResultPage<Match>>(`/matches/?page_size=3${suffix}`)
-  return <section className="match-preview">
-    <div className="section-heading"><div><span className="eyebrow">{t("NO TEAM? NO PROBLEM.")}</span><h2>{t("Open matches")}</h2></div>
-      <Link className="text-link" to={`/matches${facilityId ? `?facility_id=${facilityId}` : ''}`}>{t("Browse matches")}</Link>
+  return <section className={`match-preview ${stage ? 'match-preview-stage' : ''}`}>
+    <div className="section-heading"><h2>{t("Open matches")}</h2>
+      <Link className="text-link" to={`/matches${facilityId ? `?facility_id=${facilityId}` : ''}`}>{t("Browse matches")}<Arrow diagonal /></Link>
     </div>
-    {result.status === 'ready' && result.data.results.length > 0 && <div className="match-preview-grid">
-      {result.data.results.map(match => <Link to={`/matches/${match.id}`} key={match.id} className="surface match-preview-item">
-        <MatchBadge status={match.status} /><strong>{match.title}</strong>
-        <span className="muted">{match.facility_name} · <BookingTime slot={match} /></span>
-        <span>{money(match.price_per_player_kzt)} {t("/ player ·")} {match.remaining_places} {t("places left")}</span>
-      </Link>)}
-    </div>}
-    {result.status === 'ready' && !result.data.results.length && <p className="muted">{t("No open matches")} {facilityId ? t("at this venue") : t("are currently listed")}.</p>}
+    <div className={stage ? 'stage match-preview-body' : undefined}>
+      {stage && <div className="photo-card">
+        <Photo name="aerial" sizes="(max-width: 900px) 100vw, 50vw" />
+        <p className="glass-note">{t("Short of players? Take a place in a five-a-side match. It goes ahead when all ten places are paid.")}</p>
+      </div>}
+      {result.status === 'loading' && <p className="sr-only" role="status">{t("Loading open matches…")}</p>}
+      {result.status === 'ready' && result.data.results.length > 0 && <Reveal kind="rows" className="fixture-list">
+        {result.data.results.map(match => <Link to={`/matches/${match.id}`} key={match.id} className="fixture">
+          <span className="fixture-time"><strong>{localTime(match.starts_at)}</strong><span>{displayDay(almatyDate(new Date(match.starts_at)))}</span></span>
+          <span className="fixture-name"><strong>{match.title}</strong><span>{match.facility_name} · {t(match.city)} · {t("5 vs 5")}</span></span>
+          <span className="fixture-fill"><Lineup match={match} /><span>{counted(match.remaining_places, 'places left', 'places left')}</span></span>
+          <span className="fixture-price"><strong>{money(match.price_per_player_kzt)}</strong> <span>{t("/ player")}</span></span>
+          <span className="round-link" aria-hidden="true"><Arrow /></span>
+        </Link>)}
+      </Reveal>}
+      {result.status === 'ready' && !result.data.results.length && <p className="match-preview-empty">{t("No open matches")} {facilityId ? t("at this venue") : t("are currently listed")}.</p>}
+    </div>
   </section>
 }
 
@@ -40,10 +52,14 @@ export function DiscoveryPage() {
     setParams(next)
   }
   return <section className="match-page">
-    <div className="page-intro"><span className="eyebrow">{t("KAZAKHSTAN / FIVE-A-SIDE")}</span><h1>{t("Open matches")}</h1>
-      <p className="muted">{t("Find a football match and reserve a place for yourself.")}</p></div>
+    <header className="photo-head photo-head-matches">
+      <Photo name="cage" className="photo-head-image" priority />
+      <div className="photo-head-copy"><h1>{t("Open matches")}</h1>
+        <p>{t("Find a football match and reserve a place for yourself.")}</p>
+        <Link className="button button-outline" to="/player-games">{t("Player matches")}</Link></div>
+    </header>
     <SandboxNotice />
-    <form className="surface search-panel match-filter" onSubmit={filter} aria-label={t("Filter open matches")} key={params.toString()}>
+    <form className="search-panel match-filter" onSubmit={filter} aria-label={t("Filter open matches")} key={params.toString()}>
       <Field label={t("City")}>{id => <select id={id} name="city" key={cities.result.status} defaultValue={params.get('city') ?? ''}>
         <option value="">{t("All cities")}</option>
         {cities.result.status === 'ready' && cities.result.data.map(city => <option value={city.slug} key={city.id}>{t(city.name)}</option>)}
@@ -60,7 +76,7 @@ export function DiscoveryPage() {
       <button className="button button-outline" onClick={retry}>{t("Try again")}</button><Link className="button button-outline" to="/matches">{t("Clear filters")}</Link>
     </Feedback>}
     {result.status === 'ready' && (result.data.results.length ? <>
-      <p className="result-count" role="status">{result.data.count} {result.data.count === 1 ? t("match") : t("matches")}</p>
+      <p className="result-count" role="status">{counted(result.data.count, 'match', 'matches')}</p>
       <div className="match-grid">{result.data.results.map(match => <MatchCard key={match.id} match={match} />)}</div>
       <MatchPagination page={result.data} params={params} />
     </> : <Feedback title={t("No open matches found")}><p>{t("Try a different date or city.")}</p>

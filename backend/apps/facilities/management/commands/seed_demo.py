@@ -39,16 +39,7 @@ class Command(BaseCommand):
         "Create the local demo accounts and 20 fictional football facilities without resetting existing data."
     )
 
-    def add_arguments(self, parser):
-        parser.add_argument("--catalog-only", action="store_true", help="Create sample venues without logins.")
-
-    def handle(self, *args, catalog_only, **options):
-        if catalog_only:
-            if not settings.PUBLIC_SAMPLE_SCHEDULES:
-                raise CommandError("Set OYNA_PUBLIC_SAMPLE_SCHEDULES=1 to publish sample schedules.")
-            self.seed(None)
-            self.stdout.write(self.style.SUCCESS("Sample venues are ready for the public demo."))
-            return
+    def handle(self, *args, **options):
         if not (settings.DEV_MODE and settings.DEV_SEED):
             raise CommandError("Demo seeding requires both OYNA_DEV_MODE=1 and OYNA_DEV_SEED=1.")
         password = os.environ.get("OYNA_DEMO_PASSWORD", "")
@@ -66,9 +57,7 @@ class Command(BaseCommand):
     def seed(self, password):
         city, _ = City.objects.get_or_create(slug="almaty", defaults={"name": "Almaty"})
         sport, _ = Sport.objects.get_or_create(slug="football", defaults={"name": "Football"})
-        for number, role in enumerate(Role, start=1):
-            if password is None and role != Role.OWNER:
-                continue
+        for number, role in enumerate((Role.PLAYER, Role.OWNER, Role.ADMIN), start=1):
             account_id = UUID(f"10000000-0000-4000-8000-{number:012d}")
             email = f"{role.lower()}@demo.example.test"
             defaults = {

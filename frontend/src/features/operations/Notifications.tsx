@@ -77,7 +77,7 @@ function InboxContent() {
   const notices = useResource<Inbox>(view !== 'preferences' ? '/notifications/?' + query : null)
   const preferences = useResource<Preferences>(view === 'preferences' ? '/notifications/preferences/' : null)
   return <section className="booking-shell ops-page">
-    <div className="booking-heading"><span className="eyebrow">{t("OYNA")}</span><h1>{t('Notifications')}</h1><p>{t('Updates about your bookings, teams and activity.')}</p></div>
+    <div className="booking-heading"><h1>{t('Notifications')}</h1><p>{t('Updates about your bookings, teams and activity.')}</p></div>
     <nav className="booking-tabs" aria-label={t('Notification views')}>
       <Link to="/notifications" aria-current={!view ? 'page' : undefined}>{t('All activity')}</Link>
       <Link to="?view=unread" aria-current={view === 'unread' ? 'page' : undefined}>{t('Unread')}</Link>
@@ -93,7 +93,7 @@ export function NotificationsPage() {
   const { session, retry } = useSession()
   const location = useLocation()
   if (session.status === 'loading') return <Feedback title={t('Checking your session…')} />
-  if (session.status === 'error') return <Feedback title={t('Session unavailable')} error><button className="button button-outline" onClick={retry}>{t('Try again')}</button></Feedback>
+  if (session.status === 'error') return <Feedback page title={t('Session unavailable')} error><button className="button button-outline" onClick={retry}>{t('Try again')}</button></Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" state={{ returnTo: location.pathname + location.search }} replace />
   return <InboxContent key={session.user.id} />
 }

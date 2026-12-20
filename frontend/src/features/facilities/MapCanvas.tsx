@@ -60,7 +60,11 @@ export function MapCanvas({ pins, selectedId, onSelect }: {
         title: pin.name,
         alt: pin.name,
       })
-      marker.on('add', () => marker.getElement()?.setAttribute('aria-label', pin.name))
+      marker.on('add', () => {
+        const icon = marker.getElement()
+        icon?.setAttribute('aria-label', pin.name)
+        if (!onSelect) icon?.setAttribute('role', 'img')
+      })
       marker.on('click', () => onSelect?.(pin.id))
       marker.addTo(markerLayer)
       registered.set(pin.id, marker)

@@ -109,7 +109,7 @@ class MatchAcceptance(MatchFixtures, APITestCase):
     def setUp(self):
         self.populate()
 
-    @override_settings(DEV_MODE=True, DEV_SEED=True)
+    @override_settings(DEV_MODE=True, DEV_SEED=True, SHOW_SAMPLE_FACILITIES=True)
     def test_release_demo_can_seed_open_matches_after_completed_demonstration(self):
         owner = User.objects.create_user(
             "owner@demo.example.test", role=Role.OWNER, owner_status=OwnerStatus.APPROVED

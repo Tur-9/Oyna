@@ -48,7 +48,7 @@ for origin in CSRF_TRUSTED_ORIGINS:
     ):
         raise ImproperlyConfigured("Trusted origins must be HTTPS origins on an allowed host.")
 
-DEBUG = DEV_MODE = DEV_SEED = False
+DEBUG = DEV_MODE = DEV_SEED = SHOW_SAMPLE_FACILITIES = False
 ISOLATED_DEMO = os.environ.get("OYNA_ISOLATED_DEMO") == "1"
 MOCK_PAYMENTS = ISOLATED_DEMO and os.environ.get("OYNA_MOCK_PAYMENTS") == "1"
 MIDDLEWARE = [*BASE_MIDDLEWARE, "django.middleware.clickjacking.XFrameOptionsMiddleware"]

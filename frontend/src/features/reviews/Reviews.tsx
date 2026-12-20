@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Feedback } from '../../shared/Feedback'
 import { Field, RequestError } from '../../shared/Form'
-import { dateTime, locale, t } from '../../shared/i18n'
+import { dateTime, numberLocale, t } from '../../shared/i18n'
 import { ResourcePanel } from '../../shared/ResourcePanel'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
@@ -28,9 +28,9 @@ function Stars({ rating }: { rating: number }) {
 }
 
 function Summary({ data }: { data: Reviews['summary'] }) {
-  const average = data.average === null ? '—' : new Intl.NumberFormat(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(data.average)
+  const average = data.average === null ? '—' : new Intl.NumberFormat(numberLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(data.average)
   return <section className="surface review-summary">
-    <div><span className="eyebrow">{t('Verified reviews')}</span><p className="review-average">{average}<small> / 5</small></p>
+    <div><span className="eyebrow">{t('Verified reviews')}</span><p className={`review-average ${data.average === null ? 'review-average-empty' : ''}`}>{average}<small> / 5</small></p>
       <p className="muted">{data.count} {t(data.count === 1 ? 'review' : 'reviews')}</p></div>
     <dl className="review-distribution">{[5, 4, 3, 2, 1].map(rating => <div key={rating}>
       <dt>{rating} ★</dt><dd><progress max={data.count || 1} value={data.distribution[rating] ?? 0}
@@ -43,7 +43,7 @@ function Editor({ booking, close, done }: { booking: Booking; close: () => void;
   const request = useMutation()
   const [rating, setRating] = useState(booking.review?.rating ?? 0)
   return <OpsDialog title={t(booking.review ? 'Edit review' : 'Write a review')} close={close} pending={request.busy}>
-    <form onSubmit={async event => {
+    <form data-unsaved="" onSubmit={async event => {
       event.preventDefault()
       const text = String(new FormData(event.currentTarget).get('text'))
       const result = await request.submit(booking.review ? `/reviews/${booking.review.id}/` : '/reviews/',
@@ -94,7 +94,7 @@ function ReviewsContent({ id }: { id: string }) {
   }
   return <section className="booking-shell ops-page">
     <Link to={`/facilities/${id}`} className="text-link back-link">{t('Back to venue')}</Link>
-    <div className="booking-heading"><span className="eyebrow">{t("OYNA /")} {t('Verified reviews')}</span><h1>{t('Facility reviews')}</h1>
+    <div className="booking-heading"><h1>{t('Facility reviews')}</h1>
       {facility.result.status === 'ready' && <p className="muted">{facility.result.data.name}</p>}
       <p className="muted">{t('Reviews verify a completed reservation. Attendance is not tracked.')}</p></div>
     {notice && <p className="message" role="status">{t(notice)}</p>}
