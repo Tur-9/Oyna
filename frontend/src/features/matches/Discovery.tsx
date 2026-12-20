@@ -41,7 +41,8 @@ export function DiscoveryPage() {
   }
   return <section className="match-page">
     <div className="page-intro"><span className="eyebrow">{t("KAZAKHSTAN / FIVE-A-SIDE")}</span><h1>{t("Open matches")}</h1>
-      <p className="muted">{t("Find a football match and reserve a place for yourself.")}</p></div>
+      <p className="muted">{t("Find a football match and reserve a place for yourself.")}</p>
+      <Link className="button button-outline" to="/player-games">{t("Player matches")}</Link></div>
     <SandboxNotice />
     <form className="surface search-panel match-filter" onSubmit={filter} aria-label={t("Filter open matches")} key={params.toString()}>
       <Field label={t("City")}>{id => <select id={id} name="city" key={cities.result.status} defaultValue={params.get('city') ?? ''}>

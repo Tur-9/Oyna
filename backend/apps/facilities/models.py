@@ -194,6 +194,8 @@ class ClaimKind(models.TextChoices):
     OWNER_BLOCK = "OWNER_BLOCK", "Owner block"
     MATCH_HOLD = "MATCH_HOLD", "Match hold"
     MATCH_BOOKING = "MATCH_BOOKING", "Match reservation"
+    TOURNAMENT = "TOURNAMENT", "Tournament reservation"
+    PAYMENT_HOLD = "PAYMENT_HOLD", "Payment hold"
 
 
 class SlotClaim(Interval):

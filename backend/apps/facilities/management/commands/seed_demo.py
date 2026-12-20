@@ -57,7 +57,7 @@ class Command(BaseCommand):
     def seed(self, password):
         city, _ = City.objects.get_or_create(slug="almaty", defaults={"name": "Almaty"})
         sport, _ = Sport.objects.get_or_create(slug="football", defaults={"name": "Football"})
-        for number, role in enumerate(Role, start=1):
+        for number, role in enumerate((Role.PLAYER, Role.OWNER, Role.ADMIN), start=1):
             account_id = UUID(f"10000000-0000-4000-8000-{number:012d}")
             email = f"{role.lower()}@demo.example.test"
             defaults = {

@@ -26,6 +26,14 @@ const AdminOverviewPage = lazy(() => import('../features/operations/AdminWorkspa
 const AdminRecordsPage = lazy(() => import('../features/operations/AdminWorkspace').then(module => ({ default: module.AdminRecordsPage })))
 const ReviewsPage = lazy(() => import('../features/reviews/Reviews').then(module => ({ default: module.ReviewsPage })))
 const OwnerMatchesPage = lazy(() => import('../features/matches/OwnerMatches').then(module => ({ default: module.OwnerMatchesPage })))
+const PlayerGamesPage = lazy(() => import('../features/matches/PlayerGames').then(module => ({ default: module.PlayerGamesPage })))
+const PlayerGameDetailPage = lazy(() => import('../features/matches/PlayerGames').then(module => ({ default: module.PlayerGameDetailPage })))
+const HostPlayerGamePage = lazy(() => import('../features/matches/PlayerGames').then(module => ({ default: module.HostPlayerGamePage })))
+const TournamentsPage = lazy(() => import('../features/tournaments/Tournaments').then(module => ({ default: module.TournamentsPage })))
+const TournamentDetailPage = lazy(() => import('../features/tournaments/Tournaments').then(module => ({ default: module.TournamentDetailPage })))
+const OrganizerTournamentsPage = lazy(() => import('../features/tournaments/Tournaments').then(module => ({ default: module.OrganizerTournamentsPage })))
+const OwnerTournamentsPage = lazy(() => import('../features/tournaments/Tournaments').then(module => ({ default: module.OwnerTournamentsPage })))
+const HalykPaymentPage = lazy(() => import('../features/bookings/HalykPayment'))
 const PricingPage = lazy(() => import('../features/pricing/Pricing').then(module => ({ default: module.PricingPage })))
 const ConfigureSplitPage = lazy(() => import('../features/splits/Splits').then(module => ({ default: module.ConfigureSplitPage })))
 const SplitDetailPage = lazy(() => import('../features/splits/Splits').then(module => ({ default: module.SplitDetailPage })))
@@ -72,6 +80,11 @@ const titles: Record<string, string> = {
   '/owner/bookings': 'Facility reservations',
   '/bookings': 'My bookings',
   '/matches': 'Open matches',
+  '/player-games': 'Player matches',
+  '/player-games/host': 'Host a match',
+  '/tournaments': 'Tournaments',
+  '/organizer/tournaments': 'Manage tournaments',
+  '/owner/tournaments': 'Tournament requests',
   '/community/players': 'Find players',
   '/community/teams': 'Find teams',
   '/community/teams/new': 'Create a team',
@@ -104,6 +117,9 @@ const routeTitles: [RegExp, string][] = [
   [/^\/bookings\/[^/]+\/split$/, 'Split this booking'],
   [/^\/bookings\/[^/]+$/, 'Reservation details'],
   [/^\/matches\/[^/]+$/, 'Match details'],
+  [/^\/player-games\/[^/]+$/, 'Match details'],
+  [/^\/tournaments\/[^/]+$/, 'Tournament details'],
+  [/^\/booking-payment\/[^/]+$/, 'Halyk sandbox checkout'],
   [/^\/payments\/[^/]+$/, 'Mock payment'],
   [/^\/facilities\/[^/]+\/reserve$/, 'Review reservation'],
   [/^\/facilities\/[^/]+\/reviews$/, 'Facility reviews'],
@@ -175,9 +191,11 @@ export function App() {
             <NavLink to="/" end>{t("Home")}</NavLink>
             <NavLink to="/facilities">{t("Find a venue")}</NavLink>
             <NavLink to="/matches">{t("Open matches")}</NavLink>
+            <NavLink to="/tournaments">{t("Tournaments")}</NavLink>
             <NavLink to="/community">{t("Community")}</NavLink>
             {user?.role === 'PLAYER' && <NavLink to="/bookings">{t("My bookings")}</NavLink>}
             {user?.role === 'OWNER' && <NavLink className="workspace-header-link" to="/owner">{t("Workspace")}</NavLink>}
+            {user?.role === 'ORGANIZER' && <NavLink className="workspace-header-link" to="/organizer/tournaments">{t("Manage tournaments")}</NavLink>}
             {user?.role === 'ADMIN' && <NavLink className="workspace-header-link" to="/admin">{t("Admin")}</NavLink>}
             {user && <NavLink to="/profile">{user.role === 'PLAYER' ? t("My account") : tf("{0} account", t(roleLabels[user.role]))}</NavLink>}
           </nav>
@@ -209,6 +227,7 @@ export function App() {
             <Route path="/admin/analytics" element={<AnalyticsPage admin />} />
             <Route path="/admin/:segment" element={<AdminRecordsPage />} />
             <Route path="/bookings" element={<BookingsPage />} />
+            <Route path="/booking-payment/:id" element={<HalykPaymentPage />} />
             <Route path="/bookings/:id/split" element={<ConfigureSplitPage />} />
             <Route path="/splits" element={<SplitsPage />} />
             <Route path="/splits/:id" element={<SplitDetailPage />} />
@@ -224,6 +243,13 @@ export function App() {
             <Route path="/owner/pricing" element={<PricingPage />} />
             <Route path="/matches" element={<DiscoveryPage />} />
             <Route path="/matches/:id" element={<MatchDetailPage />} />
+            <Route path="/player-games" element={<PlayerGamesPage />} />
+            <Route path="/player-games/host" element={<HostPlayerGamePage />} />
+            <Route path="/player-games/:id" element={<PlayerGameDetailPage />} />
+            <Route path="/tournaments" element={<TournamentsPage />} />
+            <Route path="/tournaments/:id" element={<TournamentDetailPage />} />
+            <Route path="/organizer/tournaments" element={<OrganizerTournamentsPage />} />
+            <Route path="/owner/tournaments" element={<OwnerTournamentsPage />} />
             <Route path="/payments/:id" element={<PaymentPage />} />
             <Route path="/participations" element={<ParticipationPage />} />
             <Route path="/owner/matches" element={<OwnerMatchesPage />} />

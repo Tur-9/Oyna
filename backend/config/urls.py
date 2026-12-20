@@ -28,6 +28,8 @@ urlpatterns = [
     path("api/v1/", include("apps.pricing.urls")),
     path("api/v1/", include("apps.splits.urls")),
     path("api/v1/", include("apps.operations.urls")),
+    path("api/v1/", include("apps.tournaments.urls")),
+    path("api/v1/", include("apps.payments.urls")),
 ]
 handler400 = errors.bad_request
 handler404 = errors.not_found
