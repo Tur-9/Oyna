@@ -18,10 +18,8 @@
 .business-nav nav a[aria-current="page"] { font-weight: 650; }
 .business-nav nav a[aria-current="page"]::before { transform: none; }
 
-.metric-grid, .insight-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 2px solid var(--text); }
-.metric, .insight-kpi { display: grid; align-content: space-between; gap: var(--space-3); min-width: 0; min-height: 128px; padding: var(--space-4) var(--space-5) var(--space-5) 0; background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
-:is(.metric, .insight-kpi) + :is(.metric, .insight-kpi) { padding-inline-start: var(--space-5); border-inline-start: 1px solid var(--border); }
-.insight-grid > :nth-child(3n + 1), .metric-grid:not(.metric-grid-reservations) > :nth-child(3n + 1) { padding-inline-start: 0; border-inline-start: 0; }
+.metric-grid, .insight-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.metric, .insight-kpi { display: grid; align-content: space-between; gap: var(--space-3); min-width: 0; min-height: 128px; }
 .metric span, .insight-kpi dt, .admin-kpi > span:first-child { color: var(--muted); font-weight: 520; font-size: var(--text-m); }
 .metric strong, .insight-kpi strong { display: block; font-size: var(--step-3); font-weight: 650; line-height: 1; letter-spacing: -.028em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .insight-kpi small { display: block; color: var(--muted); margin-top: var(--space-2); font-size: var(--text-s); }
@@ -133,7 +131,7 @@
 .pricing-window > strong { text-align: end; }
 .pricing-window.pricing-disabled { border-inline-start-color: var(--border); background: var(--sunken); }
 
-@media (max-width: 1180px) { .metric-grid-reservations { grid-template-columns: repeat(3, minmax(0, 1fr)); } .metric-grid-reservations > :nth-child(4) { padding-inline-start: 0; border-inline-start: 0; } }
+@media (max-width: 1180px) { .metric-grid-reservations { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
   .insight-pair { grid-template-columns: minmax(0, 1fr); }
   .owner-booking-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -147,8 +145,7 @@
 @media (max-width: 600px) {
   .editor-grid { grid-template-columns: minmax(0, 1fr); }
   .insight-grid, .metric-grid:nth-child(n) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
-  :is(.metric, .insight-kpi):nth-child(n) { min-height: 108px; padding: var(--space-3) var(--space-2) var(--space-3) 0; border-inline-start: 0; }
-  :is(.metric, .insight-kpi):nth-child(2n) { padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--border); }
+  :is(.metric, .insight-kpi) { min-height: 108px; }
   .metric-grid:not(.metric-grid-reservations) > :last-child:nth-child(odd), .metric-grid-reservations > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .notice-row, .review-eligible li { grid-template-columns: minmax(0, 1fr); }
   .ops-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }

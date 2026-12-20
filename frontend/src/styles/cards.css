@@ -29,8 +29,8 @@
 .profile-links a:last-child { border: 0; }
 .profile-links a:hover { padding-inline-start: var(--space-6); }
 
-.metric-grid, .insight-grid { gap: var(--space-3); border: 0; }
-:is(.metric, .insight-kpi):nth-child(n) { padding: var(--space-4) var(--space-5); border: 0; border-radius: var(--radius-photo); background: var(--surface); }
+.metric-grid, .insight-grid { gap: var(--space-3); }
+:is(.metric, .insight-kpi) { padding: var(--space-4) var(--space-5); border: 0; border-radius: var(--radius-photo); background: var(--surface); }
 .review-summary { border: 0; border-radius: var(--radius); background: var(--surface); padding-inline: clamp(var(--space-4), 2.4vw, 36px); }
 .feedback { border: 0; border-radius: var(--radius); background: var(--surface); }
 .page > .feedback { width: min(720px, 100% - 2 * var(--gutter)); margin-top: clamp(var(--space-6), 6vw, 88px); }
@@ -58,7 +58,7 @@
   .segmented button { flex: 1 0 auto; }
 }
 .booking-heading .booking-steps { margin-bottom: var(--space-5); }
-@media (max-width: 600px) { :is(.metric, .insight-kpi):nth-child(n) { padding: var(--space-4) 14px; } }
+@media (max-width: 600px) { :is(.metric, .insight-kpi) { padding: var(--space-4) 14px; } }
 
 /* Long Russian and Kazakh words may break when a phone uses very large text */
 @media (max-width: 480px) { h1, h2, h3, .field label { overflow-wrap: anywhere; hyphens: auto; } }
