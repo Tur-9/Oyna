@@ -1,6 +1,9 @@
 html { scroll-padding-block: calc(var(--header) + 16px) calc(var(--tabbar) + 16px); -webkit-text-size-adjust: 100%; }
 body { min-width: 0; font-size: var(--step-0); -webkit-font-smoothing: antialiased; }
 button { cursor: pointer; }
+a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+dialog { overscroll-behavior: contain; }
+@media (pointer: coarse) { html:has(dialog[open]) { overflow: hidden; } }
 button:disabled, fieldset:disabled button { cursor: wait; opacity: .6; }
 fieldset { min-inline-size: 0; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }

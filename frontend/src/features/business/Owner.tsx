@@ -8,6 +8,8 @@ import { api, ApiError } from '../../shared/api'
 import { Feedback } from '../../shared/Feedback'
 import { Field, RequestError } from '../../shared/Form'
 import { useResource } from '../../shared/useResource'
+import { leaveSafely } from '../../app/unsaved'
+import { OpsDialog } from '../operations/Controls'
 import type { BookingPage } from '../bookings/types'
 import { useSession } from '../accounts/Session'
 import { DateControl, SlotStatus, SlotTime } from '../facilities/Calendar'
@@ -63,7 +65,7 @@ function FacilityForm({ venue, done, cancel }: { venue: OwnedFacility | null; do
       <button className="button button-outline" onClick={() => { cities.retry(); sports.retry() }}>{t("Retry options")}</button>
     </Feedback>}
     {!ready && !lookupError && <p role="status">{t("Loading city and sport options…")}</p>}
-    {ready && <form onSubmit={submit}>
+    {ready && <form data-unsaved="" onSubmit={submit}>
       <fieldset disabled={busy} className="editor-grid" aria-label={t("Facility details")}>
         <Field label={t("Venue name")}>{id => <input id={id} name="name" required maxLength={120} defaultValue={venue?.name} />}</Field>
         <Field label={t("City")}>{id => <select id={id} name="city" required defaultValue={venue?.city_id ?? cityOptions[0]?.id}>
@@ -149,7 +151,7 @@ function SlotEditor({ venue, date, entry, done, close }: {
   return <div className="inline-editor">
     <h3>{isBlock ? t("Block time") : existing ? t("Edit slot") : t("Publish a slot")}</h3>
     <RequestError error={failure} />
-    <form onSubmit={submit}>
+    <form data-unsaved="" onSubmit={submit}>
       <fieldset disabled={busy} className="editor-grid" aria-label={isBlock ? t("Manual block") : t("Slot details")}>
         <Field label={t("Start time")}>{id => <input id={id} name="start" type="time" required defaultValue={existing ? localTime(existing.starts_at) : venue.opens_at} />}</Field>
         <Field label={t("End time")}>{id => <input id={id} name="end" type="time" required defaultValue={existing ? localTime(existing.ends_at) : undefined} />}</Field>
@@ -175,6 +177,7 @@ function VenueSchedule({ venues, approved }: { venues: OwnedFacility[]; approved
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiError | null>(null)
+  const [releasing, setReleasing] = useState<OwnerCalendar['blocks'][number] | null>(null)
   if (!venue) return <Feedback title={t("Add a facility to schedule it")}><Link to="/owner/facilities" className="button button-primary">{t("Go to facilities")}</Link></Feedback>
   const scope = venue.id + date
   const activeEditor = editor?.scope === scope ? editor.entry : null
@@ -196,15 +199,18 @@ function VenueSchedule({ venues, approved }: { venues: OwnedFacility[]; approved
     } catch (error) {
       setFailure(messageError(error))
     } finally {
+      setReleasing(null)
       setBusy(false)
     }
   }
 
   function select(venueId: string, day: string) {
-    setEditor(null)
-    setFailure(null)
-    setNotice('')
-    setQuery({ facility: venueId, date: day })
+    leaveSafely(() => {
+      setEditor(null)
+      setFailure(null)
+      setNotice('')
+      setQuery({ facility: venueId, date: day })
+    })
   }
 
   return <section className="surface workspace-panel schedule-panel">
@@ -216,8 +222,8 @@ function VenueSchedule({ venues, approved }: { venues: OwnedFacility[]; approved
       <DateControl date={date} onChange={day => select(venue.id, day)} />
     </div>
     {canManage ? <div className="action-row">
-      <button className="button button-primary" type="button" onClick={() => setEditor({ scope, entry: 'slot' })}>{t("Add slot")}</button>
-      <button className="button button-outline" type="button" onClick={() => setEditor({ scope, entry: 'block' })}>{t("Block time")}</button>
+      <button className="button button-primary" type="button" onClick={() => leaveSafely(() => setEditor({ scope, entry: 'slot' }))}>{t("Add slot")}</button>
+      <button className="button button-outline" type="button" onClick={() => leaveSafely(() => setEditor({ scope, entry: 'block' }))}>{t("Block time")}</button>
     </div> : <p className="message">{t("An approved owner and an active, approved facility are required to publish slots or add blocks.")}</p>}
     {canManage && activeEditor && <SlotEditor key={scope + (typeof activeEditor === 'object' ? activeEditor.id : activeEditor)} venue={venue} date={date} entry={activeEditor} done={done} close={() => setEditor(null)} />}
     {notice && <p className="message" role="status">{t(notice)}</p>}
@@ -231,7 +237,7 @@ function VenueSchedule({ venues, approved }: { venues: OwnedFacility[]; approved
           <tbody>{result.data.slots.map(slot => <tr key={slot.id}>
             <th scope="row"><SlotTime slot={slot} /></th><td><SlotStatus state={slot.availability} /></td><td>{money(slot.total_price_kzt)}</td>
             {canManage && <td>{['AVAILABLE', 'UNAVAILABLE'].includes(slot.availability)
-              ? <button className="button button-outline" type="button" aria-label={tf("Edit slot {0}", localTime(slot.starts_at))} onClick={() => setEditor({ scope, entry: slot })}>{t("Edit")}</button>
+              ? <button className="button button-outline" type="button" aria-label={tf("Edit slot {0}", localTime(slot.starts_at))} onClick={() => leaveSafely(() => setEditor({ scope, entry: slot }))}>{t("Edit")}</button>
               : <span className="muted">—</span>}</td>}
           </tr>)}</tbody>
         </table>
@@ -240,10 +246,18 @@ function VenueSchedule({ venues, approved }: { venues: OwnedFacility[]; approved
         <h3>{t("Manual blocks")}</h3>
         {result.data.blocks.map(block => <div key={block.id}>
           <span><strong><SlotTime slot={block} /></strong>{block.reason && <small>{block.reason}</small>}</span>
-          {approved && <button className="button button-outline" type="button" onClick={() => release(block.id)} disabled={busy}>{t("Release block")}</button>}
+          {approved && <button className="button button-outline" type="button" onClick={() => setReleasing(block)} disabled={busy}>{t("Release block")}</button>}
         </div>)}
       </section>}
     </>}
+    {releasing && <OpsDialog title={t("Release this block?")} close={() => setReleasing(null)} pending={busy}>
+      <p><strong><SlotTime slot={releasing} /></strong>{releasing.reason && <> · {releasing.reason}</>}</p>
+      <p className="muted">{t("Players will be able to book this time again.")}</p>
+      <div className="action-row dialog-actions">
+        <button type="button" className="button button-outline" data-dialog-initial disabled={busy} onClick={() => setReleasing(null)}>{t("Keep block")}</button>
+        <button type="button" className="button button-danger" disabled={busy} onClick={() => release(releasing.id)}>{t("Confirm release")}</button>
+      </div>
+    </OpsDialog>}
   </section>
 }
 
@@ -292,11 +306,11 @@ function OwnerContent() {
         </Link>}
       </div>}
       <section className="surface workspace-panel">
-        <div className="section-heading"><h2>{t("Your facilities")}</h2><button className="button button-primary" onClick={() => { setNotice(''); setEditing('new') }}>{t("New facility")}</button></div>
+        <div className="section-heading"><h2>{t("Your facilities")}</h2><button className="button button-primary" onClick={() => leaveSafely(() => { setNotice(''); setEditing('new') })}>{t("New facility")}</button></div>
         {editing && <FacilityForm key={editing === 'new' ? 'new' : editing.id} venue={editing === 'new' ? null : editing} cancel={() => setEditing(null)} done={message => {
           setNotice(message); setEditing(null); retry()
         }} />}
-        <VenueTable venues={result.data} edit={setEditing} />
+        <VenueTable venues={result.data} edit={venue => leaveSafely(() => setEditing(venue))} />
       </section>
     </>)}
   </>

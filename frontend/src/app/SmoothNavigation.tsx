@@ -39,8 +39,10 @@ export function SmoothNavigation({ children }: { children: ReactNode }) {
     if (from === live) return
     latest.current = live
     const samePlace = from.pathname === live.pathname && from.search === live.search
+    // A choice made on the page is only noted in the address.
+    const quiet = from.pathname === live.pathname && type === 'REPLACE'
     // A redirect met while the next page is being prepared joins the transition already under way.
-    if (samePlace || swapping.current || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (samePlace || quiet || swapping.current || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setShown(live)
       return
     }

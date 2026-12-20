@@ -15,6 +15,8 @@ import { changeLanguage, language, t, tf } from '../shared/i18n'
 import type { Language } from '../shared/i18n'
 import { Feedback } from '../shared/Feedback'
 import { lazyPage, warmPages } from './lazyPage'
+import { leaveSafely } from './unsaved'
+import { UnsavedGuard } from './UnsavedGuard'
 
 
 const BookingDetailsPage = lazyPage(() => import('../features/bookings/History').then(module => module.BookingDetailsPage))
@@ -204,11 +206,12 @@ export function App() {
 
   return (
     <>
+      <UnsavedGuard />
       <a href="#main-content" className="skip-link">{t("Skip to content")}</a>
       {showDemoBanner && <aside className="demo-banner" aria-label={t("Demo notice")}>{t("DEMO VERSION · SOME VENUES ARE FICTIONAL")}</aside>}
       <div className="shell">
         <header className="site-header" data-scrolled={scrolled}>
-          <Link to="/" className="brand" aria-label={t("Oyna home")}>{t("oyna")}<span>.</span></Link>
+          <Link to="/" className="brand" translate="no" aria-label={t("Oyna home")}>{t("oyna")}<span>.</span></Link>
           <nav className="site-nav" aria-label={t("Main navigation")}>
             <NavItem to="/" end icon="home" label={t("Home")} short={t("Home")} />
             <NavItem to="/facilities" icon="venues" label={t("Find a venue")} short={t("Venues")} />
@@ -223,8 +226,10 @@ export function App() {
             {user && <InboxLink key={user.id} />}
             <select className="language-select" aria-label={t('Language')} value={lang} onChange={event => {
               const value = event.target.value as Language
-              changeLanguage(value)
-              setLang(value)
+              leaveSafely(() => {
+                changeLanguage(value)
+                setLang(value)
+              })
             }}>
               <option value="en" lang="en">{t("EN")}</option><option value="ru" lang="ru">{t("RU")}</option><option value="kk" lang="kk">ҚАЗ</option>
             </select>
@@ -288,7 +293,7 @@ export function App() {
             <span className="footer-tagline">{t("Find your pitch.")} {t("Play your rules.")}</span>
             <span>{t("Kazakhstan")}</span>
           </div>
-          <span className="footer-wordmark" aria-hidden="true">oyna<i>.</i></span>
+          <span className="footer-wordmark" translate="no" aria-hidden="true">oyna<i>.</i></span>
         </footer>
       </div>
     </>

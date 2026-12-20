@@ -1,16 +1,15 @@
 import { translations } from './translations'
 
 export type Language = 'en' | 'ru' | 'kk'
-const valid = (value: string | null): value is Language => value === 'en' || value === 'ru' || value === 'kk'
+const valid = (value: string | null | undefined): value is Language => value === 'en' || value === 'ru' || value === 'kk'
 
 function initial(): Language {
   if (typeof window === 'undefined') return 'en'
   try {
     const value = localStorage.getItem('oyna-language')
-    return valid(value) ? value : 'en'
-  } catch {
-    return 'en'
-  }
+    if (valid(value)) return value
+  } catch { /* fall through to the browser's languages */ }
+  return navigator.languages.map(tag => tag.slice(0, 2).toLowerCase()).find(valid) ?? 'en'
 }
 
 let active = initial()

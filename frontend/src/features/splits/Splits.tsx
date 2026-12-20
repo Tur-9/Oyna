@@ -91,7 +91,7 @@ function ConfigureSplit({ booking, actor }: { booking: Booking; actor: PlayerStu
 
   return <div className="community-columns split-configure">
     <DirectoryPicker selected={selected} add={profile => setSelected(previous => [...previous, profile])} own={actor.id} />
-    <form className="surface community-section" onSubmit={event => { event.preventDefault(); if (valid) dialog.current?.showModal() }}>
+    <form className="surface community-section" data-unsaved={selected.length ? 'changed' : ''} onSubmit={event => { event.preventDefault(); if (valid) dialog.current?.showModal() }}>
       <div><h2>{t("Share allocation")}</h2><p className="muted">{counted(players.length, 'person', 'people')} {t("including you")}</p></div>
       <fieldset className="community-options"><legend>{t("Split method")}</legend><div className="community-checks">
         <label><input name="split-mode" type="radio" checked={!custom} onChange={() => setCustom(false)} /> {t("Equal shares")}</label>

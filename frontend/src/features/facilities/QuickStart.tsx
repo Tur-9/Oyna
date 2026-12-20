@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { almatyDate, displayDay, localTime } from '../../shared/almaty'
+import { Link, useSearchParams } from 'react-router-dom'
+import { almatyDate, almatyToday, displayDay, localTime } from '../../shared/almaty'
 import { Arrow } from '../../shared/Arrow'
+import { Reveal } from '../../shared/motion'
 import { counted, t } from '../../shared/i18n'
 import { useResource } from '../../shared/useResource'
 import { Lineup } from '../matches/MatchUI'
@@ -17,8 +17,17 @@ const matchDay = (match: Match) => almatyDate(new Date(match.starts_at))
 export function QuickStart() {
   const sports = useResource<Lookup[]>('/sports/')
   const cities = useResource<Lookup[]>('/cities/')
-  const [city, setCity] = useState('')
-  const [day, setDay] = useState('')
+  const [params, setParams] = useSearchParams()
+  const known = params.get('city') ?? ''
+  const city = cities.result.status === 'ready' && !cities.result.data.some(item => item.slug === known) ? '' : known
+  const wanted = params.get('date') ?? ''
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(wanted) && wanted >= almatyToday() ? wanted : ''
+  const choose = (key: 'city' | 'date', value: string) => setParams(previous => {
+    const next = new URLSearchParams(previous)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    return next
+  }, { replace: true, preventScrollReset: true })
   const place = new URLSearchParams()
   if (city) place.set('city', city)
   const when = new URLSearchParams(place)
@@ -44,13 +53,13 @@ export function QuickStart() {
     <div className="quick-head">
       <h2 id="quick-title"><span className="text-gradient">{t("What do we play?")}</span></h2>
       <div className="segmented" role="group" aria-label={t("Where do we play?")}>
-        <button type="button" aria-pressed={!city} onClick={() => setCity('')}>{t("All cities")}</button>
+        <button type="button" aria-pressed={!city} onClick={() => choose('city', '')}>{t("All cities")}</button>
         {cities.result.status === 'ready' && cities.result.data.map(item =>
-          <button type="button" key={item.slug} aria-pressed={city === item.slug} onClick={() => setCity(item.slug)}>{t(item.name)}</button>)}
+          <button type="button" key={item.slug} aria-pressed={city === item.slug} onClick={() => choose('city', item.slug)}>{t(item.name)}</button>)}
       </div>
     </div>
     {sports.result.status === 'error' && <p className="message message-error" role="alert">{t("Filter options could not load.")} <button type="button" className="text-link" onClick={sports.retry}>{t("Retry options")}</button></p>}
-    <div className="stage">
+    <Reveal kind="lines" className="stage">
       <nav className="sport-tiles" aria-label={t('Browse sports')}>
         {sports.result.status === 'ready' && [...sports.result.data].sort((a, b) => rank(a.slug) - rank(b.slug)).map(sport => sport.slug === 'football'
           ? <Link key={sport.slug} to={link(sport.slug)} className="sport-football">
@@ -74,7 +83,7 @@ export function QuickStart() {
             <span>{counted(next.remaining_places, 'places left', 'places left')}</span>
           </Link>
         : matches.status === 'ready' && <p className="stage-widget"><span>{t("No open matches")}</span></p>}
-      <DayStrip value={day} onChange={setDay} label={t("Day")} anyLabel={t("Any day")} note={perDay} />
-    </div>
+      <DayStrip value={day} onChange={value => choose('date', value)} label={t("Day")} anyLabel={t("Any day")} note={perDay} />
+    </Reveal>
   </div>
 }

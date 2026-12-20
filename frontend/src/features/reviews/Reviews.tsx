@@ -43,7 +43,7 @@ function Editor({ booking, close, done }: { booking: Booking; close: () => void;
   const request = useMutation()
   const [rating, setRating] = useState(booking.review?.rating ?? 0)
   return <OpsDialog title={t(booking.review ? 'Edit review' : 'Write a review')} close={close} pending={request.busy}>
-    <form onSubmit={async event => {
+    <form data-unsaved="" onSubmit={async event => {
       event.preventDefault()
       const text = String(new FormData(event.currentTarget).get('text'))
       const result = await request.submit(booking.review ? `/reviews/${booking.review.id}/` : '/reviews/',

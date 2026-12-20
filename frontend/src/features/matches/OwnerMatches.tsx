@@ -1,3 +1,4 @@
+import { markSaved } from '../../app/unsaved'
 import { language, t } from '../../shared/i18n'
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -27,7 +28,8 @@ function PublishForm({ venues, published }: { venues: OwnedFacility[]; published
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy.current) return
-    const form = new FormData(event.currentTarget)
+    const element = event.currentTarget
+    const form = new FormData(element)
     busy.current = true
     setPending(true)
     setError(null)
@@ -42,6 +44,7 @@ function PublishForm({ venues, published }: { venues: OwnedFacility[]; published
       if (lastRequest.current?.payload !== payload) lastRequest.current = { payload, key: crypto.randomUUID() }
       const match = await api<Match>('/owner/matches/', { body, idempotencyKey: lastRequest.current.key })
       lastRequest.current = null
+      markSaved(element)
       published(match)
       schedule.retry()
     } catch (error) {
@@ -61,7 +64,7 @@ function PublishForm({ venues, published }: { venues: OwnedFacility[]; published
   return <section className="surface workspace-panel match-publish">
     <h2>{t("Publish an open match")}</h2><p className="muted">{t("Football · 60 minutes · 10 players · Almaty time")}</p>
     <RequestError error={error} />
-    <form onSubmit={publish}><fieldset className="editor-grid" disabled={pending} aria-label={t("Match publication")}>
+    <form data-unsaved="" onSubmit={publish}><fieldset className="editor-grid" disabled={pending} aria-label={t("Match publication")}>
       <Field label={t("Match title (optional)")}>{id => <input id={id} name="title" maxLength={100} />}</Field>
       <Field label={t("Facility")}>{id => <select id={id} value={venue} onChange={event => setVenue(event.currentTarget.value)}>
         {venues.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}

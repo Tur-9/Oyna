@@ -1,3 +1,4 @@
+import { markSaved } from '../../app/unsaved'
 import { t } from '../../shared/i18n'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -47,10 +48,12 @@ function ProfileForm({ initial }: { initial: Profile }) {
   const patch = (value: Partial<Profile>) => setProfile(previous => ({ ...previous, ...value }))
   const { cities, sports } = useTaxonomy()
   const mutation = useMutation()
-  return <form className="surface community-form" onSubmit={async event => {
+  return <form className="surface community-form" data-unsaved="" onSubmit={async event => {
     event.preventDefault()
+    const form = event.currentTarget
     const { display_name, city, sports, level, positions, availability, about, avatar, is_public, show_details } = profile
-    await mutation.submit<Profile>('/community/players/me/', { display_name, city, sports, level, positions, availability, about, avatar, is_public, show_details }, { method: 'PUT', notice: 'Player profile saved.' })
+    const response = await mutation.submit<Profile>('/community/players/me/', { display_name, city, sports, level, positions, availability, about, avatar, is_public, show_details }, { method: 'PUT', notice: 'Player profile saved.' })
+    if (response) markSaved(form)
   }}>
     <fieldset disabled={mutation.busy} className="community-form-fields">
       <h2>{t("Player information")}</h2>
@@ -103,7 +106,7 @@ function TeamForm({ initial }: { initial?: Team }) {
   const { cities, sports } = useTaxonomy()
   const mutation = useMutation()
   const navigate = useNavigate()
-  return <form className="surface community-form" onSubmit={async event => {
+  return <form className="surface community-form" data-unsaved="" onSubmit={async event => {
     event.preventDefault()
     const { name, description, city, sport, level, positions, availability, recruiting } = team
     const response = await mutation.submit<Team>(initial ? `/community/teams/${initial.id}/edit/` : '/community/teams/create/',

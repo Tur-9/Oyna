@@ -48,7 +48,7 @@ export function BusinessLayout({ role, children }: { role: 'OWNER' | 'ADMIN'; ch
       ['/admin/analytics', 'Analytics']]
   return <div className="business-layout">
     <aside className="workspace business-nav">
-      <div className="business-brand"><Link className="brand" to="/">{t("oyna")}<span>.</span></Link><strong>{role === 'OWNER' ? t("BUSINESS") : t("ADMIN")}</strong></div>
+      <div className="business-brand"><Link className="brand" translate="no" to="/">{t("oyna")}<span>.</span></Link><strong>{role === 'OWNER' ? t("BUSINESS") : t("ADMIN")}</strong></div>
       <nav ref={workspaceNav} aria-label={role === 'OWNER' ? t("Business workspace") : t("Admin workspace")}>
         {links.map(([path, label]) => <NavLink to={path} end key={path} aria-current={pathname === path ? 'page' : undefined}>{t(label)}</NavLink>)}
       </nav>

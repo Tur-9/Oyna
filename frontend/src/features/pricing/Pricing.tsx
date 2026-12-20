@@ -1,3 +1,4 @@
+import { leaveSafely, markSaved } from '../../app/unsaved'
 import { t } from '../../shared/i18n'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -56,7 +57,7 @@ function RuleEditor({ original, defaultPrice, endpoint, save, close }: {
   const [midnight, setMidnight] = useState(rule.end_minute === 1440)
   const mutation = useMutation()
   const patch = (value: Partial<Rule>) => setRule(previous => ({ ...previous, ...value }))
-  return <form className="surface community-section pricing-editor" aria-label={original ? t("Edit pricing rule") : t("New pricing rule")} onSubmit={async event => {
+  return <form className="surface community-section pricing-editor" data-unsaved="" aria-label={original ? t("Edit pricing rule") : t("New pricing rule")} onSubmit={async event => {
     event.preventDefault()
     const { label, weekday, hourly_price_kzt, priority, enabled, effective_from, effective_through } = rule
     const response = await mutation.submit<Rule>(endpoint + 'rules/' + (original ? `${original.id}/` : ''), {
@@ -146,10 +147,12 @@ function PricingWorkspace({ initial, endpoint }: { initial: Pricing; endpoint: s
     <div className="pricing-grid">
       <section className="surface community-section">
         <div><h2>{t("Base hourly rate")}</h2><p className="muted">{t("Used when no enabled rule applies. Existing reservations keep their agreed price.")}</p></div>
-        <form className="community-form-fields" onSubmit={async event => {
+        <form className="community-form-fields" data-unsaved="" onSubmit={async event => {
           event.preventDefault()
+          const form = event.currentTarget
           const response = await mutation.submit<{ hourly_price_kzt: number }>(endpoint, { hourly_price_kzt: Number(base) }, { method: 'PATCH', notice: 'Base rate updated.' })
           if (response) {
+            markSaved(form)
             setPricing(previous => ({ ...previous, ...response.data }))
             setPreviewVersion(version => version + 1)
           }
@@ -161,10 +164,10 @@ function PricingWorkspace({ initial, endpoint }: { initial: Pricing; endpoint: s
       </section>
       <PricePreview key={previewVersion} endpoint={endpoint} />
     </div>
-    <div className="pricing-actions"><button type="button" className="button button-primary" onClick={() => openEditor(null)}>{t("New pricing rule")}</button></div>
+    <div className="pricing-actions"><button type="button" className="button button-primary" onClick={() => leaveSafely(() => openEditor(null))}>{t("New pricing rule")}</button></div>
     {notice && <p className="message" role="status">{t(notice)}</p>}
     {editor !== undefined && <RuleEditor key={editor?.id ?? 'new'} original={editor} defaultPrice={pricing.hourly_price_kzt} endpoint={endpoint} save={saved} close={() => setEditor(undefined)} />}
-    <WeeklySchedule rules={pricing.rules} edit={openEditor} />
+    <WeeklySchedule rules={pricing.rules} edit={rule => leaveSafely(() => openEditor(rule))} />
   </div>
 }
 
@@ -185,7 +188,10 @@ function PricingContent() {
       const selected = items.find(venue => venue.id === params.get('venue')) ?? items[0]
       return <>
         <div className="surface community-section pricing-venue">
-          <Field label={t("Facility")}>{id => <select id={id} value={selected.id} onChange={event => setParams({ venue: event.target.value })}>
+          <Field label={t("Facility")}>{id => <select id={id} value={selected.id} onChange={event => {
+            const venue = event.target.value
+            leaveSafely(() => setParams({ venue }))
+          }}>
             {items.map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
           </select>}</Field>
           <p className="muted">{t("Times are local to Almaty.")}</p>

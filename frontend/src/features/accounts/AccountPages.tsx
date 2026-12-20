@@ -1,5 +1,5 @@
 import { t, validateMessage } from '../../shared/i18n'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../../shared/api'
@@ -44,7 +44,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { session, setUser, retry } = useSession()
   const [pending, setPending] = useState(false)
   const submitting = useRef(false)
+  const form = useRef<HTMLFormElement>(null)
   const [error, setError] = useState<ApiError | null>(null)
+  useEffect(() => {
+    if (error) form.current?.querySelector<HTMLElement>('[aria-invalid="true"], [name="password"]')?.focus()
+  }, [error])
   const registration = location.state?.registration as { email: string } | undefined
 
   const requested = location.state?.returnTo
@@ -97,7 +101,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           </div>
         )}
         {!isRegister && registration && <div className="message" role="status">{t("Account created. Sign in to continue.")}</div>}
-        <form className="auth-form" onSubmit={submit}>
+        <form className="auth-form" ref={form} onSubmit={submit}>
           {error && (
             <div className="message message-error" role="alert">
               {error.message} {error.fields.non_field_errors?.map(validateMessage).join(' ')}
@@ -105,7 +109,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           )}
           <fieldset disabled={pending || session.status === 'loading'} className="auth-fields" aria-label={t("Account details")}>
             {isRegister && <AuthField label={t("Display name")} name="display_name" autoComplete="nickname" required maxLength={80} errors={error?.fields.display_name} />}
-            <AuthField label={t("Email address")} name="email" type="email" autoComplete="email" required maxLength={254} defaultValue={registration?.email} errors={error?.fields.email} />
+            <AuthField label={t("Email address")} name="email" type="email" autoComplete="email" spellCheck={false} required maxLength={254} defaultValue={registration?.email} errors={error?.fields.email} />
             {isRegister && (
               <div className="field">
                 <label htmlFor="account-role">{t("Account type")}</label>
