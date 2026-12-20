@@ -4,6 +4,13 @@ import uuid
 from django.db import migrations, models
 
 
+def give_each_game_its_own_invite(apps, schema_editor):
+    # AddField evaluates uuid4 once, so existing games would share one invitation code.
+    PlayerGame = apps.get_model("matches", "PlayerGame")
+    for game in PlayerGame.objects.only("pk").iterator():
+        PlayerGame.objects.filter(pk=game.pk).update(invite_code=uuid.uuid4())
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -107,6 +114,7 @@ class Migration(migrations.Migration):
             name='status',
             field=models.CharField(choices=[('CONFIRMED', 'Confirmed'), ('PENDING', 'Pending approval'), ('RESERVE', 'Reserve'), ('REMOVED', 'Removed by host'), ('LEFT', 'Left')], default='CONFIRMED', max_length=9),
         ),
+        migrations.RunPython(give_each_game_its_own_invite, migrations.RunPython.noop),
         migrations.AddConstraint(
             model_name='playergame',
             constraint=models.CheckConstraint(condition=models.Q(('reserve_capacity__lte', 30)), name='valid_player_game_reserve'),
