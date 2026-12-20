@@ -6,22 +6,65 @@ from django.db import models
 CAPACITY = 10
 
 
+class GameFormat(models.TextChoices):
+    THREE = "3x3", "3 × 3"
+    FOUR = "4x4", "4 × 4"
+    FIVE = "5x5", "5 × 5"
+    SIX = "6x6", "6 × 6"
+    SEVEN = "7x7", "7 × 7"
+    ELEVEN = "11x11", "11 × 11"
+
+
+class GamePayment(models.TextChoices):
+    CASH = "CASH", "Cash"
+    TRANSFER = "TRANSFER", "Transfer"
+    ONLINE = "ONLINE", "Online"
+
+
+class SeatStatus(models.TextChoices):
+    CONFIRMED = "CONFIRMED", "Confirmed"
+    PENDING = "PENDING", "Pending approval"
+    RESERVE = "RESERVE", "Reserve"
+    REMOVED = "REMOVED", "Removed by host"
+    LEFT = "LEFT", "Left"
+
+
 class PlayerGame(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     booking = models.OneToOneField("bookings.Booking", on_delete=models.PROTECT, related_name="player_game")
     title = models.CharField(max_length=100)
     capacity = models.PositiveSmallIntegerField()
+    game_format = models.CharField(max_length=5, choices=GameFormat, default=GameFormat.FIVE)
+    field_type = models.CharField(max_length=24, blank=True)
+    surface = models.CharField(max_length=24, blank=True)
+    skill = models.CharField(max_length=24, blank=True)
+    competitive = models.BooleanField(default=False)
+    invite_only = models.BooleanField(default=False)
+    invite_code = models.UUIDField(default=uuid4, editable=False)
+    require_approval = models.BooleanField(default=False)
+    reserve_capacity = models.PositiveSmallIntegerField(default=0)
+    payment_method = models.CharField(max_length=8, choices=GamePayment, default=GamePayment.CASH)
+    automatic_split = models.BooleanField(default=False)
+    player_price_kzt = models.PositiveIntegerField(default=0)
+    signup_deadline = models.DateTimeField(null=True, blank=True)
+    cancellation_deadline = models.DateTimeField(null=True, blank=True)
+    comment = models.TextField(blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(null=True, auto_now_add=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
             models.CheckConstraint(condition=models.Q(capacity__range=(2, 30)), name="valid_player_game_capacity"),
+            models.CheckConstraint(condition=models.Q(reserve_capacity__lte=30), name="valid_player_game_reserve"),
         ]
 
 
 class PlayerSeat(models.Model):
     game = models.ForeignKey(PlayerGame, related_name="seats", on_delete=models.PROTECT)
     player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    status = models.CharField(max_length=9, choices=SeatStatus, default=SeatStatus.CONFIRMED)
+    created_at = models.DateTimeField(null=True, auto_now_add=True)
 
     class Meta:
         constraints = [
