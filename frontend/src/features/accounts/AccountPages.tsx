@@ -59,6 +59,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     /^\/(?:matches|community\/teams)\/[a-f\d-]{36}$/.test(requested) ||
     /^\/tournaments(?:\/[a-f\d-]{36})?$/.test(requested) ||
     /^\/(?:player-games|booking-payment)(?:\/[a-f\d-]{36})?$/.test(requested) ||
+    /^\/player-games\/[a-f\d-]{36}\?invite=[a-f\d-]{36}$/.test(requested) ||
     requested === '/player-games/host' ||
     /^\/bookings(?:\/[a-f\d-]{36})?(?:\?|$)/.test(requested) ||
     requested === '/notifications' || requested.startsWith('/notifications?')

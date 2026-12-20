@@ -46,15 +46,16 @@
 .sport-tiles { display: grid; grid-template-columns: minmax(0, 7fr) repeat(2, minmax(0, 2.6fr)); grid-template-rows: repeat(3, clamp(150px, 12.2vw, 210px)); gap: clamp(var(--space-3), 1vw, var(--space-4)); }
 .sport-name { font-weight: 560; letter-spacing: -.02em; }
 .sport-count { color: var(--muted); font-size: var(--text-m); min-height: 1.5em; }
-.sport-football { position: relative; isolation: isolate; grid-row: span 3; display: grid; align-content: start; justify-items: start; gap: var(--space-2); padding: clamp(var(--space-2), 1.2vw, var(--space-4)); border-radius: var(--radius); }
+.sport-football { position: relative; isolation: isolate; overflow: clip; grid-row: span 3; display: grid; align-content: start; justify-items: start; gap: var(--space-2); padding: clamp(var(--space-2), 1.2vw, var(--space-4)); border-radius: var(--radius); }
 .sport-football .sport-name { font-size: var(--step-5); letter-spacing: -.04em; line-height: 1; }
 .sport-football .sport-count { font-size: var(--step-1); }
 .sport-football::before { content: ''; position: absolute; z-index: -2; left: 37%; bottom: 3%; width: 46%; height: 9%; border-radius: 50%; background: var(--ball-shadow); filter: blur(18px); }
-.sport-football img { position: absolute; z-index: -1; left: 60%; bottom: 8%; height: 74%; max-width: 74%; width: auto; aspect-ratio: 1; object-fit: contain; translate: -50% 0; transform: translateY(6px) rotate(-5deg); transition: scale 600ms var(--ease-out); }
+.sport-football img { position: absolute; z-index: -1; left: 60%; bottom: 8%; height: 74%; max-width: 74%; width: auto; aspect-ratio: 1; object-fit: contain; transform: translate(-50%, 6px) rotate(-5deg); transition: scale 600ms var(--ease-out); }
 .sport-football:hover img { scale: 1.04; }
 /* The ball rocks once when it comes into view; endless motion would distract from the choice */
 .is-in .sport-football img { animation: hover-ball 2.2s ease-in-out 2 alternate; }
-@keyframes hover-ball { from { transform: translateY(6px) rotate(-5deg); } to { transform: translateY(-12px) rotate(7deg); } }
+/* Centring lives inside transform, so the ball stays in its card in every browser */
+@keyframes hover-ball { from { transform: translate(-50%, 6px) rotate(-5deg); } to { transform: translate(-50%, -12px) rotate(7deg); } }
 .sport-football .round-link { position: absolute; right: var(--space-3); top: var(--space-3); background: var(--surface); box-shadow: var(--shadow-card); }
 .sport-football:hover .round-link { background: var(--lime); color: var(--night); }
 .sport-tile { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; padding: var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius-photo); background: var(--surface); box-shadow: var(--shadow-card); transition: transform 320ms var(--ease-out), box-shadow 320ms var(--ease-out); }

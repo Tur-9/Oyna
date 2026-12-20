@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -9,25 +11,67 @@ from rest_framework.response import Response
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.models import Booking, BookingStatus
-from apps.bookings.services import player_lock
+from apps.bookings.services import player_lock, reserve
 from apps.bookings.views import PlayerView
+from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.management_api import parsed
-from apps.facilities.models import Facility
+from apps.facilities.models import Facility, Slot
 from apps.facilities.schedule import iso_utc
 from config.errors import DomainError
 
-from .models import PlayerGame, PlayerSeat
+from .models import GameFormat, GamePayment, PlayerGame, PlayerSeat, SeatStatus
+
+BOOKING_FIELDS = {"booking_id", "slot_id", "duration_minutes", "expected_total_price_kzt"}
+ACTIVE_SEATS = (SeatStatus.CONFIRMED, SeatStatus.PENDING, SeatStatus.RESERVE)
 
 
-class GameInput(StrictSerializer):
-    booking_id = serializers.UUIDField()
+class GameFields(StrictSerializer):
     title = serializers.CharField(max_length=100)
     capacity = serializers.IntegerField(min_value=2, max_value=30)
+    game_format = serializers.ChoiceField(choices=GameFormat, default=GameFormat.FIVE)
+    field_type = serializers.ChoiceField(choices=("INDOOR", "OUTDOOR"), allow_blank=True, default="")
+    surface = serializers.ChoiceField(
+        choices=("ARTIFICIAL_GRASS", "NATURAL_GRASS", "HARD_COURT"), allow_blank=True, default=""
+    )
+    skill = serializers.ChoiceField(
+        choices=("ANY", "BEGINNER", "INTERMEDIATE", "ADVANCED"), allow_blank=True, default=""
+    )
+    competitive = serializers.BooleanField(default=False)
+    invite_only = serializers.BooleanField(default=False)
+    require_approval = serializers.BooleanField(default=False)
+    reserve_capacity = serializers.IntegerField(min_value=0, max_value=30, default=0)
+    payment_method = serializers.ChoiceField(
+        choices=(GamePayment.CASH, GamePayment.TRANSFER), default=GamePayment.CASH
+    )
+    automatic_split = serializers.BooleanField(default=False)
+    player_price_kzt = serializers.IntegerField(min_value=0, max_value=2**31 - 1, default=0)
+    signup_deadline = serializers.DateTimeField(required=False, allow_null=True)
+    cancellation_deadline = serializers.DateTimeField(required=False, allow_null=True)
+    comment = serializers.CharField(max_length=1500, allow_blank=True, default="")
+
+
+class GameInput(GameFields):
+    booking_id = serializers.UUIDField(required=False)
+    slot_id = serializers.UUIDField(required=False)
+    duration_minutes = serializers.ChoiceField(choices=(60, 90, 120), required=False)
+    expected_total_price_kzt = serializers.IntegerField(min_value=0, required=False)
+
+    def validate(self, attrs):
+        if ("booking_id" in attrs) == ("slot_id" in attrs):
+            raise serializers.ValidationError("Choose a published slot or your existing reservation.")
+        if "slot_id" in attrs and not {"duration_minutes", "expected_total_price_kzt"} <= set(attrs):
+            raise serializers.ValidationError("Review the duration and price of the published slot.")
+        return attrs
+
+
+class SeatInput(StrictSerializer):
+    seat_id = serializers.IntegerField(min_value=1)
 
 
 def game_rows():
     return PlayerGame.objects.select_related("booking__claim__facility").annotate(
-        seat_count=Count("seats")
+        seat_count=Count("seats", filter=Q(seats__status=SeatStatus.CONFIRMED)),
+        reserve_count=Count("seats", filter=Q(seats__status=SeatStatus.RESERVE)),
     ).order_by("booking__claim__starts_at", "pk")
 
 
@@ -39,21 +83,107 @@ def eligible_bookings():
 
 
 def public_games():
-    return game_rows().filter(booking__in=eligible_bookings(), cancelled_at__isnull=True)
+    return game_rows().filter(booking__in=eligible_bookings(), cancelled_at__isnull=True, invite_only=False)
 
 
-def data(row):
-    return {
-        "id": str(row.pk),
-        "title": row.title,
-        "capacity": row.capacity,
-        "player_count": row.seat_count + 1,
-        "starts_at": iso_utc(row.booking.claim.starts_at),
-        "facility_name": row.booking.venue_snapshot["name"],
-        "facility_id": str(row.booking.claim.facility_id),
-        "open": row.cancelled_at is None and row.booking.status == BookingStatus.CONFIRMED
-        and row.booking.claim.starts_at > timezone.now(),
+def booking_live(row, now):
+    return row.booking.status == BookingStatus.CONFIRMED and row.booking.claim.starts_at > now
+
+
+def joining_open(row, now):
+    return (
+        booking_live(row, now) and not (row.closed_at or row.cancelled_at)
+        and (row.signup_deadline is None or now < row.signup_deadline)
+    )
+
+
+def leave_cutoff(row):
+    return row.cancellation_deadline or row.booking.claim.starts_at
+
+
+def game_state(row, now, available):
+    if row.cancelled_at or row.booking.status != BookingStatus.CONFIRMED:
+        return "CANCELLED"
+    if row.booking.claim.ends_at <= now:
+        return "FINISHED"
+    if not booking_live(row, now):
+        return "IN_PROGRESS"
+    if not joining_open(row, now):
+        return "CLOSED"
+    return "OPEN" if available else "FULL"
+
+
+def data(row, user=None):
+    claim = row.booking.claim
+    now = timezone.now()
+    available = max(row.capacity - row.seat_count - 1, 0)
+    total = row.booking.total_price_kzt
+    amount = total // row.capacity if row.automatic_split else row.player_price_kzt
+    result = {
+        "id": str(row.pk), "title": row.title, "capacity": row.capacity,
+        "player_count": row.seat_count + 1, "free_count": available,
+        "starts_at": iso_utc(claim.starts_at), "ends_at": iso_utc(claim.ends_at),
+        "duration_minutes": int((claim.ends_at - claim.starts_at).total_seconds() // 60),
+        "facility_name": row.booking.venue_snapshot["name"], "facility_id": str(claim.facility_id),
+        "open": joining_open(row, now), "state": game_state(row, now, available),
+        "game_format": row.game_format, "field_type": row.field_type, "surface": row.surface, "skill": row.skill,
+        "competitive": row.competitive, "invite_only": row.invite_only, "require_approval": row.require_approval,
+        "reserve_capacity": row.reserve_capacity, "reserve_count": row.reserve_count,
+        "payment_method": row.payment_method, "automatic_split": row.automatic_split,
+        "field_cost_kzt": total, "player_price_kzt": amount,
+        "host_share_kzt": total - amount * (row.capacity - 1) if row.automatic_split else None,
+        "signup_deadline": iso_utc(row.signup_deadline) if row.signup_deadline else None,
+        "cancellation_deadline": iso_utc(row.cancellation_deadline) if row.cancellation_deadline else None,
+        "comment": row.comment,
     }
+    if user is not None and user.is_authenticated:
+        host = row.booking.player_id == user.pk
+        result["host"] = host
+        status = row.seats.filter(player=user).values_list("status", flat=True).first()
+        result["seat_status"] = status
+        result["joined"] = status == SeatStatus.CONFIRMED
+        result["can_leave"] = (
+            status in ACTIVE_SEATS and booking_live(row, now) and row.cancelled_at is None
+            and now < leave_cutoff(row)
+        )
+        if host:
+            result["can_manage"] = booking_live(row, now) and row.cancelled_at is None
+            result["booking_id"] = str(row.booking_id)
+            result["invite_code"] = str(row.invite_code) if row.invite_only else None
+            result["roster"] = [
+                {"id": seat.pk, "display_name": seat.player.display_name, "status": seat.status}
+                for seat in row.seats.filter(status__in=ACTIVE_SEATS).select_related("player")
+                .order_by("created_at", "pk")
+            ]
+    return result
+
+
+def has_invite(row, candidate):
+    try:
+        return bool(candidate and UUID(candidate) == row.invite_code)
+    except (TypeError, ValueError, AttributeError):
+        return False
+
+
+def can_view(row, user, invite):
+    if user.is_authenticated and (
+        row.booking.player_id == user.pk or row.seats.filter(player=user).exists()
+    ):
+        return True
+    return (
+        not row.cancelled_at and eligible_bookings().filter(pk=row.booking_id).exists()
+        and (not row.invite_only or has_invite(row, invite))
+    )
+
+
+def validate_fields(form, booking, now):
+    for field in ("signup_deadline", "cancellation_deadline"):
+        value = form.get(field)
+        if value is not None and not now < value <= booking.claim.starts_at:
+            raise DomainError(400, "VALIDATION_ERROR", "Deadlines must be before kickoff and after the current time.",
+                              fields={field: ["Choose a future time before kickoff."]})
+    if form.get("player_price_kzt", 0) > booking.total_price_kzt:
+        raise DomainError(400, "VALIDATION_ERROR", "The player price cannot exceed the venue price.")
 
 
 class GameList(AccountView):
@@ -68,33 +198,58 @@ class GameDetail(AccountView):
     permission_classes = [AllowAny]
 
     def get(self, request, pk):
-        row = public_games().filter(pk=pk).first()
-        visible = row is not None
-        user = request.user
-        if row is None and user.is_authenticated:
-            joined_ids = PlayerSeat.objects.filter(player=user).values("game_id")
-            row = game_rows().filter(Q(booking__player=user) | Q(pk__in=joined_ids), pk=pk).first()
-        if row is None:
+        row = get_object_or_404(game_rows(), pk=pk)
+        if not can_view(row, request.user, request.query_params.get("invite")):
             raise DomainError(404, "NOT_FOUND", "This player match is unavailable.")
-        result = data(row)
-        result["open"] = visible
-        if user.is_authenticated:
-            result["host"] = row.booking.player_id == user.pk
-            result["joined"] = row.seats.filter(player=user).exists()
-        return Response(result)
+        return Response(data(row, request.user))
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        if not request.user.is_authenticated:
+            raise DomainError(401, "UNAUTHENTICATED", "Sign in to manage your match.")
+        player_lock(request.user.pk)
+        row = get_object_or_404(PlayerGame.objects.select_for_update(of=("self",)), pk=pk, booking__player=request.user)
+        row.booking = Booking.objects.select_for_update().get(pk=row.booking_id)
+        now = timezone.now()
+        if not booking_live(row, now) or row.cancelled_at:
+            raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
+        form = GameFields(data=request.data, partial=True)
+        form.is_valid(raise_exception=True)
+        fields = form.validated_data
+        validate_fields({field: value for field, value in fields.items() if value != getattr(row, field)},
+                        row.booking, now)
+        confirmed = row.seats.filter(status=SeatStatus.CONFIRMED).count()
+        if fields.get("capacity", row.capacity) <= confirmed:
+            raise DomainError(409, "CAPACITY_FULL", "Capacity cannot be smaller than the confirmed roster.")
+        if confirmed and any(
+            field in fields and fields[field] != getattr(row, field)
+            for field in ("payment_method", "player_price_kzt", "automatic_split")
+        ):
+            raise DomainError(409, "PRICE_CHANGED", "Pricing cannot change after a player has confirmed.")
+        if confirmed and row.automatic_split and fields.get("capacity", row.capacity) != row.capacity:
+            raise DomainError(409, "PRICE_CHANGED", "Capacity cannot change an agreed automatic split.")
+        if fields.get("reserve_capacity", row.reserve_capacity) < row.seats.filter(status=SeatStatus.RESERVE).count():
+            raise DomainError(409, "CAPACITY_FULL", "Reserve capacity cannot be smaller than the reserve list.")
+        for field, value in fields.items():
+            setattr(row, field, value)
+        if fields:
+            row.save(update_fields=list(fields))
+            promote_reserves(row, now)
+        return Response(data(game_rows().get(pk=pk), request.user))
 
 
 class HostedGames(PlayerView):
     def get(self, request):
         return Response({
             "games": [data(row) for row in game_rows().filter(booking__player=request.user)[:100]],
+            "participations": [data(row, request.user) for row in game_rows().filter(
+                pk__in=PlayerSeat.objects.filter(player=request.user, status__in=ACTIVE_SEATS).values("game_id"),
+            )[:100]],
             "bookings": [
-                {
-                    "id": str(row.pk), "facility_name": row.venue_snapshot["name"],
-                    "starts_at": iso_utc(row.claim.starts_at),
-                }
+                {"id": str(row.pk), "facility_name": row.venue_snapshot["name"],
+                 "starts_at": iso_utc(row.claim.starts_at), "total_price_kzt": row.total_price_kzt}
                 for row in eligible_bookings().filter(
-                    player=request.user, player_game__isnull=True
+                    player=request.user, player_game__isnull=True, claim__facility__sports__slug="football",
                 ).select_related("claim").order_by("claim__starts_at", "pk")[:100]
             ],
         })
@@ -103,15 +258,51 @@ class HostedGames(PlayerView):
     def post(self, request):
         form = parsed(GameInput, request.data)
         player_lock(request.user.pk)
+        digest = fingerprint(form)
+        ref = form.get("booking_id")
+        lookup = None
+        if not ref:
+            key = request_key(request.headers.get("Idempotency-Key", ""))
+            lookup = {"actor_id": request.user.pk, "operation": "host_player_game", "key": key}
+            if old := replay(lookup, digest):
+                return Response(old[0], status=old[1])
+            slot = get_object_or_404(Slot.objects.select_related("facility"), pk=form["slot_id"],
+                                         facility__in=Facility.objects.public().filter(is_sample=False),
+                                         facility__sports__slug="football")
+            duration = (slot.ends_at - slot.starts_at).total_seconds() / 60
+            if duration != form["duration_minutes"]:
+                raise DomainError(409, "SLOT_CHANGED", "The published slot no longer matches the requested duration.")
+            reservation, _ = reserve(request.user.pk, {
+                "slot_id": slot.pk, "expected_total_price_kzt": form["expected_total_price_kzt"],
+            }, f"game:{fingerprint(key)}")
+            ref = reservation["id"]
         booking = get_object_or_404(
-            eligible_bookings().select_for_update(), pk=form["booking_id"], player=request.user,
+            eligible_bookings().select_for_update(of=("self",), no_key=True), pk=ref, player=request.user,
+            claim__facility__sports__slug="football",
         )
-        game, created = PlayerGame.objects.get_or_create(
-            booking=booking, defaults={"title": form["title"], "capacity": form["capacity"]},
-        )
-        if not created and (game.title, game.capacity) != (form["title"], form["capacity"]):
+        if lookup and (booking.claim.ends_at - booking.claim.starts_at).total_seconds() / 60 != form["duration_minutes"]:
+            raise DomainError(409, "SLOT_CHANGED", "The published slot no longer matches the requested duration.")
+        fields = {field: value for field, value in form.items() if field not in BOOKING_FIELDS}
+        validate_fields(fields, booking, timezone.now())
+        game, created = PlayerGame.objects.get_or_create(booking=booking, defaults=fields)
+        if not created and any(getattr(game, field) != value for field, value in fields.items()):
             raise DomainError(409, "GAME_ALREADY_EXISTS", "This reservation already has a player match.")
-        return Response(data(game_rows().get(pk=game.pk)), status=201 if created else 200)
+        result = data(game_rows().get(pk=game.pk), request.user)
+        status = 201 if created else 200
+        if lookup:
+            remember(lookup, digest, result, status)
+        return Response(result, status=status)
+
+
+def promote_reserves(row, now):
+    # Reserves signed up in time, so they still move up after registration closes.
+    if not booking_live(row, now) or row.cancelled_at:
+        return
+    free = row.capacity - 1 - row.seats.filter(status=SeatStatus.CONFIRMED).count()
+    if free > 0:
+        next_ids = list(row.seats.filter(status=SeatStatus.RESERVE).order_by("created_at", "pk")
+                        .values_list("pk", flat=True)[:free])
+        row.seats.filter(pk__in=next_ids).update(status=SeatStatus.CONFIRMED)
 
 
 class GameAction(PlayerView):
@@ -120,23 +311,70 @@ class GameAction(PlayerView):
         player = request.user
         player_lock(player.pk)
         row = get_object_or_404(PlayerGame.objects.select_for_update(), pk=pk)
-        booking = Booking.objects.select_for_update().get(pk=row.booking_id)
-        row.booking = booking
-        host = booking.player_id == player.pk
+        row.booking = Booking.objects.select_for_update().get(pk=row.booking_id)
+        host = row.booking.player_id == player.pk
+        now = timezone.now()
+        if action != "join" and not host and not can_view(row, player, None):
+            raise DomainError(404, "NOT_FOUND", "This player match is unavailable.")
         if action == "cancel" and host:
-            if row.cancelled_at is None:
-                row.cancelled_at = timezone.now()
+            if row.cancelled_at is None and booking_live(row, now):
+                row.cancelled_at = now
                 row.save(update_fields=["cancelled_at"])
+        elif action in {"close", "reopen", "approve", "remove", "decline"} and host:
+            self.manage(request, row, action, now)
         elif action == "leave" and not host:
-            row.seats.filter(player=player).delete()
+            if now >= leave_cutoff(row) and row.seats.filter(player=player, status__in=ACTIVE_SEATS).exists():
+                raise DomainError(409, "CANCELLATION_TOO_LATE", "The participation cancellation deadline has passed.")
+            row.seats.filter(player=player, status__in=ACTIVE_SEATS).update(status=SeatStatus.LEFT)
+            promote_reserves(row, now)
         elif action == "join" and not host:
-            if row.cancelled_at or not eligible_bookings().filter(pk=booking.pk).exists():
+            if row.invite_only and not has_invite(row, request.query_params.get("invite")):
+                raise DomainError(404, "NOT_FOUND", "This player match is unavailable.")
+            if not joining_open(row, now) or not eligible_bookings().filter(pk=row.booking_id).exists():
                 raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
-            if not row.seats.filter(player=player).exists():
-                if row.seats.count() + 1 >= row.capacity:
-                    raise DomainError(409, "CAPACITY_FULL", "This player match is full.")
-                PlayerSeat.objects.create(game=row, player=player)
+            self.join(row, player)
         else:
             raise DomainError(403, "FORBIDDEN", "This player match action is unavailable.")
-        row.seat_count = row.seats.count()
-        return Response(data(row))
+        return Response(data(game_rows().get(pk=pk), player))
+
+    def join(self, row, player):
+        seat = row.seats.filter(player=player).first()
+        if seat and seat.status in ACTIVE_SEATS:
+            return
+        if seat and seat.status == SeatStatus.REMOVED:
+            raise DomainError(403, "FORBIDDEN", "The host has removed your participation.")
+        status = SeatStatus.PENDING if row.require_approval else self.next_status(row)
+        if seat:
+            seat.status = status
+            seat.created_at = timezone.now()
+            seat.save(update_fields=["status", "created_at"])
+        else:
+            PlayerSeat.objects.create(game=row, player=player, status=status)
+
+    def next_status(self, row):
+        if row.seats.filter(status=SeatStatus.CONFIRMED).count() + 1 < row.capacity:
+            return SeatStatus.CONFIRMED
+        if row.seats.filter(status=SeatStatus.RESERVE).count() < row.reserve_capacity:
+            return SeatStatus.RESERVE
+        raise DomainError(409, "CAPACITY_FULL", "This player match is full.")
+
+    def manage(self, request, row, action, now):
+        if not booking_live(row, now) or row.cancelled_at:
+            raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
+        if action in {"close", "reopen"}:
+            if action == "reopen" and row.signup_deadline and now >= row.signup_deadline:
+                raise DomainError(409, "GAME_CLOSED", "Edit the signup deadline before reopening registration.")
+            row.closed_at = now if action == "close" else None
+            row.save(update_fields=["closed_at"])
+        else:
+            seat = get_object_or_404(row.seats, pk=parsed(SeatInput, request.data)["seat_id"])
+            if action == "approve" and seat.status == SeatStatus.PENDING:
+                if not joining_open(row, now):
+                    raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
+                seat.status = self.next_status(row)
+            elif action == "remove" or (action == "decline" and seat.status == SeatStatus.PENDING):
+                seat.status = SeatStatus.REMOVED
+            else:
+                return
+            seat.save(update_fields=["status"])
+        promote_reserves(row, now)

@@ -36,11 +36,15 @@ class FacilitySerializer(serializers.ModelSerializer):
     city = CitySerializer(read_only=True)
     sports = SportSerializer(many=True, read_only=True)
     cover_photo_url = serializers.SerializerMethodField()
+    online_booking = serializers.SerializerMethodField()
     latitude = serializers.DecimalField(max_digits=8, decimal_places=6, coerce_to_string=False)
     longitude = serializers.DecimalField(max_digits=9, decimal_places=6, coerce_to_string=False)
 
     def get_cover_photo_url(self, facility):
         return next((photo.url for photo in safe_photos(facility)), None)
+
+    def get_online_booking(self, facility):
+        return facility.owner_id is not None
 
     class Meta:
         model = Facility
@@ -54,6 +58,7 @@ class FacilitySerializer(serializers.ModelSerializer):
             "cover_photo_url",
             "is_sample",
             "source_url",
+            "online_booking",
             "latitude",
             "longitude",
         )

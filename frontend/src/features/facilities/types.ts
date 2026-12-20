@@ -10,6 +10,7 @@ export type Facility = {
   cover_photo_url: string | null
   is_sample: boolean
   source_url: string
+  online_booking: boolean
   latitude: number | null
   longitude: number | null
 }

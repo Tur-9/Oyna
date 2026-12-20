@@ -117,12 +117,11 @@ export function FacilityDetailPage() {
     <div className="detail-grid">
       <Gallery key={venue.id} detail={venue} />
       <section className="surface detail-panel availability-panel" aria-labelledby="availability-title">
-        <div className="availability-head"><h2 id="availability-title">{t(venue.source_url ? "Booking with the venue" : "Availability")}</h2>
+        <div className="availability-head"><h2 id="availability-title">{t("Book on Oyna")}</h2>
           {venue.opens_at && venue.closes_at && <p className="muted">{t("Daily hours ·")} {venue.opens_at}–{venue.closes_at}</p>}</div>
-        {venue.source_url ? <>
-          <p>{t("Contact the venue directly for bookings and current prices.")}</p>
-          {venue.source_note && <p className="muted">{venue.source_note}</p>}
-          <a className="button button-primary" href={venue.source_url} target="_blank" rel="noopener noreferrer">{t("Venue website (new tab)")}</a>
+        {!venue.online_booking ? <>
+          <p>{t("This venue has not published any time slots on Oyna yet.")}</p>
+          <Link className="button button-outline" to="/facilities?listing=online">{t("Find other bookable venues")}</Link>
         </> : <>
           <BookingSteps current={1} />
           <DayStrip value={date} onChange={chooseDay} label={t("Day")} />
@@ -138,10 +137,12 @@ export function FacilityDetailPage() {
           {venue.amenities.length
             ? <ul className="amenities">{venue.amenities.map((amenity, index) => <li key={index}>{amenity}</li>)}</ul>
             : <p className="muted">{t("Amenities have not been listed.")}</p>}
+          {venue.source_note && <p className="muted">{venue.source_note}</p>}
+          {venue.source_url && <a className="text-link" href={venue.source_url} target="_blank" rel="noopener noreferrer">{t("Venue website (new tab)")}</a>}
         </section>
         <Location detail={venue} />
-        {!venue.source_url && <FacilityReviewLink id={venue.id} />}
-        {!venue.source_url && venue.sports.some(sport => sport.slug === 'football') && <MatchPreview facilityId={venue.id} />}
+        {venue.online_booking && <FacilityReviewLink id={venue.id} />}
+        {venue.online_booking && venue.sports.some(sport => sport.slug === 'football') && <MatchPreview facilityId={venue.id} />}
       </div>
     </div>
   </div>
