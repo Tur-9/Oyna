@@ -6,6 +6,29 @@ from django.db import models
 CAPACITY = 10
 
 
+class PlayerGame(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    booking = models.OneToOneField("bookings.Booking", on_delete=models.PROTECT, related_name="player_game")
+    title = models.CharField(max_length=100)
+    capacity = models.PositiveSmallIntegerField()
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(capacity__range=(2, 30)), name="valid_player_game_capacity"),
+        ]
+
+
+class PlayerSeat(models.Model):
+    game = models.ForeignKey(PlayerGame, related_name="seats", on_delete=models.PROTECT)
+    player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("game", "player"), name="one_seat_per_hosted_game_player"),
+        ]
+
+
 class MatchStatus(models.TextChoices):
     OPEN = "OPEN", "Open"
     CONFIRMED = "CONFIRMED", "Confirmed"

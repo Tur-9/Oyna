@@ -37,12 +37,13 @@ export type OwnedFacility = Detail & {
   verification_status: Status
   review_reason: string
 }
-export type SlotState = 'AVAILABLE' | 'BOOKED' | 'OWNER_BLOCK' | 'MATCH_HOLD' | 'PAST' | 'UNAVAILABLE'
+export type SlotState = 'AVAILABLE' | 'BOOKED' | 'OWNER_BLOCK' | 'MATCH_HOLD' | 'PAYMENT_HOLD' | 'PAST' | 'UNAVAILABLE'
 export const stateLabels: Record<SlotState, string> = {
   AVAILABLE: 'Available',
   BOOKED: 'Reserved',
   OWNER_BLOCK: 'Blocked',
   MATCH_HOLD: 'Match hold',
+  PAYMENT_HOLD: 'Payment hold',
   PAST: 'Past',
   UNAVAILABLE: 'Withdrawn',
 }

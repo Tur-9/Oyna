@@ -8,7 +8,7 @@ DEBUG = False
 ISOLATED_DEMO = False
 DEV_MODE = os.environ.get("OYNA_DEV_MODE") == "1"
 DEV_SEED = os.environ.get("OYNA_DEV_SEED") == "1"
-PUBLIC_SAMPLE_SCHEDULES = os.environ.get("OYNA_PUBLIC_SAMPLE_SCHEDULES") == "1"
+SHOW_SAMPLE_FACILITIES = DEV_MODE and os.environ.get("OYNA_QA_FIXTURES") == "1"
 RENDER_HOSTNAME = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "")
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
@@ -26,6 +26,8 @@ INSTALLED_APPS = [
     "apps.pricing",
     "apps.splits",
     "apps.operations",
+    "apps.tournaments",
+    "apps.payments",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -105,6 +107,16 @@ REST_FRAMEWORK = {
 }
 
 MOCK_PAYMENTS = os.environ.get("OYNA_MOCK_PAYMENTS") == "1"
+HALYK_SANDBOX = os.environ.get("OYNA_HALYK_SANDBOX") == "1"
+HALYK_CLIENT_ID = os.environ.get("HALYK_CLIENT_ID", "")
+HALYK_CLIENT_SECRET = os.environ.get("HALYK_CLIENT_SECRET", "")
+HALYK_SHOP_ID = os.environ.get("HALYK_SHOP_ID", "")
+HALYK_TERMINAL_ID = os.environ.get("HALYK_TERMINAL_ID", "")
+PAYMENT_RETURN_ORIGIN = os.environ.get("OYNA_PAYMENT_RETURN_ORIGIN", "")
+if HALYK_SANDBOX and not all((
+    HALYK_CLIENT_ID, HALYK_CLIENT_SECRET, HALYK_SHOP_ID, HALYK_TERMINAL_ID, PAYMENT_RETURN_ORIGIN,
+)):
+    raise ImproperlyConfigured("Halyk sandbox requires client, shop, terminal and return-origin configuration.")
 
 CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
@@ -139,9 +151,9 @@ CELERY_BEAT_SCHEDULE = {
         "options": {"expires": 120},
     },
 }
-if PUBLIC_SAMPLE_SCHEDULES:
-    CELERY_BEAT_SCHEDULE["extend-sample-schedules"] = {
-        "task": "apps.operations.tasks.extend_sample_schedules",
-        "schedule": 6 * 60 * 60.0,
-        "options": {"expires": 60 * 60},
+if HALYK_SANDBOX:
+    CELERY_BEAT_SCHEDULE["halyk-booking-payments"] = {
+        "task": "apps.payments.tasks.reconcile_sandbox_payments",
+        "schedule": 45.0,
+        "options": {"expires": 90},
     }

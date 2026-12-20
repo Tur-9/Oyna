@@ -35,11 +35,16 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const submitting = useRef(false)
   const [error, setError] = useState<ApiError | null>(null)
   const registration = location.state?.registration as { email: string } | undefined
+  const requestedRole = params.get('role')
+  const role = requestedRole === 'owner' ? 'OWNER' : requestedRole === 'organizer' ? 'ORGANIZER' : 'PLAYER'
 
   const requested = location.state?.returnTo
   const destination = typeof requested === 'string' && (
     /^\/facilities\/[a-f\d-]{36}\/reserve\?/.test(requested) ||
     /^\/(?:matches|community\/teams)\/[a-f\d-]{36}$/.test(requested) ||
+    /^\/tournaments(?:\/[a-f\d-]{36})?$/.test(requested) ||
+    /^\/(?:player-games|booking-payment)(?:\/[a-f\d-]{36})?$/.test(requested) ||
+    requested === '/player-games/host' ||
     /^\/bookings(?:\/[a-f\d-]{36})?(?:\?|$)/.test(requested) ||
     requested === '/notifications' || requested.startsWith('/notifications?')
   ) ? requested : '/profile'
@@ -82,7 +87,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       <div className="auth-panel">
         <span className="eyebrow">{t("OYNA ACCOUNT")}</span>
         <h1>{isRegister ? t("Create your account") : t("Welcome back")}</h1>
-        <p className="muted">{isRegister ? t("Join Oyna as a player or a venue owner.") : t("Sign in to your Oyna account.")}</p>
+        <p className="muted">{isRegister ? t("Join Oyna as a player, organizer, or venue owner.") : t("Sign in to your Oyna account.")}</p>
         {session.status === 'error' && (
           <div role="alert" className="message message-error">
             {session.message} <button className="text-link" type="button" onClick={retry}>{t("Retry session")}</button>
@@ -101,9 +106,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             {isRegister && (
               <div className="field">
                 <label htmlFor="account-role">{t("Account type")}</label>
-                <select id="account-role" name="role" aria-describedby="role-hint" aria-invalid={error?.fields.role?.length ? true : undefined} defaultValue={params.get('role') === 'owner' ? 'OWNER' : 'PLAYER'}>
+                <select id="account-role" name="role" aria-describedby="role-hint" aria-invalid={error?.fields.role?.length ? true : undefined} defaultValue={role}>
                   <option value="PLAYER">{t("Player")}</option>
                   <option value="OWNER">{t("Venue owner")}</option>
+                  <option value="ORGANIZER">{t("Tournament organizer")}</option>
                 </select>
                 <p className={error?.fields.role ? 'field-error' : 'field-hint'} id="role-hint">
                   {error?.fields.role?.map(validateMessage).join(' ') ?? t("Venue owner accounts require approval.")}
@@ -166,7 +172,7 @@ export function ProfilePage() {
       {user.role !== 'PLAYER' && (
         <aside className="workspace">
           <span className="brand" aria-label={t("Oyna")}>{t("oyna")}<span>.</span></span>
-          <span className="eyebrow">{user.role === 'OWNER' ? t("OYNA BUSINESS") : t("OYNA ADMIN")}</span>
+          <span className="eyebrow">{user.role === 'OWNER' ? t("OYNA BUSINESS") : user.role === 'ORGANIZER' ? t("Tournaments") : t("OYNA ADMIN")}</span>
           <span className="workspace-current">{t("Account overview")}</span>
         </aside>
       )}
@@ -192,6 +198,7 @@ export function ProfilePage() {
           {error && <p className="message message-error" role="alert">{error}</p>}
           <div className="flex flex-wrap gap-3">
             {user.role === 'OWNER' && <Link className="button button-primary" to="/owner">{t("Open Oyna Business")}</Link>}
+            {user.role === 'ORGANIZER' && <Link className="button button-primary" to="/organizer/tournaments">{t("Manage tournaments")}</Link>}
             {user.role === 'ADMIN' && <Link className="button button-primary" to="/admin/owners">{t("Open review queues")}</Link>}
             {user.role === 'PLAYER' && <><Link className="button button-primary" to="/facilities">{t("Explore pitches")}</Link><Link className="button button-outline" to="/participations">{t("My matches")}</Link><Link className="button button-outline" to="/community/profile">{t("My player profile")}</Link><Link className="button button-outline" to="/splits">{t("My booking splits")}</Link></>}
             <button className="button button-outline" onClick={signOut} disabled={pending}>{pending ? t("Signing out…") : t("Sign out")}</button>

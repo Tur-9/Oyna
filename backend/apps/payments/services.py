@@ -1,0 +1,170 @@
+import logging
+from datetime import timedelta
+from secrets import randbelow
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+
+from apps.bookings.services import confirm_booking, player_lock, reservable_slot
+from apps.facilities.idempotency import fingerprint, request_key
+from apps.facilities.models import ClaimKind, SlotClaim
+from apps.facilities.scheduling_service import save_interval
+from config.errors import DomainError
+
+from . import halyk
+from .models import Payment, PaymentState
+
+logger = logging.getLogger(__name__)
+HOLD = timedelta(minutes=50)
+LINK_WINDOW = timedelta(minutes=20)
+SETTLEMENT_GRACE = timedelta(minutes=20)
+INVOICE_LIFETIME = timedelta(days=1)
+CHECK_INTERVAL = timedelta(seconds=30)
+TERMINAL_FAILURES = {"NOT_FOUND", "FAILED", "REJECT", "CANCEL", "CANCEL_OLD"}
+
+
+def sandbox_required():
+    if not settings.HALYK_SANDBOX:
+        raise DomainError(503, "PAYMENT_DISABLED", "The Halyk sandbox is not enabled.")
+
+
+def bank_link_expired(payment, instant):
+    return (
+        payment.link_opened_at is not None
+        and instant >= payment.link_opened_at + INVOICE_LIFETIME + SETTLEMENT_GRACE
+    )
+
+
+@transaction.atomic
+def begin(player_id, form, key):
+    sandbox_required()
+    key = request_key(key)
+    digest = fingerprint(form)
+    player_lock(player_id)
+    previous = Payment.objects.filter(player_id=player_id, key=key).first()
+    if previous:
+        if previous.fingerprint != digest:
+            raise DomainError(409, "IDEMPOTENCY_CONFLICT", "This request key was used with different data.")
+        return previous, False
+    instant = timezone.now()
+    venue, slot, amount = reservable_slot(form, instant)
+    if venue.is_sample or slot.starts_at <= instant + timedelta(hours=1):
+        raise DomainError(409, "PAYMENT_UNAVAILABLE", "Choose a real venue slot starting more than an hour from now.")
+    claim = SlotClaim(
+        facility=venue, slot=slot, kind=ClaimKind.PAYMENT_HOLD, starts_at=slot.starts_at, ends_at=slot.ends_at,
+    )
+    save_interval(claim)
+    for _ in range(10):
+        try:
+            with transaction.atomic():
+                invoice_id = str(randbelow(9 * 10**14) + 10**14)
+                payment = Payment.objects.create(
+                    player_id=player_id, claim=claim, key=key, fingerprint=digest,
+                    invoice_id=invoice_id, invoice_suffix=invoice_id[-6:],
+                    amount_kzt=amount, held_until=instant + HOLD,
+                )
+            return payment, True
+        except IntegrityError as exc:
+            if getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None) not in {
+                "payments_payment_invoice_id_key", "payments_payment_invoice_suffix_key",
+            }:
+                raise
+    raise DomainError(503, "PAYMENT_UNAVAILABLE", "A payment reference could not be reserved. Try again.")
+
+
+@transaction.atomic
+def launch(payment_id, player_id):
+    sandbox_required()
+    payment = get_object_or_404(Payment.objects.select_for_update(), pk=payment_id, player_id=player_id)
+    if payment.state != PaymentState.PENDING or payment.created_at + LINK_WINDOW <= timezone.now():
+        raise DomainError(409, "PAYMENT_CLOSED", "This payment is no longer available.")
+    if not payment.invoice_url:
+        if timezone.now() > payment.created_at + timedelta(minutes=5):
+            raise DomainError(409, "PAYMENT_CLOSED", "The time to open this checkout has passed.")
+        try:
+            payment.invoice_link_id, payment.invoice_url = halyk.create_invoice(payment, halyk.get_token())
+        except halyk.ProviderError:
+            raise DomainError(503, "PAYMENT_PROVIDER_UNAVAILABLE", "Halyk sandbox checkout is unavailable.") from None
+        payment.link_opened_at = timezone.now()
+        payment.save(update_fields=["invoice_link_id", "invoice_url", "link_opened_at"])
+    return payment
+
+
+@transaction.atomic
+def due_payment(payment_id):
+    payment = Payment.objects.select_for_update().get(pk=payment_id)
+    instant = timezone.now()
+    if payment.state not in {PaymentState.PENDING, PaymentState.REFUND_PENDING} or (
+        payment.checked_at and payment.checked_at > instant - CHECK_INTERVAL
+    ):
+        return None
+    payment.checked_at = instant
+    payment.save(update_fields=["checked_at"])
+    return payment
+
+
+@transaction.atomic
+def settle(payment_id, state, remote_id):
+    payment = Payment.objects.select_for_update().get(pk=payment_id)
+    if payment.state == PaymentState.REFUND_PENDING and state == "REFUND":
+        payment.state = PaymentState.REFUNDED
+        payment.save(update_fields=["state"])
+        return
+    if payment.state != PaymentState.PENDING:
+        return
+
+    instant = timezone.now()
+    if state == "CHARGE":
+        claim = SlotClaim.objects.select_for_update().select_related("facility__city").get(pk=payment.claim_id)
+        payment.transaction_id = remote_id
+        if claim.released_at or claim.kind != ClaimKind.PAYMENT_HOLD or claim.starts_at <= instant:
+            payment.state = PaymentState.REVIEW
+        else:
+            claim.kind = ClaimKind.PRIVATE
+            claim.save(update_fields=["kind"])
+            payment.booking = confirm_booking(claim, payment.player_id, payment.amount_kzt, claim.facility)
+            payment.state = PaymentState.PAID
+        payment.save(update_fields=["transaction_id", "booking", "state"])
+    elif (
+        instant >= payment.held_until and state in TERMINAL_FAILURES
+        and (
+            not payment.invoice_link_id
+            or (payment.link_closed_at and payment.link_closed_at <= instant - SETTLEMENT_GRACE)
+            or bank_link_expired(payment, instant)
+        )
+    ):
+        SlotClaim.objects.filter(pk=payment.claim_id, released_at__isnull=True).update(released_at=instant)
+        payment.state = PaymentState.FAILED
+        payment.save(update_fields=["state"])
+
+
+def reconcile(payment_id):
+    if not settings.HALYK_SANDBOX or (payment := due_payment(payment_id)) is None:
+        return
+    if not payment.invoice_url and payment.held_until > timezone.now():
+        return
+    try:
+        token = halyk.get_token()
+        state, remote_id = halyk.verify(payment, token)
+        if state == "AUTH" and payment.state == PaymentState.PENDING:
+            operation = "charge" if payment.held_until > timezone.now() else "cancel"
+            halyk.operate(remote_id, operation, token)
+            state, remote_id = halyk.verify(payment, token)
+        elif state == "CHARGE" and payment.state == PaymentState.REFUND_PENDING:
+            halyk.operate(remote_id, "refund", token)
+            state, remote_id = halyk.verify(payment, token)
+        elif (
+            payment.state == PaymentState.PENDING and state != "CHARGE" and payment.invoice_link_id
+            and payment.link_closed_at is None and timezone.now() >= payment.created_at + LINK_WINDOW
+            and not bank_link_expired(payment, timezone.now())
+        ):
+            halyk.deactivate_invoice(payment.invoice_link_id, token)
+            Payment.objects.filter(pk=payment.pk, state=PaymentState.PENDING, link_closed_at__isnull=True).update(
+                link_closed_at=timezone.now(),
+            )
+            state, remote_id = halyk.verify(payment, token)
+        settle(payment.pk, state, remote_id)
+    except halyk.ProviderError:
+        logger.warning("Halyk sandbox verification unavailable for payment %s.", payment.pk)

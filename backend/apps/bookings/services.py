@@ -40,21 +40,13 @@ def snapshot(venue):
     }
 
 
-@transaction.atomic
-def reserve(player_id, data, key):
-    lookup = {"actor_id": player_id, "operation": "private_booking", "key": request_key(key)}
-    digest = fingerprint(data)
-    player_lock(player_id)
-    if cached := replay(lookup, digest):
-        return cached
-
+def reservable_slot(data, now):
     reference = get_object_or_404(Slot.objects.only("facility_id"), pk=data["slot_id"])
     venue = venue_lock(reference.facility_id)
     if not Facility.objects.public().filter(pk=venue.pk).exists():
         raise DomainError(404, "NOT_FOUND", "This facility is not available.")
     slot = get_object_or_404(Slot.objects.select_for_update(), pk=reference.pk, facility=venue)
     slot.facility = venue
-    now = business_now()
     validate_interval(venue, slot.starts_at, slot.ends_at, now=now)
     if not slot.is_published or overlaps(active_claims(venue.pk), slot.starts_at, slot.ends_at).exists():
         raise slot_conflict("This time is no longer available. Choose another slot.")
@@ -66,6 +58,29 @@ def reserve(player_id, data, key):
             "The price changed. Review the updated total before confirming.",
             fields={"total_price_kzt": [str(total)]},
         )
+    return venue, slot, total
+
+
+def confirm_booking(claim, player_id, total, venue):
+    booking = Booking.objects.create(
+        claim=claim, player_id=player_id, total_price_kzt=total, venue_snapshot=snapshot(venue),
+    )
+    notify(
+        [player_id], NoticeKind.BOOKING_CONFIRMED, f"booking-confirmed:{booking.pk}",
+        booking.venue_snapshot["name"], f"/bookings/{booking.pk}",
+    )
+    return booking
+
+
+@transaction.atomic
+def reserve(player_id, data, key):
+    lookup = {"actor_id": player_id, "operation": "private_booking", "key": request_key(key)}
+    digest = fingerprint(data)
+    player_lock(player_id)
+    if cached := replay(lookup, digest):
+        return cached
+    now = business_now()
+    venue, slot, total = reservable_slot(data, now)
     claim = SlotClaim(
         facility=venue,
         slot=slot,
@@ -74,19 +89,7 @@ def reserve(player_id, data, key):
         kind=ClaimKind.PRIVATE,
     )
     save_interval(claim)
-    booking = Booking.objects.create(
-        claim=claim,
-        player_id=player_id,
-        total_price_kzt=total,
-        venue_snapshot=snapshot(venue),
-    )
-    notify(
-        [player_id],
-        NoticeKind.BOOKING_CONFIRMED,
-        f"booking-confirmed:{booking.pk}",
-        booking.venue_snapshot["name"],
-        f"/bookings/{booking.pk}",
-    )
+    booking = confirm_booking(claim, player_id, total, venue)
     return remember(lookup, digest, booking_data(booking, now), 201)
 
 
@@ -104,6 +107,7 @@ def cancel(player_id, booking_id, key):
     booking.claim = claim
     now = business_now()
     if booking.status == BookingStatus.CONFIRMED:
+        from apps.payments.models import Payment, PaymentState
         from apps.splits.services import close_for_cancellation
 
         if now > claim.starts_at - CANCELLATION_WINDOW:
@@ -113,6 +117,9 @@ def cancel(player_id, booking_id, key):
         booking.status = BookingStatus.CANCELLED
         booking.cancelled_at = now
         booking.save(update_fields=["status", "cancelled_at"])
+        Payment.objects.filter(booking=booking, state=PaymentState.PAID).update(
+            state=PaymentState.REFUND_PENDING, checked_at=None,
+        )
         close_for_cancellation(booking, now)
         notify(
             [player_id],

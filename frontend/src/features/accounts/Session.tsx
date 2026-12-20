@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, ApiError } from '../../shared/api'
 
-export type Role = 'PLAYER' | 'OWNER' | 'ADMIN'
+export type Role = 'PLAYER' | 'OWNER' | 'ORGANIZER' | 'ADMIN'
 export type User = {
   id: string
   email: string
@@ -10,7 +10,9 @@ export type User = {
   role: Role
   owner_status: 'PENDING' | 'APPROVED' | 'REJECTED' | null
 }
-export const roleLabels: Record<Role, string> = { PLAYER: 'Player', OWNER: 'Owner', ADMIN: 'Admin' }
+export const roleLabels: Record<Role, string> = {
+  PLAYER: 'Player', OWNER: 'Owner', ORGANIZER: 'Organizer', ADMIN: 'Admin',
+}
 
 type SessionState =
   | { status: 'loading' | 'anonymous' }

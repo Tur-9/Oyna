@@ -17,7 +17,7 @@ class Command(BaseCommand):
     help = "Extend local demonstration schedules and add illustrative venue details."
 
     def handle(self, *args, **options):
-        if not ((settings.DEV_MODE and settings.DEV_SEED) or settings.PUBLIC_SAMPLE_SCHEDULES):
+        if not (settings.DEV_MODE and settings.DEV_SEED and settings.SHOW_SAMPLE_FACILITIES):
             raise CommandError("Schedule seeding requires local demonstration mode.")
         owner_id = UUID("10000000-0000-4000-8000-000000000002")
         created = 0

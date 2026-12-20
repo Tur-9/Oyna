@@ -54,11 +54,11 @@ function Location({ detail }: { detail: Detail }) {
           <MapCanvas pins={[{ id: detail.id, name: detail.name, latitude, longitude }]} selectedId={detail.id} />
         </Suspense>}
       </div>
-    </> : <div className="location-art">
+    </> : detail.is_sample ? <div className="location-art">
       <div className="location-caption"><LocationPin />
-        <div><strong>{t(detail.city.name)}</strong><p>{detail.is_sample ? t("Illustrative location for a fictional venue") : t("Map coordinates unavailable")}</p></div>
+        <div><strong>{t(detail.city.name)}</strong><p>{t("Illustrative location for a fictional venue")}</p></div>
       </div>
-    </div>}
+    </div> : <p className="muted">{t("Map coordinates unavailable")}</p>}
   </section>
 }
 
@@ -117,7 +117,7 @@ export function FacilityDetailPage() {
     <div className="detail-grid">
       <Gallery key={venue.id} detail={venue} />
       <section className="surface detail-panel availability-panel" aria-labelledby="availability-title">
-        <div><span className="eyebrow">{t("ASIA / ALMATY")}</span><h2 id="availability-title">{t("Availability")}</h2></div>
+        <div><span className="eyebrow">{t("ASIA / ALMATY")}</span><h2 id="availability-title">{t(venue.source_url ? "Booking with the venue" : "Availability")}</h2></div>
         {venue.opens_at && venue.closes_at && <p className="muted">{t("Daily hours ·")} {venue.opens_at}–{venue.closes_at}</p>}
         {venue.source_url ? <>
           <p>{t("Contact the venue directly for bookings and current prices.")}</p>

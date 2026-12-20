@@ -7,6 +7,10 @@ services:
   backend:
     environment:
       OYNA_CACHE_URL: ""
+      OYNA_DEV_MODE: "1"
+      OYNA_DEV_SEED: "1"
+      OYNA_MOCK_PAYMENTS: "1"
+      OYNA_QA_FIXTURES: "1"
   frontend:
     ports: !override
       - "127.0.0.1:${OYNA_QA_PORT:-8081}:8080"

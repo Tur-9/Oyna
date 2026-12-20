@@ -19,20 +19,23 @@ function Review({ venue, slot, back, refresh, loading }: { venue: Detail; slot: 
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<ApiError | null>(null)
   const [updatedPrice, setUpdatedPrice] = useState<number | null>(null)
+  const { result: paymentOptions } = useResource<{ halyk_sandbox: boolean }>('/booking-payments/options/')
   const total = updatedPrice ?? slot?.total_price_kzt ?? 0
   const returnTo = location.pathname + location.search
 
-  async function reserve() {
+  async function reserve(sandbox = false) {
     if (!slot?.bookable || pendingRef.current) return
     pendingRef.current = true
     setPending(true)
     setFailure(null)
     if (key.current?.price !== total) key.current = { price: total, key: crypto.randomUUID() }
     try {
-      const booking = await api<Booking>('/bookings/', {
+      const booking = await api<Booking>(sandbox ? '/booking-payments/' : '/bookings/', {
         body: { slot_id: slot.id, expected_total_price_kzt: total }, idempotencyKey: key.current.key,
       })
-      navigate(`/bookings/${booking.id}`, { replace: true, state: { confirmed: true } })
+      navigate(sandbox ? `/booking-payment/${booking.id}` : `/bookings/${booking.id}`, {
+        replace: true, state: { confirmed: !sandbox },
+      })
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       setFailure(error)
@@ -84,10 +87,15 @@ function Review({ venue, slot, back, refresh, loading }: { venue: Detail; slot: 
         <Link to="/login" state={{ returnTo }} className="button button-primary">{t("Sign in to reserve")}</Link>
         <Link to="/register" state={{ returnTo }} className="button button-outline">{t("Create an account")}</Link>
       </div>}
-      {session.status === 'authenticated' && session.user.role === 'PLAYER' &&
-        <button type="button" className="button button-primary" disabled={pending} onClick={reserve}>
+      {session.status === 'authenticated' && session.user.role === 'PLAYER' && <>
+        <button type="button" className="button button-primary" disabled={pending} onClick={() => void reserve()}>
           {pending ? t("Confirming…") : updatedPrice !== null ? t("Confirm updated price") : t("Confirm reservation")}
-        </button>}
+        </button>
+        {!venue.is_sample && paymentOptions.status === 'ready' && paymentOptions.data.halyk_sandbox &&
+          <button type="button" className="button button-outline" disabled={pending} onClick={() => void reserve(true)}>
+            {t("Pay in the Halyk sandbox")}
+          </button>}
+      </>}
       {session.status === 'authenticated' && session.user.role !== 'PLAYER' && <p className="message">{t("A Player account is required to reserve a venue.")}</p>}
       {session.status === 'loading' && <p role="status" className="muted">{t("Checking your session…")}</p>}
       {session.status === 'error' && <Link to="/login" state={{ returnTo }} className="button button-outline">{t("Open sign-in")}</Link>}
