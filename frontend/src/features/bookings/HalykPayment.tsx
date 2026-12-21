@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { money } from '../../shared/almaty'
 import { Feedback } from '../../shared/Feedback'
@@ -13,6 +14,34 @@ type Payment = {
   amount_kzt: number
   held_until: string
   booking_id: string | null
+  checkout_mode: 'INVOICE' | 'WIDGET'
+}
+type Widget = {
+  showPaymentWidget: (parameters: Record<string, unknown>, onClose: () => void) => void
+}
+type Launch = { checkout_url?: string; widget?: Record<string, unknown> }
+const sdkUrl = 'https://test-epay.epayment.kz/payform/payment-api.js'
+let widgetScript: Promise<Widget> | undefined
+
+function loadWidget() {
+  if (!widgetScript) {
+    widgetScript = new Promise<Widget>((resolve, reject) => {
+      const sdk = document.createElement('script')
+      sdk.src = sdkUrl
+      sdk.referrerPolicy = 'no-referrer'
+      sdk.onload = () => {
+        const host = window as Window & { halyk?: Widget }
+        if (typeof host.halyk?.showPaymentWidget === 'function') resolve(host.halyk)
+        else { sdk.remove(); reject(new Error('Halyk widget unavailable')) }
+      }
+      sdk.onerror = () => { sdk.remove(); reject(new Error('Could not load the Halyk SDK')) }
+      document.head.appendChild(sdk)
+    }).catch(error => {
+      widgetScript = undefined
+      throw error
+    })
+  }
+  return widgetScript
 }
 const statuses = {
   PENDING: 'Awaiting payment', PAID: 'Payment verified', FAILED: 'Payment expired or failed',
@@ -23,10 +52,25 @@ function Checkout({ id }: { id: string }) {
   const endpoint = `/booking-payments/${id}/`
   const { result, retry } = useResource<Payment>(endpoint, 6000)
   const mutation = useMutation()
+  const [opening, setOpening] = useState(false)
+  const [widgetFailure, setWidgetFailure] = useState(false)
 
-  async function launch() {
-    const response = await mutation.submit<{ checkout_url: string }>(endpoint + 'launch/', {})
-    if (response) window.location.assign(response.data.checkout_url)
+  async function launch(mode: Payment['checkout_mode']) {
+    setOpening(true)
+    setWidgetFailure(false)
+    try {
+      const bank = mode === 'WIDGET' ? await loadWidget() : null
+      const response = await mutation.submit<Launch>(endpoint + 'launch/', {})
+      if (bank && response?.data.widget) {
+        bank.showPaymentWidget(response.data.widget, () => { void refresh() })
+      } else if (mode === 'INVOICE' && response?.data.checkout_url) {
+        window.location.assign(response.data.checkout_url)
+      }
+    } catch {
+      setWidgetFailure(true)
+    } finally {
+      setOpening(false)
+    }
   }
 
   async function refresh() {
@@ -47,12 +91,20 @@ function Checkout({ id }: { id: string }) {
       <p role="status">{t(statuses[payment.state])}</p>
       {payment.state === 'PENDING' && <>
         <p className="muted">{t("Slot held until")} {dateTime(payment.held_until)}</p>
-        <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void launch()}>{t("Open Halyk checkout")}</button>
+        {payment.checkout_mode === 'WIDGET' && <p className="muted">{t("The slot stays protected while the bank checks an unfinished payment.")}</p>}
+        <button type="button" className="button button-primary" disabled={mutation.busy || opening} onClick={() => void launch(payment.checkout_mode)}>
+          {t(payment.checkout_mode === 'WIDGET' ? "Open the bank payment window" : "Open Halyk checkout")}
+        </button>
         <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void refresh()}>{t("Check payment status")}</button>
       </>}
       {payment.state === 'REFUND_PENDING' && <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void refresh()}>{t("Check payment status")}</button>}
+      {payment.state === 'REVIEW' && payment.checkout_mode === 'WIDGET' && <>
+        <p className="muted">{t("The slot stays protected while the bank checks an unfinished payment.")}</p>
+        <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void refresh()}>{t("Check payment status")}</button>
+      </>}
       {payment.booking_id && <Link className="button button-outline" to={`/bookings/${payment.booking_id}`}>{t("View reservation")}</Link>}
       <RequestError error={mutation.error} />
+      {widgetFailure && <p className="message message-error" role="alert">{t("Could not open the Halyk payment window.")}</p>}
     </section>
   </section>
 }

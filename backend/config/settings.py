@@ -108,15 +108,25 @@ REST_FRAMEWORK = {
 
 MOCK_PAYMENTS = os.environ.get("OYNA_MOCK_PAYMENTS") == "1"
 HALYK_SANDBOX = os.environ.get("OYNA_HALYK_SANDBOX") == "1"
+HALYK_CHECKOUT_MODE = os.environ.get("OYNA_HALYK_CHECKOUT_MODE", "INVOICE")
 HALYK_CLIENT_ID = os.environ.get("HALYK_CLIENT_ID", "")
 HALYK_CLIENT_SECRET = os.environ.get("HALYK_CLIENT_SECRET", "")
 HALYK_SHOP_ID = os.environ.get("HALYK_SHOP_ID", "")
 HALYK_TERMINAL_ID = os.environ.get("HALYK_TERMINAL_ID", "")
+HALYK_WIDGET_CLIENT_ID = os.environ.get("HALYK_WIDGET_CLIENT_ID", "")
+HALYK_WIDGET_CLIENT_SECRET = os.environ.get("HALYK_WIDGET_CLIENT_SECRET", "")
+HALYK_WIDGET_TERMINAL_ID = os.environ.get("HALYK_WIDGET_TERMINAL_ID", "")
 PAYMENT_RETURN_ORIGIN = os.environ.get("OYNA_PAYMENT_RETURN_ORIGIN", "")
-if HALYK_SANDBOX and not all((
-    HALYK_CLIENT_ID, HALYK_CLIENT_SECRET, HALYK_SHOP_ID, HALYK_TERMINAL_ID, PAYMENT_RETURN_ORIGIN,
-)):
-    raise ImproperlyConfigured("Halyk sandbox requires client, shop, terminal and return-origin configuration.")
+if HALYK_SANDBOX:
+    if HALYK_CHECKOUT_MODE == "WIDGET":
+        if not DEV_MODE or RENDER_HOSTNAME:
+            raise ImproperlyConfigured("The Halyk sandbox widget is available only in isolated development.")
+        if not all((HALYK_WIDGET_CLIENT_ID, HALYK_WIDGET_CLIENT_SECRET, HALYK_WIDGET_TERMINAL_ID, PAYMENT_RETURN_ORIGIN)):
+            raise ImproperlyConfigured("Set the Halyk retail sandbox client, terminal and return origin.")
+    elif HALYK_CHECKOUT_MODE != "INVOICE" or not all((
+        HALYK_CLIENT_ID, HALYK_CLIENT_SECRET, HALYK_SHOP_ID, HALYK_TERMINAL_ID, PAYMENT_RETURN_ORIGIN,
+    )):
+        raise ImproperlyConfigured("Halyk invoice sandbox requires client, shop, terminal and return origin.")
 
 CACHES = {
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},

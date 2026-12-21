@@ -13,6 +13,11 @@ class PaymentState(models.TextChoices):
     REFUNDED = "REFUNDED", "Refunded"
 
 
+class CheckoutMode(models.TextChoices):
+    INVOICE = "INVOICE", "Hosted invoice"
+    WIDGET = "WIDGET", "Embedded sandbox widget"
+
+
 class Payment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -24,6 +29,8 @@ class Payment(models.Model):
     invoice_suffix = models.CharField(max_length=6, unique=True)
     invoice_link_id = models.CharField(max_length=80, blank=True)
     invoice_url = models.URLField(max_length=600, blank=True)
+    checkout_mode = models.CharField(max_length=7, choices=CheckoutMode, default=CheckoutMode.INVOICE)
+    widget_expires_at = models.DateTimeField(null=True, blank=True)
     transaction_id = models.UUIDField(unique=True, null=True, blank=True)
     amount_kzt = models.PositiveBigIntegerField()
     state = models.CharField(max_length=14, choices=PaymentState, default=PaymentState.PENDING)

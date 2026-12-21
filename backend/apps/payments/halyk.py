@@ -1,6 +1,7 @@
 import json
 from decimal import Decimal
 from re import fullmatch
+from secrets import token_urlsafe
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import (
@@ -11,6 +12,8 @@ from urllib.request import (
 from uuid import UUID
 
 from django.conf import settings
+
+from .models import CheckoutMode
 
 OAUTH = "https://test-epay-oauth.epayment.kz/oauth2/token"
 API = "https://test-epay-api.epayment.kz"
@@ -47,21 +50,61 @@ def request_json(address, *, method="GET", body=None, token=None, content_type="
     return value
 
 
-def get_token():
-    result = request_json(
+def oauth(credentials, scope, **context):
+    client_id, secret, terminal = credentials
+    return request_json(
         OAUTH,
         method="POST",
         content_type="application/x-www-form-urlencoded",
         body=urlencode({
-            "grant_type": "client_credentials", "scope": SCOPE,
-            "client_id": settings.HALYK_CLIENT_ID, "client_secret": settings.HALYK_CLIENT_SECRET,
-            "terminal": settings.HALYK_TERMINAL_ID,
+            "grant_type": "client_credentials", "scope": scope,
+            "client_id": client_id, "client_secret": secret, "terminal": terminal, **context,
         }).encode(),
     )
+
+
+def widget_credentials():
+    values = (settings.HALYK_WIDGET_CLIENT_ID, settings.HALYK_WIDGET_CLIENT_SECRET, settings.HALYK_WIDGET_TERMINAL_ID)
+    if not all(values):
+        raise ProviderError("Halyk retail sandbox credentials are not configured.")
+    return values
+
+
+def get_token():
+    result = oauth((settings.HALYK_CLIENT_ID, settings.HALYK_CLIENT_SECRET, settings.HALYK_TERMINAL_ID), SCOPE)
     token = result.get("access_token")
     if not isinstance(token, str) or not token:
         raise ProviderError("Halyk sandbox authorization failed.")
     return token
+
+
+def get_widget_status_token():
+    result = oauth(widget_credentials(), SCOPE)
+    token = result.get("access_token")
+    if not isinstance(token, str) or not token:
+        raise ProviderError("Halyk retail sandbox authorization failed.")
+    return token
+
+
+def open_widget(payment):
+    credentials = widget_credentials()
+    token = oauth(credentials, "payment", invoiceID=payment.invoice_id,
+                  amount=payment.amount_kzt, currency="KZT", secret_hash=token_urlsafe(32))
+    expires = str(token.get("expires_in", ""))
+    access = token.get("access_token")
+    if (
+        not isinstance(access, str) or not access or token.get("token_type") != "Bearer"
+        or not fullmatch(r"[1-9][0-9]{0,3}", expires) or int(expires) > 1200
+    ):
+        raise ProviderError("Halyk returned an invalid or unexpectedly long widget token.")
+    returned = f"{settings.PAYMENT_RETURN_ORIGIN.rstrip('/')}/booking-payment/{payment.pk}"
+    return {
+        "invoiceId": payment.invoice_id, "accountId": str(payment.pk),
+        "terminal": credentials[2], "amount": payment.amount_kzt, "currency": "KZT",
+        "description": "Oyna sports venue booking (sandbox)", "language": "rus",
+        "backLink": returned, "failureBackLink": returned, "autoBackLink": False,
+        "auth": {"access_token": access, "expires_in": expires, "token_type": "Bearer"},
+    }, int(expires)
 
 
 def create_invoice(payment, token):
@@ -110,10 +153,11 @@ def verify(payment, token):
     if not isinstance(record, dict):
         raise ProviderError("Halyk transaction verification is unavailable.")
     status = str(record.get("statusName", "")).upper()
+    terminal = settings.HALYK_WIDGET_TERMINAL_ID if payment.checkout_mode == CheckoutMode.WIDGET else settings.HALYK_TERMINAL_ID
     if code not in {"100", "101", "107"} or (
         str(record.get("invoiceID")) != payment.invoice_id
         or record.get("currency") != "KZT"
-        or (record.get("terminal") or record.get("terminalID")) != settings.HALYK_TERMINAL_ID
+        or (record.get("terminal") or record.get("terminalID")) != terminal
         or record.get("accountID") not in {None, "", str(payment.pk)}
     ):
         raise ProviderError("Halyk transaction does not match this booking.")
