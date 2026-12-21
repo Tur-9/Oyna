@@ -20,6 +20,7 @@ def data(payment):
         "held_until": iso_utc(payment.held_until),
         "booking_id": str(payment.booking_id) if payment.booking_id else None,
         "sandbox": True,
+        "checkout_mode": payment.checkout_mode,
     }
 
 
@@ -46,8 +47,8 @@ class BookingPayment(PlayerView):
 
 class PaymentLaunch(PlayerView):
     def post(self, request, pk):
-        row = launch(pk, request.user.pk)
-        return Response(dict(data(row), checkout_url=row.invoice_url))
+        row, checkout = launch(pk, request.user.pk)
+        return Response({**data(row), **checkout})
 
 
 class PaymentRefresh(PlayerView):

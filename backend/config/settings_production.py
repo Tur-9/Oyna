@@ -6,8 +6,8 @@ from urllib.parse import urlsplit
 from django.core.exceptions import ImproperlyConfigured
 
 from .settings import *  # noqa: F403
+from .settings import HALYK_CHECKOUT_MODE, HALYK_SANDBOX, RENDER_HOSTNAME
 from .settings import MIDDLEWARE as BASE_MIDDLEWARE
-from .settings import RENDER_HOSTNAME
 from .settings import SECRET_KEY as BASE_SECRET_KEY
 
 
@@ -49,6 +49,8 @@ for origin in CSRF_TRUSTED_ORIGINS:
         raise ImproperlyConfigured("Trusted origins must be HTTPS origins on an allowed host.")
 
 DEBUG = DEV_MODE = DEV_SEED = SHOW_SAMPLE_FACILITIES = False
+if HALYK_SANDBOX and HALYK_CHECKOUT_MODE == "WIDGET":
+    raise ImproperlyConfigured("Halyk widget testing is available only in isolated development.")
 ISOLATED_DEMO = os.environ.get("OYNA_ISOLATED_DEMO") == "1"
 MOCK_PAYMENTS = ISOLATED_DEMO and os.environ.get("OYNA_MOCK_PAYMENTS") == "1"
 MIDDLEWARE = [*BASE_MIDDLEWARE, "django.middleware.clickjacking.XFrameOptionsMiddleware"]
