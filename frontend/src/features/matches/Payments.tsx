@@ -18,6 +18,8 @@ function PaymentCheckout({ initial }: { initial: Payment }) {
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const submission = useRef<{ outcome: 'SUCCESS' | 'FAILED'; eventKey: string; key: string } | null>(null)
+  const { session: viewer } = useSession()
+  const mayPlay = viewer.status === 'authenticated' && viewer.user.can_play
   const lock = useRef(false)
 
   async function simulate(outcome: 'SUCCESS' | 'FAILED') {
@@ -53,7 +55,7 @@ function PaymentCheckout({ initial }: { initial: Payment }) {
       {payment.payment_status === 'SUCCESS' && <p className="message">{payment.booking_id
         ? t("Payment recorded. The match is confirmed.") : t("Payment recorded. The match confirms when all ten players have paid by cutoff.")}</p>}
       {failure && <p className="message message-error" role="alert">{failure}</p>}
-      {payment.payment_status === 'PENDING' && payment.simulation_enabled && <div className="payment-actions">
+      {payment.payment_status === 'PENDING' && payment.simulation_enabled && mayPlay && <div className="payment-actions">
         <button className="button button-primary" onClick={() => simulate('SUCCESS')} disabled={busy}>{busy ? t("Processing…") : t("Simulate success")}</button>
         <button className="button button-outline" onClick={() => simulate('FAILED')} disabled={busy}>{t("Simulate failure")}</button>
       </div>}

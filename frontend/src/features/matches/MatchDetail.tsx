@@ -98,7 +98,7 @@ function Detail({ id }: { id: string }) {
         {data.status === 'OPEN' && <p className="muted">{t("All ten places must be paid before cutoff to confirm the match.")}</p>}
         {data.status === 'EXPIRED' && <p className="muted">{t("The match expired before all ten players paid. Successful mock payments were refunded.")}</p>}
         {entry && <div className="message"><strong>{t(participationLabels[entry.participation_status])}</strong><p>{t("Mock payment ·")} {t(paymentLabels[entry.payment_status])}</p></div>}
-        {active && entry.payment_status === 'PENDING' && beforeCutoff && <Link className="button button-primary" to={`/payments/${entry.payment_id}`}>{t("Continue to mock payment")}</Link>}
+        {player && active && entry.payment_status === 'PENDING' && beforeCutoff && <Link className="button button-primary" to={`/payments/${entry.payment_id}`}>{t("Continue to mock payment")}</Link>}
         {entry?.booking_id && <Link className="button button-primary" to={`/bookings/${entry.booking_id}`}>{t("View group booking")}</Link>}
         {entry?.can_leave && beforeCutoff && <button className="button button-outline" onClick={() => { setError(''); setDialogOpen(true); dialog.current?.showModal() }}>{t("Leave match")}</button>}
         {holder && mine.result.status === 'error' && <button className="button button-outline" onClick={mine.retry}>{t("Retry participation status")}</button>}

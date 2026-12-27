@@ -10,6 +10,7 @@ What an account already booked or joined stays visible and cancellable whatever 
 """
 
 from django.conf import settings
+from django.db.models import Q
 
 from config.errors import DomainError
 
@@ -23,6 +24,14 @@ def organizer_only(user):
 def can_play(user):
     """Join matches and teams, enter tournaments, share the cost of a booking."""
     return user.role != Role.ADMIN and not organizer_only(user)
+
+
+def playing_q(prefix=""):
+    """`can_play` as a database filter, for people someone else is about to add."""
+    organizer = Q(**{f"{prefix}organizer_status": OwnerStatus.APPROVED}) & ~Q(
+        **{f"{prefix}owner_status": OwnerStatus.APPROVED}
+    )
+    return ~Q(**{f"{prefix}role": Role.ADMIN}) & ~organizer
 
 
 def can_book(user):

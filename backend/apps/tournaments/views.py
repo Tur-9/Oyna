@@ -9,7 +9,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.capabilities import require_play
+from apps.accounts.capabilities import playing_q, require_play
 from apps.accounts.models import Role
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
@@ -173,9 +173,18 @@ class TournamentList(AccountView):
         return Response([data(row) for row in public_rows().filter(ends_at__gt=timezone.now())[:100]])
 
 
-def roster_outdated(entry, team):
+def roster_players(team):
+    """The team's members, and those of them who may be entered. An earlier entry is never withdrawn by role."""
     members = team.memberships.filter(left_at__isnull=True, player__is_active=True)
-    return set(members.values_list("player_id", flat=True)) != set(entry.roster.values_list("player_id", flat=True))
+    return tuple(
+        set(rows.values_list("player_id", flat=True)) for rows in (members, members.filter(playing_q("player__")))
+    )
+
+
+def roster_outdated(entry, team):
+    members, players = roster_players(team)
+    entered = set(entry.roster.values_list("player_id", flat=True))
+    return bool(players - entered or entered - members)
 
 
 class TournamentDetail(AccountView):
@@ -441,19 +450,17 @@ def change_team_registration(row, user, team_id, join):
             tell_roster(row, entry.roster.values_list("player_id", flat=True))
             entry.delete()
         return
-    players = set(
-        team.memberships.filter(left_at__isnull=True, player__is_active=True).values_list("player_id", flat=True)
-    )
+    members, players = roster_players(team)
     if entry:
         # Registering again brings the roster up to date with the team.
         current = set(entry.roster.values_list("player_id", flat=True))
         if row.entries.filter(player_id__in=players - current).exists():
             raise DomainError(409, "PLAYER_ALREADY_ENTERED", "A player of this team is already registered.")
-        entry.roster.exclude(player_id__in=players).delete()
+        entry.roster.exclude(player_id__in=members).delete()
         Entry.objects.bulk_create(
             Entry(tournament=row, player_id=player, team_entry=entry) for player in players - current
         )
-        tell_roster(row, players ^ current)
+        tell_roster(row, (players - current) | (current - members))
         return
     if team.sport_id != row.sport_id:
         raise DomainError(409, "WRONG_SPORT", "The team plays a different sport.")

@@ -15,6 +15,7 @@ import { Avatar, MutationFeedback } from '../community/CommunityUI'
 import { DirectoryPagination } from '../community/Discovery'
 import { human } from '../community/types'
 import type { Page, PlayerStub, Profile } from '../community/types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 type PaymentStatus = 'OUTSTANDING' | 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED' | 'VOID'
 type InvitationStatus = 'INVITED' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED'
@@ -234,6 +235,8 @@ export function SplitsPage() {
 function SplitDetails({ group, update }: { group: Split; update: (group: Split) => void }) {
   const mutation = useMutation()
   const own = group.shares.find(share => share.mine)
+  const { session: viewer } = useSession()
+  const mayPlay = viewer.status === 'authenticated' && viewer.user.can_play
   async function act(action: string, invitation = false) {
     if (!own) return
     const response = await mutation.submit<{ group: Split }>(`/splits/shares/${own.id}/${invitation ? 'decision' : 'simulate'}/`,
@@ -265,12 +268,13 @@ function SplitDetails({ group, update }: { group: Split; update: (group: Split) 
     <section className="surface community-section">
       <div><span className="pill">{t("SIMULATION")}</span><h2>{t("Your mock payment")}</h2><p className="muted">{t(noticeText)}</p></div>
       <MutationFeedback {...mutation} />
+      <RoleNotice />
       {own && <><div className="checkout-total"><span>{t("Your share")}</span><strong>{money(own.amount_kzt)}</strong></div>
         {group.open && own.invitation_status === 'INVITED' && <div className="action-row">
-          <button className="button button-primary" disabled={mutation.busy} onClick={() => act('accept', true)}>{t("Accept invitation")}</button>
+          {mayPlay && <button className="button button-primary" disabled={mutation.busy} onClick={() => act('accept', true)}>{t("Accept invitation")}</button>}
           <button className="button button-outline" disabled={mutation.busy} onClick={() => act('decline', true)}>{t("Decline")}</button>
         </div>}
-        {group.open && own.invitation_status === 'ACCEPTED' && group.mock_enabled && <>
+        {group.open && own.invitation_status === 'ACCEPTED' && group.mock_enabled && mayPlay && <>
           {(own.status === 'OUTSTANDING' || own.status === 'FAILED') && <button className="button button-primary" disabled={mutation.busy} onClick={() => act('start')}>
             {own.status === 'FAILED' ? t("Start another attempt") : t("Start mock payment")}</button>}
           {own.status === 'PENDING' && <div className="action-row">

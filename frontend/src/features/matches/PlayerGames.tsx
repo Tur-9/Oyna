@@ -72,6 +72,8 @@ function MatchManagement({ game, act, busy }: {
   game: Game; act: (action: string, body?: object) => Promise<void>; busy: boolean
 }) {
   const [confirm, setConfirm] = useState(false)
+  const { session: viewer } = useSession()
+  const mayPlay = viewer.status === 'authenticated' && viewer.user.can_play
   const invite = new URL(`/player-games/${game.id}`, window.location.origin)
   if (game.invite_code) invite.searchParams.set('invite', game.invite_code)
   return <>
@@ -80,7 +82,7 @@ function MatchManagement({ game, act, busy }: {
       <li key={seat.id}>
         <span><strong>{seat.display_name}</strong> <span className="muted">{t(seatStates[seat.status])}{seat.paid && ` · ${t("Paid")}`}</span></span>
         {game.can_manage && <div className="action-row">
-          {seat.status === 'PENDING' &&
+          {seat.status === 'PENDING' && mayPlay &&
             <button type="button" className="button button-outline" disabled={busy || !seat.can_approve}
               onClick={() => void act('approve', { seat_id: seat.id })}>{t("Approve player")}</button>}
           <button type="button" className="button button-outline" disabled={busy}
@@ -88,11 +90,11 @@ function MatchManagement({ game, act, busy }: {
         </div>}
       </li>)}</ul> : <p className="muted">{t("No players have requested a place yet.")}</p>}
     {game.can_manage && <div className="action-row">
-      <button type="button" className="button button-outline" disabled={busy || (!game.open && !game.can_reopen)}
-        onClick={() => void act(game.open ? 'close' : 'reopen')}>{t(game.open ? "Close registration" : "Reopen registration")}</button>
+      {(game.open || mayPlay) && <button type="button" className="button button-outline" disabled={busy || (!game.open && !game.can_reopen)}
+        onClick={() => void act(game.open ? 'close' : 'reopen')}>{t(game.open ? "Close registration" : "Reopen registration")}</button>}
       <button type="button" className="button button-outline" disabled={busy} onClick={() => setConfirm(!confirm)}>{t("Cancel player match")}</button>
     </div>}
-    {game.can_manage && !game.open && !game.can_reopen && <p className="muted">{t("Edit the signup deadline before reopening registration.")}</p>}
+    {game.can_manage && mayPlay && !game.open && !game.can_reopen && <p className="muted">{t("Edit the signup deadline before reopening registration.")}</p>}
     {confirm && game.can_manage && <div className="message">
       <p>{t(game.own_venue ? "Cancel the match for participants? The time on your field becomes free again." : "Cancel the match for participants? You can manage the venue reservation separately.")}</p>
       <button type="button" className="button button-danger" disabled={busy} onClick={() => void act('cancel')}>{t("Confirm match cancellation")}</button>
@@ -215,7 +217,7 @@ export function PlayerGameDetailPage() {
         <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => setPaying(false)}>{t("Cancel")}</button>
       </div>
     </OpsDialog>}
-    {game.can_manage && <button type="button" className="button button-outline"
+    {game.can_manage && session.status === 'authenticated' && session.user.can_play && <button type="button" className="button button-outline"
       onClick={() => setEditing(!editing)}>{t(editing ? "Close editor" : "Edit match")}</button>}
     {game.can_manage && editing && <PlayerGameForm game={game} saved={() => { setEditing(false); retry() }} />}
   </section>

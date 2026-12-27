@@ -5,9 +5,10 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.accounts.capabilities import playing_q
 from apps.bookings.models import Booking, BookingStatus
 from apps.bookings.services import player_lock, venue_lock
-from apps.community.queries import public_profiles
+from apps.community.queries import invitable_profiles
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.operations.models import NoticeKind
 from apps.operations.notifications import notify
@@ -103,8 +104,8 @@ def create(actor, booking_id, data, key):
         )
     shares = allocation(data["mode"], booking.total_price_kzt, actor, data["invitees"], data["shares"])
     invitees = set(data["invitees"])
-    known = set(public_profiles().filter(pk__in=invitees).values_list("pk", flat=True))
-    known |= set(booking.split_candidates.filter(player_id__in=invitees, player__is_active=True)
+    known = set(invitable_profiles().filter(pk__in=invitees).values_list("pk", flat=True))
+    known |= set(booking.split_candidates.filter(playing_q("player__"), player_id__in=invitees, player__is_active=True)
                  .values_list("player_id", flat=True))
     if known != invitees:
         raise ValidationError({"invitees": ["Choose players from the Community directory or from your invitation link."]})

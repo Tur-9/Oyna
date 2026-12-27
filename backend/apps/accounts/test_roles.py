@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 from apps.facilities.models import City, Facility, FacilitySport, Sport, VerificationStatus
 from apps.facilities.schedule import ALMATY, local_today
 
+from .capabilities import can_play, playing_q
 from .models import OwnerStatus, Role, User
 
 API = "/api/v1/"
@@ -93,6 +94,37 @@ class RoleRightsTests(TransactionTestCase):
             client_for(user).put(API + "community/players/me/", {}, format="json"),
         ):
             self.assertEqual(response.status_code, 403, response.content)
+
+    def test_others_cannot_add_an_organizer(self):
+        captain, applicant, member = account("captain"), account("applicant"), account("member")
+        for user in (applicant, member):
+            client_for(user).put(API + "community/players/me/", {
+                "display_name": user.display_name, "is_public": True, "sports": [], "avatar": "",
+            }, format="json")
+        team = post(captain, "community/teams/create/", {"name": "Team", "sport": "football"})
+        self.assertEqual(team.status_code, 201, team.content)
+        team = team.json()["id"]
+        joined = post(member, f"community/teams/{team}/apply/").json()["id"]
+        self.assertEqual(post(captain, f"community/requests/{joined}/decision/", {"action": "accept"}).status_code, 200)
+        applied = post(applicant, f"community/teams/{team}/apply/").json()["id"]
+        User.objects.filter(pk__in=[applicant.pk, member.pk]).update(organizer_status=OwnerStatus.APPROVED)
+
+        response = post(captain, f"community/requests/{applied}/decision/", {"action": "accept"})
+        self.assertEqual(response.status_code, 409, response.content)
+        listed = APIClient().get(API + "community/players/").json()
+        self.assertEqual(listed["count"], 0, listed)
+        self.assertEqual(set(User.objects.filter(playing_q()).values_list("display_name", flat=True)),
+                         {"player", "captain"})
+
+    def test_database_rule_matches_the_account_rule(self):
+        statuses = (None, OwnerStatus.PENDING, OwnerStatus.APPROVED)
+        for index, organizer in enumerate(statuses):
+            for other, owner in enumerate(statuses):
+                account(f"mix{index}{other}", organizer_status=organizer, owner_status=owner)
+        account("boss", role=Role.ADMIN, is_staff=True)
+        self.assertEqual(
+            set(User.objects.filter(playing_q())), {user for user in User.objects.all() if can_play(user)}
+        )
 
     def test_players_and_admins_cannot_host_tournaments(self):
         admin = account("admin", role=Role.ADMIN, is_staff=True)

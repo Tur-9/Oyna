@@ -27,14 +27,16 @@ def player_lock(player_id):
 
 def has_records(user):
     """Whether the account already booked or joined something it may still need to see or cancel."""
+    from apps.community.models import Membership, MembershipRequest
     from apps.matches.models import Participation, PlayerSeat
-    from apps.payments.models import DemoCheckout
+    from apps.payments.models import DemoCheckout, Payment
     from apps.splits.models import SplitShare
+    from apps.tournaments.models import Entry
 
-    return any(
-        model.objects.filter(player_id=user.pk).exists()
-        for model in (Booking, DemoCheckout, Participation, PlayerSeat, SplitShare)
+    models = (
+        Booking, DemoCheckout, Payment, Participation, PlayerSeat, SplitShare, Membership, MembershipRequest, Entry,
     )
+    return any(model.objects.filter(player_id=user.pk).exists() for model in models)
 
 
 def booker_lock(user_id):

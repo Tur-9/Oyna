@@ -19,7 +19,7 @@ export function useTaxonomy() {
 
 export function CommunityNav() {
   const { session } = useSession()
-  const player = session.status === 'authenticated' && session.user.role === 'PLAYER' && session.user.can_play
+  const player = session.status === 'authenticated' && session.user.role === 'PLAYER' && (session.user.can_play || session.user.has_history)
   const { pathname } = useLocation()
   const tabs = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -31,7 +31,7 @@ export function CommunityNav() {
     <NavLink to="/community/teams">{t("Teams")}</NavLink>
     {player && <>
       <NavLink to="/community/requests">{t("Invitations & applications")}</NavLink>
-      <NavLink to="/community/profile">{t("My player profile")}</NavLink>
+      {session.status === 'authenticated' && session.user.can_play && <NavLink to="/community/profile">{t("My player profile")}</NavLink>}
     </>}
   </nav>
 }
