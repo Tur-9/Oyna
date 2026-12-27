@@ -148,3 +148,4 @@
 .game-roster { list-style: none; padding: 0; }
 .game-roster li { border-top: 1px solid var(--border); padding-block: var(--space-3); }
 @media (max-width: 620px) { .game-form-grid { grid-template-columns: minmax(0, 1fr); } }
+.match-players { margin-top: var(--space-6); display: grid; gap: var(--space-4); }

@@ -90,3 +90,5 @@ export type Block = { id: string; starts_at: string; ends_at: string; slot_id: s
 export type Calendar<T extends Slot = Slot> = { facility_id: string; date: string; timezone: string; slots: T[] }
 export type OwnerCalendar = Calendar<OwnerSlot> & { blocks: Block[] }
 export type Page = { count: number; results: Facility[]; next: string | null; previous: string | null }
+
+export const gameFormats = ['3v3', '5v5', '7v7', '11v11']

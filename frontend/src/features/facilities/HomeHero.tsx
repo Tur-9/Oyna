@@ -15,7 +15,7 @@ function NextMatch() {
   return <Link className="hero-next" to={`/matches/${match.id}`}>
     <span>{t("Next open match")}</span>
     <strong>{formatDate(day, { day: 'numeric', month: 'short', timeZone: 'UTC' })}, {localTime(match.starts_at)}</strong>
-    <span>{match.facility_name}, {t(match.city)}</span>
+    <span>{match.facility_name}</span>
     <span>{counted(match.remaining_places, 'places left', 'places left')} · {money(match.price_per_player_kzt)}</span>
   </Link>
 }

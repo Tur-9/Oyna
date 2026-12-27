@@ -17,7 +17,7 @@ export function HomeCommunity() {
         <div className="community-side">
           {teams.length > 0 && <Reveal kind="rows" className="team-sheet">{teams.map(team => <Link key={team.id} to={`/community/teams/${team.id}`}>
             <strong>{team.name}</strong>
-            <span>{taxonomy(team.city)} · {taxonomy(team.sport)}{team.level ? ` · ${human(team.level)}` : ''}</span>
+            <span>{taxonomy(team.sport)}{team.level ? ` · ${human(team.level)}` : ''}</span>
             <span className={team.recruiting ? 'is-recruiting' : ''}>{team.recruiting ? t("Recruiting") : t("Applications closed")}</span>
           </Link>)}</Reveal>}
           <div className="action-row">
@@ -27,7 +27,7 @@ export function HomeCommunity() {
         </div>
         <div className="photo-card">
           <Photo name="huddle" sizes="(max-width: 900px) 100vw, 60vw" />
-          <p className="glass-note">{t("Pick a team by city, level and free evenings, or publish your player profile so captains can invite you.")}</p>
+          <p className="glass-note">{t("Pick a team by sport, level and free evenings, or publish your player profile so captains can invite you.")}</p>
         </div>
       </div>
     </div>

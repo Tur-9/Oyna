@@ -2,8 +2,8 @@ import { Field } from '../../shared/Form'
 import { formatDate, t } from '../../shared/i18n'
 import { amenityFlags, fieldTypes, surfaces } from '../facilities/types'
 import type { OwnedFacility } from '../facilities/types'
+import { gameFormats } from '../facilities/types'
 
-export const gameFormats = ['3v3', '5v5', '7v7', '11v11']
 // 2024-01-01 was a Monday, which is day 0 on the server.
 const weekday = (day: number) => formatDate(new Date(Date.UTC(2024, 0, 1 + day, 12)), { weekday: 'short', timeZone: 'UTC' })
 

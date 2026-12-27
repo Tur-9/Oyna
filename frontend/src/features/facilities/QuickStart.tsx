@@ -13,27 +13,22 @@ const order = ['football', 'padel', 'basketball', 'tennis', 'volleyball', 'badmi
 const rank = (slug: string) => { const index = order.indexOf(slug); return index < 0 ? order.length : index }
 const matchDay = (match: Match) => almatyDate(new Date(match.starts_at))
 
-/** City and day are optional; tapping a sport is the whole search. */
+/** The day is optional; tapping a sport is the whole search. */
 export function QuickStart() {
   const sports = useResource<Lookup[]>('/sports/')
-  const cities = useResource<Lookup[]>('/cities/')
   const [params, setParams] = useSearchParams()
-  const known = params.get('city') ?? ''
-  const city = cities.result.status === 'ready' && !cities.result.data.some(item => item.slug === known) ? '' : known
   const wanted = params.get('date') ?? ''
   const day = /^\d{4}-\d{2}-\d{2}$/.test(wanted) && wanted >= almatyToday() ? wanted : ''
-  const choose = (key: 'city' | 'date', value: string) => setParams(previous => {
+  const choose = (value: string) => setParams(previous => {
     const next = new URLSearchParams(previous)
-    if (value) next.set(key, value)
-    else next.delete(key)
+    if (value) next.set('date', value)
+    else next.delete('date')
     return next
   }, { replace: true, preventScrollReset: true })
-  const place = new URLSearchParams()
-  if (city) place.set('city', city)
-  const when = new URLSearchParams(place)
+  const when = new URLSearchParams()
   if (day) when.set('date', day)
   const venues = useResource<ResultPage<Facility>>(`/facilities/?page_size=100&${when}`).result
-  const matches = useResource<ResultPage<Match>>(`/matches/?page_size=100&${place}`).result
+  const matches = useResource<ResultPage<Match>>('/matches/?page_size=100').result
 
   // Counts come from one page of results; if a filter ever returns more than that, no number is shown.
   const all = venues.status === 'ready' && !venues.data.next ? venues.data.results : undefined
@@ -52,11 +47,6 @@ export function QuickStart() {
   return <div className="quick" id="start" tabIndex={-1}>
     <div className="quick-head">
       <h2 id="quick-title"><span className="text-gradient">{t("What do we play?")}</span></h2>
-      <div className="segmented" role="group" aria-label={t("Where do we play?")}>
-        <button type="button" aria-pressed={!city} onClick={() => choose('city', '')}>{t("All cities")}</button>
-        {cities.result.status === 'ready' && cities.result.data.map(item =>
-          <button type="button" key={item.slug} aria-pressed={city === item.slug} onClick={() => choose('city', item.slug)}>{t(item.name)}</button>)}
-      </div>
     </div>
     {sports.result.status === 'error' && <p className="message message-error" role="alert">{t("Filter options could not load.")} <button type="button" className="text-link" onClick={sports.retry}>{t("Retry options")}</button></p>}
     <Reveal kind="lines" className="stage">
@@ -83,7 +73,7 @@ export function QuickStart() {
             <span>{counted(next.remaining_places, 'places left', 'places left')}</span>
           </Link>
         : matches.status === 'ready' && <p className="stage-widget"><span>{t("No open matches")}</span></p>}
-      <DayStrip value={day} onChange={value => choose('date', value)} label={t("Day")} anyLabel={t("Any day")} note={perDay} />
+      <DayStrip value={day} onChange={choose} label={t("Day")} anyLabel={t("Any day")} note={perDay} />
     </Reveal>
   </div>
 }

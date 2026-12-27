@@ -13,7 +13,7 @@ import { days, human, periods, taxonomy } from './types'
 import type { Preferences, Profile, PlayerStub, Team } from './types'
 
 export function useTaxonomy() {
-  return { cities: useResource<Lookup[]>('/cities/'), sports: useResource<Lookup[]>('/sports/') }
+  return { sports: useResource<Lookup[]>('/sports/') }
 }
 
 export function CommunityNav() {
@@ -48,14 +48,16 @@ export function CommunityHeading({ photo, title, children }: { photo: PhotoName;
 
 export function Avatar({ player, large = false }: { player: PlayerStub; large?: boolean }) {
   const initials = player.display_name.trim().split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase()
-  return <span className={`community-avatar avatar-${player.avatar} ${large ? 'avatar-large' : ''}`} aria-hidden="true">{initials}</span>
+  return <span className={`community-avatar avatar-${player.avatar} ${large ? 'avatar-large' : ''}`} aria-hidden="true">
+    {player.avatar_url ? <img src={player.avatar_url} alt="" loading="lazy" /> : initials}
+  </span>
 }
 
 export function PlayerCard({ player }: { player: Profile }) {
   return <article className="community-card player-card">
     <div className="community-card-identity">
       <Avatar player={player} />
-      <div><h2>{player.display_name}</h2><p className="muted">{[player.city && taxonomy(player.city), player.level && human(player.level)].filter(Boolean).join(' · ') || t("Player")}</p></div>
+      <div><h2>{player.display_name}</h2><p className="muted">{[player.level && human(player.level)].filter(Boolean).join(' · ') || t("Player")}</p></div>
     </div>
     <div className="community-tags">
       {player.is_sample && <span className="pill pill-pending">{t("Demo profile")}</span>}
@@ -70,7 +72,7 @@ export function TeamCard({ team }: { team: Team }) {
   return <article className="community-card team-card">
     <div className="community-card-identity">
       <span className="team-crest" aria-hidden="true">{team.name.split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase()}</span>
-      <div><h2>{team.name}</h2><p className="muted">{taxonomy(team.city)} · {taxonomy(team.sport)}</p></div>
+      <div><h2>{team.name}</h2><p className="muted">{taxonomy(team.sport)}</p></div>
     </div>
     <div className="community-tags">
       <span className={`pill ${team.recruiting ? '' : 'pill-pending'}`}>{team.recruiting ? t("Recruiting") : t("Applications closed")}</span>

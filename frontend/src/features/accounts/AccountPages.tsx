@@ -6,6 +6,7 @@ import { api, ApiError } from '../../shared/api'
 import { Arrow } from '../../shared/Arrow'
 import { Feedback } from '../../shared/Feedback'
 import { Photo } from '../../shared/Photo'
+import { AvatarUpload } from './AvatarUpload'
 import { roleLabels, useSession } from './Session'
 import type { User } from './Session'
 import { applicationFrom } from '../verification/application'
@@ -204,6 +205,7 @@ export function ProfilePage() {
         <h1>{user.role === 'PLAYER' ? t("My account") : t("Account overview")}</h1>
         <div className="profile-card">
           {user.role === 'PLAYER' && <Photo name="corner" className="profile-photo" sizes="(max-width: 700px) 100vw, 40vw" />}
+          <AvatarUpload />
           <div className="profile-name">
             <h2>{user.display_name}</h2>
             <span className="pill">{t(roleLabels[user.role])}</span>
@@ -227,7 +229,7 @@ export function ProfilePage() {
             {user.role === 'ADMIN' && <Link className="button button-primary" to="/admin/owners">{t("Open review queues")}</Link>}
             {user.role === 'PLAYER' && <><Link className="button button-primary" to="/facilities">{t("Explore pitches")}<Arrow /></Link>
               <nav className="profile-links" aria-label={t("My account")}><Link to="/bookings">{t("My bookings")}<Arrow /></Link><Link to="/participations">{t("My matches")}<Arrow /></Link>
-                <Link to="/splits">{t("My booking splits")}<Arrow /></Link><Link to="/community/profile">{t("My player profile")}<Arrow /></Link></nav></>}
+                <Link to="/community/profile">{t("My player profile")}<Arrow /></Link></nav></>}
             {user.role !== 'ADMIN' && <Link className="button button-outline" to="/verification">{t("Verification")}</Link>}
             <button className="button button-outline" onClick={signOut} disabled={pending}>{pending ? t("Signing out…") : t("Sign out")}</button>
           </div>

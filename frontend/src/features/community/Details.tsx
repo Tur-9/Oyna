@@ -23,7 +23,6 @@ export function PlayerProfilePage() {
         <Avatar player={player} large />
         <div><h1>{player.display_name}</h1>
           {player.verified && <span className="pill">✓ {t("Verified")}</span>}
-          <p className="muted">{player.city ? taxonomy(player.city) : ''}</p>
           {player.is_sample && <span className="pill pill-pending">{t("Demo profile")}</span>}</div>
       </header>
       <div className="community-columns">
@@ -85,7 +84,7 @@ function TeamOverview({ team }: { team: TeamDetail }) {
     <header className="surface community-profile-head">
       <span className="team-crest avatar-large" aria-hidden="true">{team.name.split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase()}</span>
       <div><h1>{team.name}</h1>
-        <p className="muted">{taxonomy(team.city)} · {taxonomy(team.sport)} · {counted(members.length, 'member', 'members')}</p>
+        <p className="muted">{taxonomy(team.sport)} · {counted(members.length, 'member', 'members')}</p>
         <div className="community-tags"><span className="pill">{team.recruiting ? t("Recruiting") : t("Applications closed")}</span>
           {team.is_sample && <span className="pill pill-pending">{t("Demo team")}</span>}</div>
       </div>

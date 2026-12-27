@@ -6,6 +6,8 @@ import { RequestError } from '../../shared/Form'
 import { dateTime, t, tf } from '../../shared/i18n'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
+import { OpsDialog } from '../operations/Controls'
+import { SandboxNotice } from './MatchUI'
 import { useSession } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
 import { fieldTypes, levels, paymentMethods, PlayerGameForm, surfaces } from './PlayerGameForm'
@@ -22,7 +24,7 @@ const joinLabels: Record<JoinAction, string> = {
   JOIN: 'Join match', RESERVE: 'Join reserve list', REQUEST: 'Request to join', REQUEST_RESERVE: 'Request a reserve place',
 }
 
-function GameCards({ games }: { games: Game[] }) {
+export function GameCards({ games }: { games: Game[] }) {
   if (!games.length) return <p className="muted">{t("No player matches to show.")}</p>
   return <div className="venue-grid">{games.map(game => <article key={game.id} className="surface detail-panel game-card">
     <span className="pill">{t(gameStates[game.state])}</span>
@@ -32,26 +34,9 @@ function GameCards({ games }: { games: Game[] }) {
   </article>)}</div>
 }
 
-export function PlayerGamesPage() {
-  const { session } = useSession()
-  const { result, retry } = useResource<Game[]>('/player-games/', 15000)
-  return <section>
-    <div className="section-heading">
-      <h1>{t("Player matches")}</h1>
-      {session.status === 'authenticated' && session.user.role === 'PLAYER' &&
-        <Link className="button button-primary" to="/player-games/host">{t("Host a match")}</Link>}
-    </div>
-    {result.status === 'loading' && <p role="status">{t("Loading matches…")}</p>}
-    {result.status === 'error' && <Feedback title={t("Could not load matches")} error>
-      <RequestError error={result.error} /><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
-    </Feedback>}
-    {result.status === 'ready' && <GameCards games={result.data} />}
-  </section>
-}
-
 function HostWorkspace() {
   const { result, retry } = useResource<{
-    games: Game[]; participations: Game[]; bookings: ReservationChoice[]
+    games: Game[]; participations: Game[]; bookings: ReservationChoice[]; mock_payments: boolean; demo_booking: boolean
   }>('/me/player-games/')
   if (result.status === 'loading') return <Feedback title={t("Loading matches…")} />
   if (result.status === 'error') return <Feedback title={t("Could not load matches")} error>
@@ -59,7 +44,7 @@ function HostWorkspace() {
   </Feedback>
   return <section className="booking-shell game-workspace">
     <h1>{t("Host a match")}</h1>
-    <PlayerGameForm bookings={result.data.bookings} />
+    <PlayerGameForm bookings={result.data.bookings} mockPayments={result.data.mock_payments} demoBooking={result.data.demo_booking} />
     <h2>{t("My hosted matches")}</h2>
     <GameCards games={result.data.games} />
     <h2>{t("Matches I joined")}</h2>
@@ -81,7 +66,7 @@ function MatchManagement({ game, act, busy }: {
     {game.invite_code && <FieldInvite value={invite.href} />}
     {game.roster?.length ? <ul className="game-roster">{game.roster.map(seat =>
       <li key={seat.id}>
-        <span><strong>{seat.display_name}</strong> <span className="muted">{t(seatStates[seat.status])}</span></span>
+        <span><strong>{seat.display_name}</strong> <span className="muted">{t(seatStates[seat.status])}{seat.paid && ` · ${t("Paid")}`}</span></span>
         {game.can_manage && <div className="action-row">
           {seat.status === 'PENDING' &&
             <button type="button" className="button button-outline" disabled={busy || !seat.can_approve}
@@ -124,8 +109,12 @@ export function PlayerGameDetailPage() {
   const [editing, setEditing] = useState(false)
   const { result, retry } = useResource<Game>(endpoint + query, editing ? 0 : 8000)
   const mutation = useMutation()
+  const [paying, setPaying] = useState(false)
   async function act(action: string, body = {}) {
-    if (await mutation.submit(endpoint + action + '/' + query, body)) retry()
+    if (await mutation.submit(endpoint + action + '/' + query, body)) {
+      setPaying(false)
+      retry()
+    }
   }
   if (result.status === 'loading') return <Feedback title={t("Loading matches…")} />
   if (result.status === 'error') return <Feedback title={t("Could not load matches")} error>
@@ -135,8 +124,9 @@ export function PlayerGameDetailPage() {
   const joinLabel = game.join_action ? joinLabels[game.join_action] : null
   const seat = game.seat_status
   const hasSeat = seat === 'CONFIRMED' || seat === 'RESERVE' || seat === 'PENDING'
+  const paidOnline = game.payment_method === 'ONLINE' && game.player_price_kzt > 0
   return <section className="booking-shell game-workspace">
-    <Link className="text-link" to="/player-games">{t("Player matches")}</Link>
+    <Link className="text-link back-link" to="/matches">{t("Open matches")}</Link>
     <div className="surface detail-panel game-details">
       <span className="pill">{t(gameStates[game.state])}</span>
       <h1>{game.title}</h1>
@@ -158,19 +148,36 @@ export function PlayerGameDetailPage() {
         game.reserve_count < game.reserve_capacity ? "Regular places are full. Reserve places are available." :
           "Registration is closed because all places are filled.",
       )}</p>}
-      {game.open && <p className="muted">{t("Cash and transfers are arranged with the host. Oyna does not collect them.")}</p>}
+      {game.open && <p className="muted">{t(paidOnline ? "You pay for your place with a mock payment when you join. No real money is charged." :
+        "Cash and transfers are arranged with the host. Oyna does not collect them.")}</p>}
+      {game.seat_payment && <p className="message" role="status">{tf(game.seat_payment === 'PAID' ? "Mock payment of {0} received." : "Mock payment of {0} returned.", money(game.seat_paid_kzt ?? 0))}</p>}
       {seat && seat !== 'LEFT' && <p role="status">{t(seatStates[seat])}</p>}
       {joinLabel && session.status === 'anonymous' && <Link className="button button-outline" to="/login" state={{ returnTo: `/player-games/${id}${query}` }}>{t("Sign in")}</Link>}
       {session.status === 'authenticated' && session.user.role === 'PLAYER' && !game.host &&
         (hasSeat || joinLabel) && (
           <button type="button" className="button button-primary" disabled={mutation.busy || (hasSeat && !game.can_leave)}
-            onClick={() => void act(hasSeat ? 'leave' : 'join')}>
+            onClick={() => {
+              if (!hasSeat && paidOnline) setPaying(true)
+              else void act(hasSeat ? 'leave' : 'join')
+            }}>
             {hasSeat ? t("Leave match") : joinLabel && t(joinLabel)}
           </button>
         )}
       {game.host && <MatchManagement game={game} act={act} busy={mutation.busy} />}
-      <RequestError error={mutation.error} />
+      {!paying && <RequestError error={mutation.error} />}
     </div>
+    {paying && <OpsDialog title={t("Mock payment checkout")} close={() => setPaying(false)} pending={mutation.busy}>
+      <SandboxNotice />
+      <p>{game.title} · {t("Per player")} <strong>{money(game.player_price_kzt)}</strong></p>
+      <RequestError error={mutation.error} />
+      <div className="action-row game-review-actions">
+        <button type="button" className="button button-primary" data-dialog-initial disabled={mutation.busy}
+          onClick={() => void act('join', { outcome: 'success', amount_kzt: game.player_price_kzt })}>{tf("Pay {0}", money(game.player_price_kzt))}</button>
+        <button type="button" className="button button-outline" disabled={mutation.busy}
+          onClick={() => void act('join', { outcome: 'failure', amount_kzt: game.player_price_kzt })}>{t("Simulate failure")}</button>
+        <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => setPaying(false)}>{t("Cancel")}</button>
+      </div>
+    </OpsDialog>}
     {game.can_manage && <button type="button" className="button button-outline"
       onClick={() => setEditing(!editing)}>{t(editing ? "Close editor" : "Edit match")}</button>}
     {game.can_manage && editing && <PlayerGameForm game={game} saved={() => { setEditing(false); retry() }} />}
