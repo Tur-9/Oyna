@@ -8,11 +8,12 @@ import { api, ApiError } from '../../shared/api'
 import { Feedback, LocationPin } from '../../shared/Feedback'
 import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
+import { MAX_SLOTS, slotRun } from '../facilities/slots'
 import type { Calendar, Detail, Slot } from '../facilities/types'
 import { BookingPhoto, BookingSkeleton, BookingTime } from './BookingUI'
 import type { Booking } from './types'
 
-function Review({ venue, slot, back, refresh, loading }: { venue: Detail; slot: Slot | undefined; back: string; refresh: () => void; loading: boolean }) {
+function Review({ venue, slot, count, back, refresh, loading }: { venue: Detail; slot: Slot | undefined; count: number; back: string; refresh: () => void; loading: boolean }) {
   const { session } = useSession()
   const location = useLocation()
   const navigate = useNavigate()
@@ -37,7 +38,7 @@ function Review({ venue, slot, back, refresh, loading }: { venue: Detail; slot: 
     try {
       const path = sandbox ? '/booking-payments/' : demo ? '/demo-checkouts/' : '/bookings/'
       const booking = await api<Booking>(path, {
-        body: { slot_id: slot.id, expected_total_price_kzt: total }, idempotencyKey: key.current.key,
+        body: { slot_id: slot.id, ...(count > 1 && { slot_count: count }), expected_total_price_kzt: total }, idempotencyKey: key.current.key,
       })
       const next = sandbox ? '/booking-payment/' : demo ? '/demo-checkout/' : '/bookings/'
       navigate(next + booking.id, { replace: true, state: { confirmed: !sandbox && !demo } })
@@ -109,7 +110,18 @@ function Review({ venue, slot, back, refresh, loading }: { venue: Detail; slot: 
   </div>
 }
 
-function CheckoutForSlot({ id, date, slotId }: { id: string; date: string; slotId: string }) {
+// The chosen run shown as one period. Missing hours make the whole choice unavailable.
+function joined(slots: Slot[], id: string, count: number): Slot | undefined {
+  const run = slotRun(slots, id, count)
+  if (run.length !== count) return undefined
+  return {
+    ...run[0], ends_at: run[count - 1].ends_at,
+    duration_minutes: run.reduce((sum, item) => sum + item.duration_minutes, 0),
+    total_price_kzt: run.reduce((sum, item) => sum + item.total_price_kzt, 0),
+  }
+}
+
+function CheckoutForSlot({ id, date, slotId, count }: { id: string; date: string; slotId: string; count: number }) {
   const venue = useResource<Detail>(`/facilities/${encodeURIComponent(id)}/`)
   const availability = useResource<Calendar>(`/facilities/${encodeURIComponent(id)}/availability/?date=${date}`, 5000)
   const back = `/facilities/${encodeURIComponent(id)}?date=${date}`
@@ -127,8 +139,8 @@ function CheckoutForSlot({ id, date, slotId }: { id: string; date: string; slotI
     </Feedback>}
     {!unavailable && !facility && <BookingSkeleton label={t("Loading reservation…")} />}
     {!unavailable && facility &&
-      <Review venue={facility} back={back} refresh={availability.retry} loading={availability.result.status === 'loading'}
-        slot={availability.result.status === 'ready' ? availability.result.data.slots.find(item => item.id === slotId) : undefined} />}
+      <Review venue={facility} count={count} back={back} refresh={availability.retry} loading={availability.result.status === 'loading'}
+        slot={availability.result.status === 'ready' ? joined(availability.result.data.slots, slotId, count) : undefined} />}
   </section>
 }
 
@@ -137,9 +149,10 @@ export function CheckoutPage() {
   const [query] = useSearchParams()
   const date = calendarDay(query.get('date'))
   const slotId = query.get('slot')
+  const count = Math.min(Math.max(Math.trunc(Number(query.get('count'))) || 1, 1), MAX_SLOTS)
   if (!id || !slotId || query.get('date') !== date) return <Feedback title={t("Choose a time to reserve")}>
     <p>{t("Pick an available slot in the facility calendar.")}</p>
     <Link className="button button-primary" to={id ? `/facilities/${encodeURIComponent(id)}?date=${date}` : '/facilities'}>{t("Find an available time")}</Link>
   </Feedback>
-  return <CheckoutForSlot key={id + date + slotId} id={id} date={date} slotId={slotId} />
+  return <CheckoutForSlot key={id + date + slotId + count} id={id} date={date} slotId={slotId} count={count} />
 }

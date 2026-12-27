@@ -621,6 +621,7 @@ export const translations: Record<string, readonly [string, string]> = {
   "Min hourly price (₸)": ["Мин. цена за час (₸)", "Ең төменгі сағаттық баға (₸)"],
   "Mint": ["Мятный", "Жалбыз түсті"],
   "minutes": ["минут", "минут"],
+  "For several hours, tap neighbouring times one after another.": ["Чтобы взять несколько часов, нажимайте соседние времена по очереди.", "Бірнеше сағат алу үшін көршілес уақыттарды кезекпен басыңыз."],
   "minutes selected.": ["минут выбрано.", "минут таңдалды."],
   "Mock events": ["Тестовые операции", "Сынақ операциялары"],
   "Mock payment": ["Тестовый платёж", "Сынақ төлемі"],

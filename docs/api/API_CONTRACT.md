@@ -109,7 +109,7 @@ Response (server snapshots exact times/price; UI does not supply status/user):
 
 ### Sprint 3 implementation details
 
-- Reservation and cancellation require `Idempotency-Key` and CSRF. Create accepts only `slot_id` and optional `expected_total_price_kzt`. Cancel accepts an empty object. The authenticated Player supplies the identity.
+- Reservation and cancellation require `Idempotency-Key` and CSRF. Create accepts `slot_id`, optional `slot_count` (back-to-back slots, 1–12) and optional `expected_total_price_kzt`. Cancel accepts an empty object. The authenticated Player supplies the identity.
 - HTTP 409 `PRICE_CHANGED` returns the current total in `error.fields.total_price_kzt` as a one-element array containing a decimal integer string. The total is computed from the server’s hourly rate or slot override and duration, using half-up integer KZT rounding. Checkout prompts for explicit confirmation of a changed quote.
 - Same-slot and other overlapping active claims return HTTP 409 `SLOT_CONFLICT`. Adjacent ranges are valid. A withdrawn slot also returns `SLOT_CONFLICT`. Past starts and intervals outside venue working hours return HTTP 400. Missing slots or hidden facilities return HTTP 404.
 - Reservations add `duration_minutes`, `created_at`, `cancelled_at`, `cancel_until`, `period`, and a venue snapshot under `facility` with `name`, `address`, `city`, `cover_photo_url` and `is_sample`. UTC timestamps use a trailing `Z`. The server’s clock controls `can_cancel` and the derived history period.
@@ -252,7 +252,7 @@ All paths are under `/api/v1/`. Writes need a session and CSRF token.
 | Method and path | Access | Purpose |
 | --- | --- | --- |
 | `GET facilities/{id}/availability/?date=` | public | Slots with `availability`. Creates slots from working hours for automatic venues, up to 60 days ahead. |
-| `POST demo-checkouts/` `{slot_id, expected_total_price_kzt?}` | user, `Idempotency-Key` | Hold a slot for ten minutes. At most three open holds per account. |
+| `POST demo-checkouts/` `{slot_id, slot_count?, expected_total_price_kzt?}` | user, `Idempotency-Key` | Hold `slot_count` back-to-back slots (1–12, default 1) for ten minutes as one booking. At most three open holds per account. |
 | `GET demo-checkouts/{id}/` | buyer | State (`HELD`, `PAID`, `FAILED`, `EXPIRED`, `CANCELLED`, `REFUNDED`) and every payment attempt. |
 | `POST demo-checkouts/{id}/pay/` `{method, outcome}` | buyer, `Idempotency-Key` | Simulate success or decline. A decline releases the time. |
 | `POST demo-checkouts/{id}/cancel/` | buyer | Release the hold. |

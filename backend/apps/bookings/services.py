@@ -66,12 +66,24 @@ def reservable_slot(data, now):
         raise DomainError(404, "NOT_FOUND", "This facility is not available.")
     slot = get_object_or_404(Slot.objects.select_for_update(), pk=reference.pk, facility=venue)
     slot.facility = venue
-    validate_interval(venue, slot.starts_at, slot.ends_at, now=now)
+    slots = [slot]
+    for _ in range(data.get("slot_count", 1) - 1):
+        following = (
+            Slot.objects.select_for_update()
+            .filter(facility=venue, starts_at=slots[-1].ends_at, is_published=True)
+            .first()
+        )
+        if following is None:
+            raise slot_conflict("These hours are not all available. Choose another time.")
+        following.facility = venue
+        slots.append(following)
+    ends_at = slots[-1].ends_at
+    validate_interval(venue, slot.starts_at, ends_at, now=now)
     if not accepting(venue, slot.starts_at.astimezone(ALMATY).date()):
         raise slot_conflict("This venue is not taking bookings for that day.")
-    if not slot.is_published or overlaps(active_claims(venue.pk), slot.starts_at, slot.ends_at).exists():
+    if not slot.is_published or overlaps(active_claims(venue.pk), slot.starts_at, ends_at).exists():
         raise slot_conflict("This time is no longer available. Choose another slot.")
-    _, total = slot_price(slot)
+    total = sum(slot_price(item)[1] for item in slots)
     if "expected_total_price_kzt" in data and data["expected_total_price_kzt"] != total:
         raise DomainError(
             409,
@@ -79,7 +91,7 @@ def reservable_slot(data, now):
             "The price changed. Review the updated total before confirming.",
             fields={"total_price_kzt": [str(total)]},
         )
-    return venue, slot, total
+    return venue, slot, total, ends_at
 
 
 def confirm_booking(claim, player_id, total, venue, *, is_demo=False):
@@ -102,12 +114,12 @@ def reserve(player_id, data, key):
     if cached := replay(lookup, digest):
         return cached
     now = business_now()
-    venue, slot, total = reservable_slot(data, now)
+    venue, slot, total, ends_at = reservable_slot(data, now)
     claim = SlotClaim(
         facility=venue,
         slot=slot,
         starts_at=slot.starts_at,
-        ends_at=slot.ends_at,
+        ends_at=ends_at,
         kind=ClaimKind.PRIVATE,
     )
     save_interval(claim)
