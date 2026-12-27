@@ -37,7 +37,7 @@ export const translations: Record<string, readonly [string, string]> = {
   "Open to everyone": ["Общедоступный", "Барлығына ашық"],
   "Private, by password": ["Приватный, по паролю", "Жабық, құпиясөз арқылы"],
   "Leave empty to keep the current password.": ["Оставьте пустым, чтобы сохранить прежний пароль.", "Бұрынғы құпиясөзді қалдыру үшін бос қалдырыңыз."],
-  "At least 4 characters. Share it with those you invite.": ["Не меньше 4 символов. Передайте его тем, кого приглашаете.", "Кемінде 4 таңба. Оны шақырғандарыңызға беріңіз."],
+  "At least 6 characters. Share it with those you invite.": ["Не меньше 6 символов. Передайте его тем, кого приглашаете.", "Кемінде 6 таңба. Оны шақырғандарыңызға беріңіз."],
   "Enter with password": ["Войти по паролю", "Құпиясөзбен кіру"],
   "Enter": ["Войти", "Кіру"],
   "A withdrawn entry or a cancelled tournament returns the mock payment.": ["При отмене записи или турнира демо-оплата возвращается.", "Жазылудан бас тартқанда немесе турнир тоқтатылғанда демо төлем қайтарылады."],

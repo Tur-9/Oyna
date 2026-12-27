@@ -90,7 +90,7 @@ def fee_option(form, row=None):
 def access_option(form, row=None):
     """The hash to store. A private tournament keeps its password until a new one is given."""
     current = row.access_password if row else ""
-    if not form.get("is_private", bool(current)):
+    if not form.get("is_private", bool(current or form.get("password"))):
         return ""
     if password := form.get("password"):
         return make_password(password)
@@ -245,7 +245,11 @@ class TournamentList(AccountView):
 
     def get(self, request):
         rows = public_rows().filter(ends_at__gt=timezone.now())[:100]
-        return Response([locked_data(row) if row.access_password else data(row) for row in rows])
+        # Private ones go last and by name, so their place in the list says nothing about their dates.
+        hidden = sorted((row for row in rows if row.access_password), key=lambda row: row.name)
+        return Response(
+            [data(row) for row in rows if not row.access_password] + [locked_data(row) for row in hidden]
+        )
 
 
 def roster_players(team):

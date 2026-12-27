@@ -98,7 +98,7 @@ function RequestCard({ row, reviewed }: { row: Tournament; reviewed: () => void 
     <h3><Link className="text-link" to={`/tournaments/${row.id}`}>{row.name}</Link></h3>
     <p>{tf("Organizer: {0}", row.organizer_name)}</p>
     <p>{kind(row)} · {row.facility_name}</p>
-    <p className="muted">{days(row)} · {filled(row)}</p>
+    <p className="muted">{days(row)} · {filled(row)} · {fee(row)}{row.is_private && ` · 🔒 ${t("By password")}`}</p>
     <div className="action-row">
       <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act('approve')}>{t("Approve and reserve days")}</button>
       <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void act('cancel')}>{t("Decline request")}</button>
@@ -225,7 +225,7 @@ function TournamentForm({ saved, existing }: { saved: () => void; existing?: Tou
       <option value="public">{t("Open to everyone")}</option>
       <option value="private">{t("Private, by password")}</option>
     </select>}</Field>
-    {hidden && <Field label={t(existing?.is_private ? "New password" : "Password")} help={existing?.is_private ? "Leave empty to keep the current password." : "At least 4 characters. Share it with those you invite."}>{id => <input id={id} name="password" type="text" autoComplete="off" minLength={4} maxLength={64} required={!existing?.is_private} />}</Field>}
+    {hidden && <Field label={t(existing?.is_private ? "New password" : "Password")} help={existing?.is_private ? "Leave empty to keep the current password." : "At least 6 characters. Share it with those you invite."}>{id => <input id={id} name="password" type="text" autoComplete="off" minLength={6} maxLength={64} required={!existing?.is_private} />}</Field>}
     <button className="button button-primary" type="submit" disabled={!selected || sports.result.status !== 'ready' || mutation.busy}>{t(existing ? "Save changes" : selected?.own ? "Create tournament" : "Request venue approval")}</button>
     {mutation.notice && <p role="status">{mutation.notice}</p>}
     <RequestError error={mutation.error} />
@@ -307,13 +307,17 @@ export function TournamentDetailPage() {
   const mayPlay = session.status === 'authenticated' && session.user.can_play
   const endpoint = `/tournaments/${id}/`
   const { result, retry } = useResource<Tournament>(endpoint)
-  const facility = useResource<Detail>(result.status === 'ready' ? `/facilities/${result.data.facility_id}/` : null)
+  const facility = useResource<Detail>(result.status === 'ready' && !result.data.locked ? `/facilities/${result.data.facility_id}/` : null)
   const [editing, setEditing] = useState(false)
   const mutation = useMutation()
   const [paying, setPaying] = useState<{ action: 'join' | 'join-team'; team?: string } | null>(null)
   async function act(action: string, team?: string, payment?: { outcome: 'success' | 'failure'; amount_kzt: number }) {
     const body = action === 'approve' && result.status === 'ready' ? seen(result.data) : { ...(team && { team_id: team }), ...payment }
-    if (await mutation.submit(endpoint + action + '/', body)) { setPaying(null); retry() }
+    // The page is out of date after these, so it is read again.
+    const failed = ({ code }: { code: string }) => {
+      if (code === 'PRICE_CHANGED' || code === 'PASSWORD_REQUIRED') { setPaying(null); retry() }
+    }
+    if (await mutation.submit(endpoint + action + '/', body, { failed })) { setPaying(null); retry() }
   }
   if (result.status === 'loading') return <Feedback title={t("Loading tournaments…")} />
   if (result.status === 'error') return <Feedback title={t("Could not load tournaments")} error>
@@ -334,7 +338,7 @@ export function TournamentDetailPage() {
     if (row.entry_fee_kzt) setPaying({ action, team })
     else void act(action, team)
   }
-  const paidByMe = row.paid_kzt || row.my_teams?.find(team => team.paid_kzt)?.paid_kzt
+  const paidByMe = row.paid_kzt || row.my_teams?.reduce((sum, team) => sum + team.paid_kzt, 0)
   const upcoming = row.upcoming
   const venue = facility.result.status === 'ready' ? facility.result.data : undefined
   const cover = venue ? venue.photos[0]?.url ?? coverFor(venue) : null
