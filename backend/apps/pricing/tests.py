@@ -1,6 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
 from threading import Barrier
+from unittest.mock import patch
 
+from django.apps import apps
 from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.test import TransactionTestCase
 from rest_framework.test import APITestCase
@@ -8,7 +11,7 @@ from rest_framework.test import APITestCase
 from apps.accounts.models import OwnerStatus, Role, User
 from apps.bookings.models import Booking
 from apps.bookings.tests import make_slot, reserve, venue_fixture
-from apps.facilities.models import SlotClaim
+from apps.facilities.models import Facility, SlotClaim
 from apps.facilities.schedule import iso_utc
 from apps.facilities.test_sprint_2 import client_for, date_at, fixture, mutate
 from apps.matches.models import OpenMatch
@@ -54,6 +57,37 @@ class PricingTests(APITestCase):
         response = self.owner_client.get(self.path + "preview/", {"starts_at": iso_utc(instant)})
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
+
+    def test_peak_hours_cover_the_whole_week_and_can_be_switched_off(self):
+        path = self.path + "peak/"
+        peak = {"enabled": True, "start_minute": 600, "end_minute": 720, "hourly_price_kzt": 12000}
+        self.assertEqual(mutate(self.other_owner, "put", path, peak).status_code, 404)
+        self.assertEqual(mutate(self.owner_client, "put", path, {"enabled": True}).status_code, 400)
+        for price in (11000, 12000):
+            response = mutate(self.owner_client, "put", path, peak | {"hourly_price_kzt": price})
+            self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(RateRule.objects.filter(peak=True, enabled=True).count(), 7)
+        self.assertEqual(RateRule.objects.count(), 7)
+        self.assertEqual(self.preview(self.start)["hourly_price_kzt"], 12000)
+        slot = make_slot(self.venue, self.start)
+        booked = reserve(self.player, slot)
+        self.assertEqual(booked.json()["total_price_kzt"], 12000, booked.content)
+        off = mutate(self.owner_client, "put", path, {"enabled": False})
+        self.assertEqual(off.status_code, 200, off.content)
+        self.assertFalse(RateRule.objects.filter(enabled=True).exists())
+        self.assertEqual(self.preview(self.start)["source"], "BASE")
+
+    def test_demo_peak_price_skips_venues_that_have_their_own_rules(self):
+        seed = import_module("apps.pricing.migrations.0003_demo_peak_prices")
+        with patch.object(seed, "VENUES", ("seeded",)):
+            Facility.objects.filter(pk=self.venue.pk).update(source_slug="seeded")
+            self.add()
+            seed.add_peak_prices(apps, None)
+            self.assertEqual(RateRule.objects.count(), 1)
+            RateRule.objects.all().delete()
+            seed.add_peak_prices(apps, None)
+            seed.add_peak_prices(apps, None)
+        self.assertEqual(RateRule.objects.filter(peak=True, hourly_price_kzt=12000).count(), 7)
 
     def test_a55_owner_boundary_csrf_and_input_validation(self):
         self.assertEqual(self.other_owner.get(self.path).status_code, 404)

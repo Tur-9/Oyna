@@ -1,6 +1,6 @@
 import { localTime, money } from '../../shared/almaty'
 import { t } from '../../shared/i18n'
-import { SlotStatus, SlotTime } from './Calendar'
+import { SlotPrice, SlotStatus, SlotTime } from './Calendar'
 import { slotRun, toggleRun } from './slots'
 import type { Slot } from './types'
 
@@ -24,7 +24,7 @@ export function HourPicker({ slots, picked, pick }: { slots: Slot[]; picked: str
     <div className="slot-grid" role="group" aria-label={t("Published times")}>
       {slots.map(slot => <button key={slot.id} type="button" className="slot-choice" disabled={!slot.bookable}
         aria-pressed={Boolean(chosen?.run.includes(slot))} onClick={() => pick(toggleRun(chosen?.run ?? [], slot))}>
-        <strong><SlotTime slot={slot} /></strong><SlotStatus state={slot.availability} />
+        <strong><SlotTime slot={slot} /></strong><SlotPrice slot={slot} /><SlotStatus state={slot.availability} />
       </button>)}
     </div>
     {chosen && <p role="status"><strong>{localTime(chosen.starts_at)}–{localTime(chosen.ends_at)} · {money(chosen.total_price_kzt)}</strong> · {chosen.minutes} {t("minutes selected.")}</p>}

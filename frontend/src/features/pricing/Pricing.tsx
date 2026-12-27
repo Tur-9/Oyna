@@ -15,7 +15,7 @@ import type { OwnedFacility } from '../facilities/types'
 
 type Rule = {
   id: string; label: string; weekday: number; start_minute: number; end_minute: number
-  hourly_price_kzt: number; priority: number; enabled: boolean
+  hourly_price_kzt: number; priority: number; enabled: boolean; peak?: boolean
   effective_from: string | null; effective_through: string | null
 }
 type Pricing = { hourly_price_kzt: number; rules: Rule[] }
@@ -35,7 +35,7 @@ function WeeklySchedule({ rules, edit }: { rules: Rule[]; edit: (rule: Rule) => 
         <div className="pricing-windows">
           {dayRules.length === 0 && <p className="muted">{t("Base rate")}</p>}
           {dayRules.map(rule => <button className={`pricing-window ${rule.enabled ? '' : 'pricing-disabled'}`} key={rule.id} onClick={() => edit(rule)}>
-            <span><strong>{rule.label}</strong><small>{time(rule.start_minute)}–{time(rule.end_minute)} {t("· Priority")} {rule.priority}{rule.enabled ? '' : ` · ${t("Disabled")}`}</small>
+            <span><strong>{rule.peak ? t(rule.label) : rule.label}</strong><small>{time(rule.start_minute)}–{time(rule.end_minute)} {t("· Priority")} {rule.priority}{rule.enabled ? '' : ` · ${t("Disabled")}`}</small>
               {(rule.effective_from || rule.effective_through) && <small>{rule.effective_from || t("Any start")} → {rule.effective_through || t("No end")}</small>}</span>
             <strong>{hourly(rule.hourly_price_kzt)}</strong>
           </button>)}
@@ -115,7 +115,7 @@ function PricePreview({ endpoint }: { endpoint: string }) {
       <button className="button button-outline" type="submit">{t("Preview rate")}</button>
     </form>
     {query && <ResourcePanel resource={resource} label={t("effective rate")}>{result =>
-      <div className="pricing-result" role="status"><span className="eyebrow">{result.rule?.label ?? (result.source === 'SLOT_OVERRIDE' ? t("Published slot override") : t("Base rate"))}</span><strong>{hourly(result.hourly_price_kzt)}</strong>
+      <div className="pricing-result" role="status"><span className="eyebrow">{(result.rule?.peak ? t(result.rule.label) : result.rule?.label) ?? (result.source === 'SLOT_OVERRIDE' ? t("Published slot override") : t("Base rate"))}</span><strong>{hourly(result.hourly_price_kzt)}</strong>
         {result.total_price_kzt !== null && <p>{money(result.total_price_kzt)} {t("for the published")} {result.duration_minutes}{t("-minute slot")}</p>}</div>
     }</ResourcePanel>}
   </section>

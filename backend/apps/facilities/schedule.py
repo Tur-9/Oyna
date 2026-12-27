@@ -109,12 +109,16 @@ def slot_data(slot, claims, now, rules=None):
             (CLAIM_STATE[claim.kind] for claim in matches), key=STATE_PRIORITY.get, default="AVAILABLE"
         )
     minutes, total = slot_price(slot, rules)
+    rule = None
+    if slot.price_override_kzt is None:
+        _, rule = effective_rate(slot.facility, slot.starts_at.astimezone(ALMATY), rules)
     return {
         "id": str(slot.pk),
         "starts_at": iso_utc(slot.starts_at),
         "ends_at": iso_utc(slot.ends_at),
         "duration_minutes": minutes,
         "total_price_kzt": total,
+        "peak": bool(rule and rule.peak),
         "availability": state,
         "bookable": state == "AVAILABLE",
     }

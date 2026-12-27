@@ -7,7 +7,7 @@ import { calendarDay, money } from '../../shared/almaty'
 import { Feedback, LocationPin } from '../../shared/Feedback'
 import { useResource } from '../../shared/useResource'
 import { BookingSteps } from '../bookings/BookingSteps'
-import { DateControl, SlotStatus, SlotTime } from './Calendar'
+import { DateControl, SlotPrice, SlotStatus, SlotTime } from './Calendar'
 import { DayStrip } from './DayStrip'
 import { VenueRate, VenueRating } from './Facilities'
 import { coverFor, isIllustrative, VenueImage } from '../../shared/VenueImage'
@@ -109,7 +109,7 @@ function Schedule({ id, date }: { id: string; date: string }) {
     {viewOnly ? <RoleNotice /> : <p className="muted">{t("For several hours, tap neighbouring times one after another.")}</p>}
     <div className="slot-grid" aria-label={t("Published times")}>
       {slots.map(slot => <button key={slot.id} type="button" className="slot-choice" disabled={viewOnly || !slot.bookable} aria-pressed={chosen.includes(slot)} onClick={() => select(toggleRun(chosen, slot))}>
-        <strong><SlotTime slot={slot} /></strong><SlotStatus state={slot.availability} />
+        <strong><SlotTime slot={slot} /></strong><SlotPrice slot={slot} /><SlotStatus state={slot.availability} />
       </button>)}
     </div>
     {first && <div className="selection-card" role="status">

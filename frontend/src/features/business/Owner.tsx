@@ -26,6 +26,12 @@ function messageError(error: unknown) {
   return error instanceof ApiError ? error : new ApiError(0, { code: 'ACTION_FAILED', message: 'Check your input and try again.' })
 }
 
+type PeakRule = { peak: boolean; enabled: boolean; start_minute: number; end_minute: number; hourly_price_kzt: number }
+
+// A time input cannot show 24:00.
+const clock = (minutes: number) => [Math.floor(Math.min(minutes, 1439) / 60), Math.min(minutes, 1439) % 60]
+  .map(part => String(part).padStart(2, '0')).join(':')
+
 function FacilityForm({ venue, done, cancel, changed }: {
   venue: OwnedFacility | null; done: (message: string) => void; cancel: () => void; changed: () => void
 }) {
@@ -35,11 +41,25 @@ function FacilityForm({ venue, done, cancel, changed }: {
   const [failure, setFailure] = useState<ApiError | null>(null)
   // Null until a box is touched: the saved choice, or the first sport for a new venue, applies.
   const [picked, setPicked] = useState<number[] | null>(null)
+  const pricing = useResource<{ rules: PeakRule[] }>(venue ? ownerPath + venue.id + '/pricing/' : null)
+  const current = pricing.result.status === 'ready' ? pricing.result.data.rules.find(rule => rule.peak && rule.enabled) : undefined
+  // Null until the box is touched: the saved choice applies.
+  const [peakTouched, setPeak] = useState<boolean | null>(null)
+  const peak = peakTouched ?? Boolean(current)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
     const form = new FormData(event.currentTarget)
     const value = (name: string) => String(form.get(name) ?? '')
+    const minutes = (name: string) => value(name).split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
+    const peakChoice = peak ? {
+      enabled: true, start_minute: minutes('peak_from'), end_minute: minutes('peak_until'), hourly_price_kzt: Number(value('peak_price')),
+    } : { enabled: false }
+    // Sent only when changed, so single days adjusted under Prices survive other edits here.
+    const peakChanged = current
+      ? !peakChoice.enabled || peakChoice.start_minute !== current.start_minute || peakChoice.end_minute !== current.end_minute
+        || peakChoice.hourly_price_kzt !== current.hourly_price_kzt
+      : peakChoice.enabled
     setBusy(true)
     setFailure(null)
     try {
@@ -61,7 +81,12 @@ function FacilityForm({ venue, done, cancel, changed }: {
         // The field is already saved, so a refused photo must not lead to creating it twice.
         try { await uploadPhoto(saved.id, file) } catch { refused = true }
       }
-      done(refused ? 'Field saved, but a photo was not accepted. Open Edit to add it.'
+      let unpriced = false
+      if (peakChanged) {
+        try { await api(ownerPath + saved.id + '/pricing/peak/', { method: 'PUT', body: peakChoice }) } catch { unpriced = true }
+      }
+      done(unpriced ? 'Field saved, but the peak price was not. Open Edit and try again.'
+        : refused ? 'Field saved, but a photo was not accepted. Open Edit to add it.'
         : venue ? 'Facility details saved.'
           : saved.verification_status === 'APPROVED' ? 'Field added to the catalog.' : 'Facility draft created for review.')
     } catch (error) {
@@ -72,7 +97,7 @@ function FacilityForm({ venue, done, cancel, changed }: {
   }
   const lookupError = sports.result.status === 'error'
   const sportOptions = sports.result.status === 'ready' ? sports.result.data : null
-  const ready = sportOptions !== null && options.result.status !== 'loading'
+  const ready = sportOptions !== null && options.result.status !== 'loading' && (!venue || pricing.result.status !== 'loading')
   const demo = options.result.status === 'ready' && options.result.data.demo_booking
   const chosen = picked ?? venue?.sport_ids ?? sportOptions?.slice(0, 1).map(sport => sport.id) ?? []
   const formats = sportOptions?.some(sport => sport.has_formats && chosen.includes(sport.id)) ?? false
@@ -89,6 +114,13 @@ function FacilityForm({ venue, done, cancel, changed }: {
         <Field label={t("Venue name")}>{id => <input id={id} name="name" required maxLength={120} defaultValue={venue?.name} />}</Field>
         <Field label={t("Address")}>{id => <input id={id} name="address" required maxLength={200} defaultValue={venue?.address} />}</Field>
         <Field label={t("Hourly price (₸)")}>{id => <input id={id} name="price" required type="number" min="1" max="2147483647" defaultValue={venue?.hourly_price_kzt} />}</Field>
+        <label className="span-all check-control"><input type="checkbox" checked={peak} disabled={pricing.result.status === 'error'}
+          onChange={event => setPeak(event.target.checked)} /> {t("Different price in peak hours")}</label>
+        {peak && <>
+          <Field label={t("Peak from")}>{id => <input id={id} name="peak_from" type="time" required defaultValue={clock(current?.start_minute ?? 17 * 60)} />}</Field>
+          <Field label={t("Peak until")}>{id => <input id={id} name="peak_until" type="time" required defaultValue={clock(current?.end_minute ?? 22 * 60)} />}</Field>
+          <Field label={t("Peak price per hour (₸)")}>{id => <input id={id} name="peak_price" type="number" required min="1" max="2147483647" defaultValue={current?.hourly_price_kzt} />}</Field>
+        </>}
         <Field label={t("Opening time")}>{id => <input id={id} name="opens" type="time" required defaultValue={venue?.opens_at ?? '09:00'} />}</Field>
         <Field label={t("Closing time")}>{id => <input id={id} name="closes" type="time" required defaultValue={venue?.closes_at ?? '22:00'} />}</Field>
         <div className="span-all">

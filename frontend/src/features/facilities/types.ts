@@ -85,6 +85,7 @@ export type Slot = {
   ends_at: string
   duration_minutes: number
   total_price_kzt: number
+  peak?: boolean
   availability: SlotState
   bookable: boolean
 }

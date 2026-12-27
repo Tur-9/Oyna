@@ -41,6 +41,23 @@ class RateRead(serializers.ModelSerializer):
     class Meta:
         model = RateRule
         exclude = ("facility",)
+        read_only_fields = ("peak",)
+
+
+class PeakInput(StrictSerializer):
+    enabled = serializers.BooleanField()
+    start_minute = serializers.IntegerField(min_value=0, max_value=1439, required=False)
+    end_minute = serializers.IntegerField(min_value=1, max_value=1440, required=False)
+    hourly_price_kzt = serializers.IntegerField(min_value=1, max_value=2_147_483_647, required=False)
+
+    def validate(self, data):
+        if data["enabled"]:
+            missing = {"start_minute", "end_minute", "hourly_price_kzt"} - set(data)
+            if missing:
+                raise serializers.ValidationError({name: ["This field is required."] for name in missing})
+            if data["start_minute"] >= data["end_minute"]:
+                raise serializers.ValidationError({"end_minute": ["End must be after start on the same day."]})
+        return data
 
 
 class PreviewInput(StrictSerializer):
@@ -95,6 +112,41 @@ class RuleView(OwnerView):
                 raise
             raise DomainError(409, "RATE_OVERLAP", "An enabled rule with this priority overlaps.") from exc
         return Response(RateRead(rule).data, status=200 if rule_id else 201)
+
+
+PEAK_LABEL = "Peak hours"
+# Above the default priority of hand-written rules, so peak hours win over them.
+PEAK_PRIORITY = 20
+
+
+class PeakView(OwnerView):
+    """The same peak price on every day of the week, kept as ordinary pricing rules."""
+
+    @transaction.atomic
+    def put(self, request, pk):
+        venue = own_venue(request, pk, lock=True)
+        data = parsed(PeakInput, request.data)
+        existing = {}
+        for rule in venue.rates.filter(peak=True).order_by("enabled"):
+            existing[rule.weekday] = rule  # An enabled one wins over a retired one.
+        venue.rates.filter(peak=True).update(enabled=False)
+        if data.pop("enabled"):
+            try:
+                with transaction.atomic():
+                    for weekday in range(7):
+                        rule = existing.get(weekday) or RateRule(facility=venue, weekday=weekday, peak=True)
+                        for field, value in data.items():
+                            setattr(rule, field, value)
+                        rule.label, rule.priority, rule.enabled = PEAK_LABEL, PEAK_PRIORITY, True
+                        rule.effective_from = rule.effective_through = None
+                        rule.save()
+            except IntegrityError as exc:
+                if getattr(getattr(exc.__cause__, "diag", None), "constraint_name", "") != "rate_no_enabled_tie":
+                    raise
+                raise DomainError(
+                    409, "RATE_OVERLAP", "An enabled rule with this priority overlaps."
+                ) from exc
+        return Response({"rules": RateRead(venue.rates.all(), many=True).data})
 
 
 class PricePreview(OwnerView):
