@@ -5,6 +5,7 @@ from django.utils import timezone
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.accounts.capabilities import require_play
 from apps.accounts.models import Role, User, avatar_url
 from apps.accounts.views import AccountView
 from apps.bookings.views import PlayerView
@@ -152,6 +153,7 @@ class OwnProfile(PlayerView):
 
     @transaction.atomic
     def put(self, request):
+        require_play(request.user)
         data = parsed(ProfileInput, request.data)
         sports = data.pop("sports")
         data["city"] = data.get("city") or home_city()
@@ -184,6 +186,7 @@ class Teams(PublicView):
 class CreateTeam(PlayerView):
     @transaction.atomic
     def post(self, request):
+        require_play(request.user)
         data = parsed(TeamInput, request.data)
         data.setdefault("city", home_city())
         team = Team.objects.create(captain=request.user, **data)
@@ -256,6 +259,7 @@ class TeamRequests(PlayerView):
 class RequestTeamAccess(PlayerView):
     @transaction.atomic
     def post(self, request, pk, kind):
+        require_play(request.user)
         team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=pk, removed_at__isnull=True)
         if kind == RequestKind.INVITATION:
             require_captain(team, request.user.pk)
@@ -312,6 +316,7 @@ class DecideRequest(PlayerView):
             if row.status != RequestState.PENDING:
                 raise DomainError(409, "INVALID_TRANSITION", "This request has already been resolved.")
             if target == RequestState.ACCEPTED:
+                require_play(request.user)
                 if not User.objects.filter(pk=row.player_id, is_active=True, role=Role.PLAYER).exists():
                     raise DomainError(
                         409, "PLAYER_UNAVAILABLE", "This player no longer has an active account."

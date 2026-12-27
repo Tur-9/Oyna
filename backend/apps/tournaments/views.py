@@ -9,6 +9,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.accounts.capabilities import require_play
 from apps.accounts.models import Role
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
@@ -408,6 +409,8 @@ def change_registration(row, user, join):
         raise DomainError(403, "FORBIDDEN", "A player account is required to enter a tournament.")
     if row.by_teams:
         raise DomainError(409, "TEAMS_ONLY", "This tournament is entered by teams. The captain registers the team.")
+    if join:
+        require_play(user)
     require_registration_open(row, join)
     existing = row.entries.filter(player=user)
     if not join:
@@ -429,6 +432,8 @@ def change_team_registration(row, user, team_id, join):
         raise DomainError(403, "CAPTAIN_REQUIRED", "Only this team's captain can manage it.")
     if not row.by_teams:
         raise DomainError(409, "PLAYERS_ONLY", "This tournament is entered by single players.")
+    if join:
+        require_play(user)
     require_registration_open(row, join)
     entry = row.teams.filter(team=team).first()
     if not join:

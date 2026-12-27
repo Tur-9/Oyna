@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -8,23 +7,36 @@ from rest_framework import serializers
 from apps.verification.serializers import parse_application
 from apps.verification.services import submit
 
+from .capabilities import can_book, can_play
 from .models import OwnerStatus, Role, User, avatar_url
 
 
 class UserSerializer(serializers.ModelSerializer):
     can_book = serializers.SerializerMethodField()
+    can_play = serializers.SerializerMethodField()
+    has_history = serializers.SerializerMethodField()
     avatar_url = serializers.SerializerMethodField()
 
     def get_avatar_url(self, user):
         return avatar_url(user.pk)
 
     def get_can_book(self, user):
-        # Demo mode opens booking to every user account.
-        return user.role == Role.PLAYER or (settings.DEMO_BOOKING and user.role != Role.ADMIN)
+        return can_book(user)
+
+    def get_can_play(self, user):
+        return can_play(user)
+
+    def get_has_history(self, user):
+        # Only needed to keep old bookings reachable for an account that can no longer book.
+        from apps.bookings.services import has_records
+
+        return not can_book(user) and has_records(user)
 
     class Meta:
         model = User
-        fields = ("id", "email", "display_name", "role", "owner_status", "organizer_status", "can_book", "avatar_url")
+        fields = (
+            "id", "email", "display_name", "role", "owner_status", "organizer_status", "can_book", "can_play", "has_history", "avatar_url",
+        )
 
 
 class StrictSerializer(serializers.Serializer):

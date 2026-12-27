@@ -4,7 +4,7 @@ from rest_framework.response import Response
 
 from apps.accounts.security import enforce_account_limit
 from apps.accounts.serializers import StrictSerializer
-from apps.bookings.views import BookerView, ReservationInput
+from apps.bookings.views import BookerView, RecordView, ReservationInput
 from apps.facilities.management_api import parsed
 
 from . import demo
@@ -24,7 +24,7 @@ class Checkouts(BookerView):
         return Response(body, status=status)
 
 
-class Checkout(BookerView):
+class Checkout(RecordView):
     def get(self, request, pk):
         return Response(demo.checkout_data(get_object_or_404(demo.owned(request.user.pk), pk=pk)))
 
@@ -38,6 +38,6 @@ class CheckoutPayment(BookerView):
         ))
 
 
-class CheckoutCancel(BookerView):
+class CheckoutCancel(RecordView):
     def post(self, request, pk):
         return Response(demo.abandon(request.user.pk, pk))

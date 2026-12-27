@@ -1,0 +1,100 @@
+from datetime import datetime, time, timedelta
+from uuid import uuid4
+
+from django.test import TransactionTestCase, override_settings
+from rest_framework.test import APIClient
+
+from apps.facilities.models import City, Facility, FacilitySport, Sport, VerificationStatus
+from apps.facilities.schedule import ALMATY, local_today
+
+from .models import OwnerStatus, Role, User
+
+API = "/api/v1/"
+
+
+def account(name, **extra):
+    return User.objects.create_user(f"{name}@example.test", "long-test-password-1", display_name=name, **extra)
+
+
+def client_for(user):
+    client = APIClient()
+    client.force_authenticate(user)
+    return client
+
+
+def post(user, path, body=None):
+    return client_for(user).post(API + path, body or {}, format="json", headers={"Idempotency-Key": uuid4().hex})
+
+
+@override_settings(DEMO_BOOKING=True)
+class RoleRightsTests(TransactionTestCase):
+    def setUp(self):
+        city, _ = City.objects.get_or_create(slug="almaty", defaults={"name": "Almaty"})
+        sport, _ = Sport.objects.get_or_create(slug="football", defaults={"name": "Football"})
+        self.venue = Facility.objects.create(
+            city=city, name="Listed pitch", address="Street 1", source_slug="listed",
+            source_url="https://example.test/", opens_at=None, closes_at=None, hourly_price_kzt=None,
+            verification_status=VerificationStatus.APPROVED,
+        )
+        FacilitySport.objects.create(facility=self.venue, sport=sport)
+        self.player = account("player")
+
+    def slot_id(self, hour=12):
+        day = local_today() + timedelta(days=1)
+        slots = APIClient().get(f"{API}facilities/{self.venue.pk}/availability/", {"date": day}).json()["slots"]
+        wanted = datetime.combine(day, time(hour), ALMATY)
+        return next(s["id"] for s in slots if datetime.fromisoformat(s["starts_at"]) == wanted)
+
+    def organizer(self, name="organizer", **extra):
+        return account(name, role=Role.ORGANIZER, organizer_status=OwnerStatus.APPROVED, **extra)
+
+    def me(self, user):
+        return client_for(user).get(API + "auth/me/").json()
+
+    def test_only_accounts_that_play_may_hold_a_time(self):
+        admin = account("admin", role=Role.ADMIN, is_staff=True)
+        both = self.organizer("both", owner_status=OwnerStatus.APPROVED)
+        late = account("late", organizer_status=OwnerStatus.APPROVED)
+        pending = account("pending", organizer_status=OwnerStatus.PENDING)
+        slot = self.slot_id()
+        for user in (self.organizer(), late, admin):
+            self.assertEqual(post(user, "demo-checkouts/", {"slot_id": slot}).status_code, 403, user.email)
+            self.assertEqual((self.me(user)["can_book"], self.me(user)["can_play"]), (False, False))
+        for user in (self.player, both, pending):
+            self.assertTrue(self.me(user)["can_book"], user.email)
+        self.assertEqual(post(both, "demo-checkouts/", {"slot_id": slot}).status_code, 201)
+
+    def test_organizer_keeps_and_cancels_what_was_booked_before_approval(self):
+        user = account("turned")
+        checkout = post(user, "demo-checkouts/", {"slot_id": self.slot_id(12)}).json()
+        booking = post(user, f"demo-checkouts/{checkout['id']}/pay/", {"method": "DEMO_CARD"}).json()["booking_id"]
+        held = post(user, "demo-checkouts/", {"slot_id": self.slot_id(15)}).json()["id"]
+        User.objects.filter(pk=user.pk).update(organizer_status=OwnerStatus.APPROVED)
+        user.refresh_from_db()
+
+        self.assertTrue(self.me(user)["has_history"])
+        client = client_for(user)
+        self.assertEqual(client.get(API + "bookings/").json()["count"], 1)
+        self.assertEqual(client.get(f"{API}bookings/{booking}/").status_code, 200)
+        self.assertEqual(post(user, f"demo-checkouts/{held}/pay/", {"method": "DEMO_CARD"}).status_code, 403)
+        self.assertEqual(post(user, f"demo-checkouts/{held}/cancel/").json()["state"], "CANCELLED")
+        self.assertEqual(post(user, f"bookings/{booking}/cancel/").json()["status"], "CANCELLED")
+
+    def test_organizer_without_history_has_no_booking_pages(self):
+        user = self.organizer()
+        self.assertFalse(self.me(user)["has_history"])
+        self.assertEqual(client_for(user).get(API + "bookings/").status_code, 403)
+        self.assertEqual(client_for(user).get(API + "me/participations/").status_code, 403)
+
+    def test_organizer_cannot_form_teams_or_share_profiles(self):
+        user = account("turned", organizer_status=OwnerStatus.APPROVED)
+        for response in (
+            post(user, "community/teams/create/", {"name": "Team", "sport": "football"}),
+            client_for(user).put(API + "community/players/me/", {}, format="json"),
+        ):
+            self.assertEqual(response.status_code, 403, response.content)
+
+    def test_players_and_admins_cannot_host_tournaments(self):
+        admin = account("admin", role=Role.ADMIN, is_staff=True)
+        for user in (self.player, admin):
+            self.assertEqual(post(user, "organizer/tournaments/").status_code, 403)

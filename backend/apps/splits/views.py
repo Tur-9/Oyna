@@ -4,6 +4,7 @@ from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
 
+from apps.accounts.capabilities import require_play
 from apps.accounts.models import User, avatar_url
 from apps.accounts.serializers import StrictSerializer
 from apps.bookings.models import Booking, BookingStatus
@@ -120,6 +121,7 @@ class BookingSplit(PlayerView):
         })
 
     def post(self, request, pk):
+        require_play(request.user)
         body, status = create(
             request.user.pk,
             pk,
@@ -136,6 +138,7 @@ class SplitJoin(PlayerView):
         return Response(join_data(linked_booking(code), request.user))
 
     def post(self, request, code):
+        require_play(request.user)
         parsed(Empty, request.data)
         return Response(join_data(accept_link(request.user.pk, code), request.user))
 
@@ -171,6 +174,9 @@ class SplitDetail(PlayerView):
 class SplitAction(PlayerView):
     def post(self, request, pk, invitation):
         data = parsed(Decision if invitation else Simulation, request.data)
+        # Turning an invitation down stays open to everyone; agreeing or paying does not.
+        if data["action"] != "decline":
+            require_play(request.user)
         body, status = change_share(
             request.user.pk,
             pk,
