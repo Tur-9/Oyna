@@ -1,6 +1,11 @@
 // English source phrases map to Russian and Kazakh translations.
 export const translations: Record<string, readonly [string, string]> = {
   "{0} of {1} teams": ["Команд {0} из {1}", "{1} команданың {0}-і"],
+  "Update roster of {0}": ["Обновить состав «{0}»", "«{0}» құрамын жаңарту"],
+  "You are entered with your team.": ["Вы записаны в составе команды.", "Сіз команда құрамында тіркелдіңіз."],
+  "The organizer sees the names of its players.": ["Организатор видит имена её игроков.", "Ұйымдастырушы оның ойыншыларының есімдерін көреді."],
+  "Team tournament entry": ["Запись команды на турнир", "Команданың турнирге тіркелуі"],
+  "Withdraw the team from its tournaments first.": ["Сначала снимите команду с её турниров.", "Алдымен команданы турнирлерінен шығарыңыз."],
   "Who registers": ["Кто записывается", "Кім тіркеледі"],
   "Single players": ["Игроки по одному", "Жеке ойыншылар"],
   "Number of teams": ["Число команд", "Команда саны"],

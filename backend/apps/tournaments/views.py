@@ -167,6 +167,11 @@ class TournamentList(AccountView):
         return Response([data(row) for row in public_rows().filter(ends_at__gt=timezone.now())[:100]])
 
 
+def roster_outdated(entry, team):
+    members = team.memberships.filter(left_at__isnull=True, player__is_active=True)
+    return set(members.values_list("player_id", flat=True)) != set(entry.roster.values_list("player_id", flat=True))
+
+
 class TournamentDetail(AccountView):
     permission_classes = [AllowAny]
 
@@ -189,10 +194,16 @@ class TournamentDetail(AccountView):
             if result["can_manage"]:
                 result["registrants"] = list(row.entries.values_list("player__display_name", flat=True))
             if row.by_teams:
-                registered = set(row.teams.values_list("team_id", flat=True))
+                registered = {entry.team_id: entry for entry in row.teams.all()}
+                mine = Team.objects.filter(Q(sport=row.sport) | Q(pk__in=registered), captain=user)
                 result["my_teams"] = [
-                    {"id": str(team.pk), "name": team.name, "registered": team.pk in registered}
-                    for team in Team.objects.filter(captain=user, sport=row.sport)
+                    {
+                        "id": str(team.pk),
+                        "name": team.name,
+                        "registered": team.pk in registered,
+                        "outdated": team.pk in registered and roster_outdated(registered[team.pk], team),
+                    }
+                    for team in mine
                 ]
         if row.by_teams:
             result["teams"] = [
@@ -229,6 +240,14 @@ def announce_change(row):
     )
 
 
+def tell_roster(row, players):
+    """A captain acts for the players, so each of them hears about it."""
+    notify(
+        players, NoticeKind.TOURNAMENT_TEAM, f"tournament-team:{row.pk}:{uuid4().hex[:8]}", row.name,
+        f"/tournaments/{row.pk}",
+    )
+
+
 def edit(row, user, form):
     if not editable(row):
         raise DomainError(409, "INVALID_STATE", "This tournament can no longer be edited.")
@@ -249,6 +268,7 @@ def edit(row, user, form):
     # Another venue's owner agreed to particular days and a sport, so changing either asks them again.
     redo = moved or (not own and sport.pk != row.sport_id)
     retimed = form["start_time"] != start.time()
+    reformatted = game_format != row.game_format
     row.name, row.description, row.capacity = form["name"], form["description"], form["capacity"]
     row.sport, row.by_teams, row.game_format = sport, by_teams, game_format
     if not redo:
@@ -260,7 +280,7 @@ def edit(row, user, form):
             if row.starts_at <= timezone.now():
                 raise DomainError(409, "DATES_PASSED", "Choose days that have not started yet.")
         row.save()
-        if retimed:
+        if retimed or reformatted:
             announce_change(row)
         return
     if row.claim_id:
@@ -402,23 +422,35 @@ def change_team_registration(row, user, team_id, join):
     if not row.by_teams:
         raise DomainError(409, "PLAYERS_ONLY", "This tournament is entered by single players.")
     require_registration_open(row, join)
-    existing = row.teams.filter(team=team)
+    entry = row.teams.filter(team=team).first()
     if not join:
-        existing.delete()
+        if entry:
+            tell_roster(row, entry.roster.values_list("player_id", flat=True))
+            entry.delete()
         return
-    if existing.exists():
+    players = set(
+        team.memberships.filter(left_at__isnull=True, player__is_active=True).values_list("player_id", flat=True)
+    )
+    if entry:
+        # Registering again brings the roster up to date with the team.
+        current = set(entry.roster.values_list("player_id", flat=True))
+        if row.entries.filter(player_id__in=players - current).exists():
+            raise DomainError(409, "PLAYER_ALREADY_ENTERED", "A player of this team is already registered.")
+        entry.roster.exclude(player_id__in=players).delete()
+        Entry.objects.bulk_create(
+            Entry(tournament=row, player_id=player, team_entry=entry) for player in players - current
+        )
+        tell_roster(row, players ^ current)
         return
     if team.sport_id != row.sport_id:
         raise DomainError(409, "WRONG_SPORT", "The team plays a different sport.")
     if row.teams.count() >= row.capacity:
         raise DomainError(409, "CAPACITY_FULL", "This tournament is full.")
-    players = list(
-        team.memberships.filter(left_at__isnull=True, player__is_active=True).values_list("player_id", flat=True)
-    )
     if row.entries.filter(player_id__in=players).exists():
         raise DomainError(409, "PLAYER_ALREADY_ENTERED", "A player of this team is already registered.")
     entry = TeamEntry.objects.create(tournament=row, team=team)
     Entry.objects.bulk_create(Entry(tournament=row, player_id=player, team_entry=entry) for player in players)
+    tell_roster(row, players)
 
 
 class TournamentAction(AccountView):

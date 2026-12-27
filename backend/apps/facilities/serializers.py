@@ -298,6 +298,10 @@ class FacilityInput(StrictSerializer):
             )
         if "sports" in attrs and len(set(attrs["sports"])) != len(attrs["sports"]):
             raise serializers.ValidationError({"sport_ids": ["Select each sport only once."]})
+        # Formats such as 5v5 describe football pitches only.
+        sports = attrs.get("sports") or (self.instance.sports.all() if self.instance else [])
+        if value("game_formats") and not any(sport.slug in FORMAT_SPORTS for sport in sports):
+            attrs["game_formats"] = []
         return attrs
 
 
