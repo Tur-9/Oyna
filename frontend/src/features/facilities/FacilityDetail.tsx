@@ -13,7 +13,8 @@ import { VenueRate } from './Facilities'
 import { coverFor, isIllustrative, VenueImage } from '../../shared/VenueImage'
 import { DemoNotice } from '../bookings/DemoNotice'
 import { amenityFlags, fieldTypes, surfaces } from './types'
-import type { Calendar, Detail } from './types'
+import { MAX_SLOTS, slotRun } from './slots'
+import type { Slot, Calendar, Detail } from './types'
 
 const MapCanvas = lazy(() => import('./MapCanvas').then(module => ({ default: module.MapCanvas })))
 
@@ -79,28 +80,46 @@ function Characteristics({ venue }: { venue: Detail }) {
   </>
 }
 
+// Tapping next to the run extends it, tapping either end shrinks it, anything else starts over.
+function toggle(chosen: Slot[], slot: Slot): string[] {
+  const ids = chosen.map(item => item.id)
+  if (ids[0] === slot.id) return ids.slice(1)
+  if (ids[ids.length - 1] === slot.id) return ids.slice(0, -1)
+  if (chosen.length && chosen.length < MAX_SLOTS) {
+    if (chosen[chosen.length - 1].ends_at === slot.starts_at) return [...ids, slot.id]
+    if (slot.ends_at === chosen[0].starts_at) return [slot.id, ...ids]
+  }
+  return [slot.id]
+}
+
 function Schedule({ id, date }: { id: string; date: string }) {
   // Polling shows other people's holds and bookings without reloading the page.
   const { result, retry } = useResource<Calendar>(`/facilities/${id}/availability/?date=${encodeURIComponent(date)}`, 5000)
-  const [selected, select] = useState<string | null>(null)
+  const [selected, select] = useState<string[]>([])
   if (result.status === 'loading') return <p className="schedule-notice muted" role="status">{t("Loading times…")}</p>
   if (result.status === 'error') return <Feedback title={t("Schedule unavailable")} error>
     <p>{Object.values(result.error.fields).flat().map(validateMessage).join(' ') || result.error.message}</p>
     <button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   const slots = result.data.slots
-  const selection = slots.find(slot => slot.id === selected && slot.bookable)
+  // Keeps the leading run that is still free, in case someone else takes an hour meanwhile.
+  const chosen = slotRun(slots, selected[0], selected.length)
+  const first = chosen[0]
+  const last = chosen[chosen.length - 1]
+  const hours = chosen.reduce((sum, slot) => sum + slot.duration_minutes, 0)
+  const total = chosen.reduce((sum, slot) => sum + slot.total_price_kzt, 0)
   if (!slots.length) return <p className="schedule-notice muted" role="status">{t("No published times for this date. Try another day.")}</p>
   return <>
+    <p className="muted">{t("For several hours, tap neighbouring times one after another.")}</p>
     <div className="slot-grid" aria-label={t("Published times")}>
-      {slots.map(slot => <button key={slot.id} type="button" className="slot-choice" disabled={!slot.bookable} aria-pressed={selection?.id === slot.id} onClick={() => select(slot.id === selected ? null : slot.id)}>
+      {slots.map(slot => <button key={slot.id} type="button" className="slot-choice" disabled={!slot.bookable} aria-pressed={chosen.includes(slot)} onClick={() => select(toggle(chosen, slot))}>
         <strong><SlotTime slot={slot} /></strong><SlotStatus state={slot.availability} />
       </button>)}
     </div>
-    {selection && <div className="selection-card" role="status">
-      <strong><SlotTime slot={selection} /> · {money(selection.total_price_kzt)}</strong>
-      <p>{selection.duration_minutes} {t("minutes selected.")}</p>
-      <Link className="button button-primary" to={`/facilities/${id}/reserve?date=${date}&slot=${selection.id}`}>{t("Review reservation")}</Link>
+    {first && <div className="selection-card" role="status">
+      <strong><SlotTime slot={{ starts_at: first.starts_at, ends_at: last.ends_at }} /> · {money(total)}</strong>
+      <p>{hours} {t("minutes selected.")}</p>
+      <Link className="button button-primary" to={`/facilities/${id}/reserve?date=${date}&slot=${first.id}${chosen.length > 1 ? `&count=${chosen.length}` : ''}`}>{t("Review reservation")}</Link>
     </div>}
   </>
 }

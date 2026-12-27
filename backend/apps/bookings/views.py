@@ -27,6 +27,8 @@ class PlayerOnly(BasePermission):
 
 class ReservationInput(StrictSerializer):
     slot_id = serializers.UUIDField()
+    # How many back-to-back slots to take, starting with slot_id.
+    slot_count = serializers.IntegerField(required=False, min_value=1, max_value=12)
     expected_total_price_kzt = serializers.IntegerField(required=False, min_value=0, max_value=2**63 - 1)
 
 

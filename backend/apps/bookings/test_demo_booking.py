@@ -111,6 +111,24 @@ class DemoBookingTests(TransactionTestCase):
         self.assertTrue(Booking.objects.get().is_demo)
         self.assertEqual(self.calendar(self.listing)[0]["availability"], "BOOKED")
 
+    def test_several_hours_are_one_booking(self):
+        slots = self.calendar(self.listing)
+        body = {"slot_id": slots[0]["id"], "slot_count": 3, "expected_total_price_kzt": 30000}
+        held = post(client_for(self.player), "demo-checkouts/", body)
+        self.assertEqual(held.status_code, 201, held.content)
+        self.assertEqual(held.json()["amount_kzt"], 30000)
+        self.assertEqual(held.json()["ends_at"], slots[2]["ends_at"])
+        states = [slot["availability"] for slot in self.calendar(self.listing)[:4]]
+        self.assertEqual(states, ["PAYMENT_HOLD"] * 3 + ["AVAILABLE"])
+        # Any range that touches a taken hour is refused.
+        overlap = {"slot_id": slots[2]["id"], "slot_count": 2}
+        self.assertEqual(post(client_for(self.other), "demo-checkouts/", overlap).status_code, 409)
+        self.assertEqual(self.pay(self.player, held.json()["id"]).json()["state"], "PAID")
+        self.assertEqual(Booking.objects.get().claim.ends_at.isoformat()[:16], slots[2]["ends_at"][:16])
+        # The range cannot run past the last hour of the day.
+        late = {"slot_id": slots[-1]["id"], "slot_count": 2}
+        self.assertEqual(post(client_for(self.other), "demo-checkouts/", late).status_code, 409)
+
     def test_failed_payment_releases_the_slot_and_is_stored(self):
         slot = self.calendar(self.listing)[0]
         held = self.checkout(self.player, slot["id"]).json()
