@@ -153,7 +153,6 @@ test('Sprint 4 discovery and match detail render at four widths and in dark mode
     for (const width of [390, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1050 })
       await page.goto('/matches')
-      await page.getByLabel('City', { exact: true }).selectOption('almaty')
       await page.getByLabel('Match date (Almaty)').fill(date)
       await page.getByRole('button', { name: 'Apply filters' }).click()
       await expect(page.getByRole('article').first()).toBeVisible()

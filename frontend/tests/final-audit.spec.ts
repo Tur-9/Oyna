@@ -7,7 +7,7 @@ import { almatyToday, shiftDay } from '../src/shared/almaty'
 
 const widths = [390, 768, 1024, 1440]
 const padel = 'Demo Astana Padel'
-const catalog = '/facilities?sport=padel&city=astana'
+const catalog = '/facilities?q=Astana&sport=padel'
 const output = resolve('../docs/final-audit')
 
 async function ready(page: Page, selector: string) {
@@ -65,17 +65,17 @@ test('final mobile catalog keeps venue results visible and filters accessible by
   await expect(page.getByRole('heading', { name: 'Sports venues', exact: true })).toBeVisible()
   const filters = page.getByRole('button', { name: /Advanced filters/ })
   await expect(filters).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByLabel('City', { exact: true })).toBeHidden()
+  await expect(page.getByLabel('Football format')).toBeHidden()
   await filters.focus()
   await page.keyboard.press('Enter')
   await expect(filters).toHaveAttribute('aria-expanded', 'true')
   await page.keyboard.press('Tab')
-  await expect(page.getByLabel('City', { exact: true })).toBeFocused()
-  await page.getByLabel('City', { exact: true }).selectOption('astana')
+  await expect(page.getByLabel('Football format')).toBeFocused()
   await page.getByLabel('Sport', { exact: true }).selectOption('padel')
+  await page.getByLabel('Search venue').fill('Astana')
   await screenshot(page, 'catalog-filter-panel-390')
   await page.getByRole('button', { name: 'Apply filters' }).click()
-  await expect(page).toHaveURL('/facilities?city=astana&sport=padel')
+  await expect(page).toHaveURL('/facilities?q=Astana&sport=padel')
   await expect(filters).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByRole('region', { name: 'Venue results' })).toBeFocused()
   await expect(page.getByRole('heading', { name: padel })).toBeVisible()
