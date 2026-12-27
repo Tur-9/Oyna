@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.timezone import now as business_now
 
 from apps.bookings.models import Booking
-from apps.bookings.services import booker_lock, snapshot, venue_lock
+from apps.bookings.services import booker_lock, record_lock, snapshot, venue_lock
 from apps.community.friends import invitation, require_friend
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.models import ClaimKind, Facility, Slot, SlotClaim
@@ -199,7 +199,7 @@ def release(participation, now):
 @transaction.atomic
 def leave(player_id, match_id, key):
     lookup, digest = receipt(player_id, "leave_match", key, {"match_id": match_id})
-    booker_lock(player_id)
+    record_lock(player_id)
     if cached := replay(lookup, digest):
         return cached
     match = match_lock(match_id)

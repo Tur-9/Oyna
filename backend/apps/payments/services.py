@@ -7,6 +7,8 @@ from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
+from apps.accounts.capabilities import require_play
+from apps.accounts.models import User
 from apps.bookings.services import confirm_booking, player_lock, reservable_slot
 from apps.facilities.idempotency import fingerprint, request_key
 from apps.facilities.models import ClaimKind, SlotClaim
@@ -43,6 +45,7 @@ def begin(player_id, form, key):
     key = request_key(key)
     digest = fingerprint(form)
     player_lock(player_id)
+    require_play(User.objects.get(pk=player_id))
     previous = Payment.objects.filter(player_id=player_id, key=key).first()
     if previous:
         if previous.fingerprint != digest:
@@ -79,6 +82,7 @@ def begin(player_id, form, key):
 @transaction.atomic
 def launch(payment_id, player_id):
     sandbox_required()
+    require_play(User.objects.get(pk=player_id))
     payment = get_object_or_404(Payment.objects.select_for_update(), pk=payment_id, player_id=player_id)
     if payment.state != PaymentState.PENDING or payment.created_at + LINK_WINDOW <= timezone.now():
         raise DomainError(409, "PAYMENT_CLOSED", "This payment is no longer available.")

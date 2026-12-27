@@ -5,6 +5,7 @@ from django.utils import timezone
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.accounts.capabilities import playing_q, require_play
 from apps.accounts.models import Role, User, avatar_url
 from apps.accounts.views import AccountView
 from apps.bookings.views import PlayerView
@@ -18,7 +19,7 @@ from config.errors import DomainError
 
 from .matching import WEIGHTS, compatibility
 from .models import MemberRole, Membership, MembershipRequest, Profile, RequestKind, RequestState, Team
-from .queries import public_profiles
+from .queries import invitable_profiles, public_profiles
 from .serializers import DecisionInput, DiscoveryInput, EmptyInput, InviteInput, ProfileInput, TeamInput
 
 
@@ -114,7 +115,7 @@ class PublicView(AccountView):
 class Players(PublicView):
     def get(self, request):
         filters = parsed(DiscoveryInput, request.query_params.dict())
-        query = public_profiles().select_related("city", "player").prefetch_related("sports")
+        query = invitable_profiles().select_related("city", "player").prefetch_related("sports")
         return page(request, player_filters(query, filters), profile_data)
 
 
@@ -152,6 +153,7 @@ class OwnProfile(PlayerView):
 
     @transaction.atomic
     def put(self, request):
+        require_play(request.user)
         data = parsed(ProfileInput, request.data)
         sports = data.pop("sports")
         data["city"] = data.get("city") or home_city()
@@ -184,6 +186,7 @@ class Teams(PublicView):
 class CreateTeam(PlayerView):
     @transaction.atomic
     def post(self, request):
+        require_play(request.user)
         data = parsed(TeamInput, request.data)
         data.setdefault("city", home_city())
         team = Team.objects.create(captain=request.user, **data)
@@ -225,6 +228,7 @@ class TeamDetail(PublicView):
 class EditTeam(PlayerView):
     @transaction.atomic
     def put(self, request, pk):
+        require_play(request.user)
         team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=pk, removed_at__isnull=True)
         require_captain(team, request.user.pk)
         form = TeamInput(data=request.data, context={"current_sport": team.sport})
@@ -256,6 +260,7 @@ class TeamRequests(PlayerView):
 class RequestTeamAccess(PlayerView):
     @transaction.atomic
     def post(self, request, pk, kind):
+        require_play(request.user)
         team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=pk, removed_at__isnull=True)
         if kind == RequestKind.INVITATION:
             require_captain(team, request.user.pk)
@@ -266,7 +271,8 @@ class RequestTeamAccess(PlayerView):
             if not team.recruiting:
                 raise DomainError(409, "RECRUITMENT_CLOSED", "This team has closed applications.")
         profiles = team_profiles([player_id])
-        if player_id not in profiles:
+        invited = kind == RequestKind.INVITATION
+        if player_id not in profiles or (invited and not invitable_profiles().filter(pk=player_id).exists()):
             if player_id == request.user.pk:
                 raise DomainError(409, "PUBLIC_PROFILE_REQUIRED", "Publish your profile before applying.")
             raise DomainError(404, "NOT_FOUND", "This player is unavailable for invitations.")
@@ -312,7 +318,8 @@ class DecideRequest(PlayerView):
             if row.status != RequestState.PENDING:
                 raise DomainError(409, "INVALID_TRANSITION", "This request has already been resolved.")
             if target == RequestState.ACCEPTED:
-                if not User.objects.filter(pk=row.player_id, is_active=True, role=Role.PLAYER).exists():
+                require_play(request.user)
+                if not User.objects.filter(pk=row.player_id, is_active=True, role=Role.PLAYER).filter(playing_q()).exists():
                     raise DomainError(
                         409, "PLAYER_UNAVAILABLE", "This player no longer has an active account."
                     )
@@ -371,7 +378,7 @@ class Recommendations(PlayerView):
         filters = parsed(DiscoveryInput, request.query_params.dict())
         unavailable = team.memberships.filter(left_at__isnull=True).values("player_id")
         candidates = player_filters(
-            public_profiles().select_related("city", "player").prefetch_related("sports"), filters
+            invitable_profiles().select_related("city", "player").prefetch_related("sports"), filters
         )
         items = []
         for profile in candidates.exclude(player_id__in=unavailable).exclude(player=request.user):

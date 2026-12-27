@@ -191,10 +191,10 @@ export function App() {
           <nav className="site-nav" aria-label={t("Main navigation")}>
             <NavItem to="/" end icon="home" label={t("Home")} short={t("Home")} />
             <NavItem to="/facilities" icon="venues" label={t("Find a venue")} short={t("Venues")} />
-            <NavItem to="/matches" icon="matches" label={t("Open matches")} short={t("Matches")} />
+            {user?.can_play !== false && <NavItem to="/matches" icon="matches" label={t("Open matches")} short={t("Matches")} />}
             <NavItem to="/tournaments" icon="tournaments" label={t("Tournaments")} short={t("Tournaments")} />
-            <NavItem to="/community" icon="community" label={t("Community")} short={t("Teams")} />
-            {user?.can_book && <NavItem to="/bookings" icon="bookings" label={t("My bookings")} short={t("Bookings")} />}
+            {user?.can_play !== false && <NavItem to="/community" icon="community" label={t("Community")} short={t("Teams")} />}
+            {(user?.can_book || user?.has_history) && <NavItem to="/bookings" icon="bookings" label={t("My bookings")} short={t("Bookings")} />}
             {user?.owner_status && <NavItem to="/owner" icon="workspace" label={t("Workspace")} short={t("Panel")} />}
             {user?.organizer_status && !user.owner_status && <NavItem to="/organizer/tournaments" icon="workspace" label={t("Manage tournaments")} short={t("Panel")} />}
             {user?.role === 'ADMIN' && <NavItem to="/admin" icon="workspace" label={t("Admin")} short={t("Panel")} />}

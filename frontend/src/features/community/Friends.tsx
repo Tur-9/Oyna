@@ -108,5 +108,5 @@ function InviteList({ endpoint, playing }: { endpoint: string; playing: (string 
 
 export function InviteFriends(props: { endpoint: string; playing: (string | null)[] }) {
   const { session } = useSession()
-  return session.status === 'authenticated' && session.user.role === 'PLAYER' ? <InviteList {...props} /> : null
+  return session.status === 'authenticated' && session.user.role === 'PLAYER' && session.user.can_play ? <InviteList {...props} /> : null
 }

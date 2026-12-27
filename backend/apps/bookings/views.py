@@ -17,7 +17,7 @@ from config.errors import DomainError
 
 from .models import Booking, BookingStatus
 from .representation import booking_data
-from .services import can_book, cancel, reserve
+from .services import can_book, cancel, has_records, reserve
 
 
 class PlayerOnly(BasePermission):
@@ -98,7 +98,19 @@ class BookerView(AccountView):
     permission_classes = [Booker]
 
 
-class PlayerBookings(BookerView):
+class RecordHolder(BasePermission):
+    """Who may look at and cancel their own bookings, including ones made before their role changed."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return user.is_authenticated and (can_book(user) or has_records(user))
+
+
+class RecordView(AccountView):
+    permission_classes = [RecordHolder]
+
+
+class PlayerBookings(RecordView):
     def post(self, request):
         if settings.DEMO_BOOKING:
             raise DomainError(409, "PAYMENT_REQUIRED", "Reserve through the demo checkout.")
@@ -114,13 +126,13 @@ class PlayerBookings(BookerView):
         return booking_list(request, query, filters)
 
 
-class PlayerBooking(BookerView):
+class PlayerBooking(RecordView):
     def get(self, request, pk):
         booking = get_object_or_404(player_history(request.user.pk), pk=pk)
         return Response(booking_data(booking, business_now()))
 
 
-class PlayerCancellation(BookerView):
+class PlayerCancellation(RecordView):
     def post(self, request, pk):
         parsed(CancellationInput, request.data)
         booking = get_object_or_404(player_history(request.user.pk), pk=pk)

@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.response import Response
 
+from apps.accounts.capabilities import can_play
 from apps.accounts.models import Role
 from apps.bookings.views import PlayerView
 from apps.facilities.management_api import parsed
@@ -14,7 +15,7 @@ from apps.operations.notifications import notify
 from config.errors import DomainError
 
 from .models import Friendship
-from .queries import public_profiles
+from .queries import invitable_profiles, public_profiles
 from .serializers import EmptyInput
 from .views import abbreviated_player
 
@@ -43,7 +44,7 @@ def require_friend(player_id, friend_id):
         "sender", "recipient"
     ).first()
     friend = None if row is None else row.recipient if row.sender_id == player_id else row.sender
-    if friend is None or not friend.is_active or friend.role != Role.PLAYER:
+    if friend is None or not friend.is_active or friend.role != Role.PLAYER or not can_play(friend):
         raise DomainError(404, "NOT_FRIENDS", "Only a friend can be invited.")
     return friend
 
@@ -87,7 +88,7 @@ class PlayerFriendship(PlayerView):
         actor = request.user.pk
         if pk == actor:
             raise DomainError(409, "OWN_PROFILE", "This is your own profile.")
-        get_object_or_404(public_profiles(), pk=pk)
+        get_object_or_404(invitable_profiles(), pk=pk)
         name = require_published(actor)
         row = between(actor, pk).select_for_update().first()
         created = row is None

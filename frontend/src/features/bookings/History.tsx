@@ -11,6 +11,7 @@ import { useSession } from '../accounts/Session'
 import { BookingPhoto, BookingSkeleton, BookingStatus, BookingTime, CancellationDeadline, periodLabels } from './BookingUI'
 import { DemoNotice } from './DemoNotice'
 import type { Booking, BookingPage, Period } from './types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 export function periodFrom(value: string | null): Period {
   return value === 'completed' || value === 'cancelled' ? value : 'upcoming'
@@ -32,7 +33,8 @@ export function BookingPagination({ params, result }: { params: URLSearchParams;
   </nav>
 }
 
-export function PlayerAccess({ children }: { children: ReactNode }) {
+/** `history` also lets in an account that can no longer book but has earlier records to see or cancel. */
+export function PlayerAccess({ children, history = false }: { children: ReactNode; history?: boolean }) {
   const { session, retry } = useSession()
   const location = useLocation()
   if (session.status === 'loading') return <BookingSkeleton label={t("Checking your session…")} />
@@ -40,7 +42,8 @@ export function PlayerAccess({ children }: { children: ReactNode }) {
     <p>{session.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search }} />
-  if (!session.user.can_book) return <Feedback page title={t("Player account required")} error>
+  if (!session.user.can_book && !(history && session.user.has_history)) return <Feedback page title={t("Player account required")} error>
+    <RoleNotice />
     <Link className="button button-outline" to="/profile">{t("My account")}</Link>
   </Feedback>
   return children
@@ -77,6 +80,7 @@ function BookingCard({ booking }: { booking: Booking }) {
 }
 
 function HistoryContent() {
+  const { session } = useSession()
   const [params] = useSearchParams()
   const period = periodFrom(params.get('period'))
   const query = new URLSearchParams({ period })
@@ -88,6 +92,7 @@ function HistoryContent() {
       <h1>{t("My bookings")}</h1>
       <p className="muted">{t("Review your private and group reservations.")}</p>
     </div>
+    <RoleNotice />
     <nav className="booking-tabs" aria-label={t("Booking history filters")}>
       {(Object.keys(periodLabels) as Period[]).map(item => <Link to={item === 'upcoming' ? '/bookings' : `?period=${item}`} key={item}
         aria-current={period === item ? 'page' : undefined}>{t(periodLabels[item])}</Link>)}
@@ -101,13 +106,13 @@ function HistoryContent() {
       <div className="booking-list">{result.data.results.map(booking => <BookingCard key={booking.id} booking={booking} />)}</div>
       <BookingPagination params={params} result={result.data} />
     </> : <Feedback title={tf("No {0} reservations", (language() === 'en' ? period : t(periodLabels[period])))}>
-      {period === 'upcoming' && <Link to="/facilities" className="button button-primary">{t("Find a venue")}</Link>}
+      {period === 'upcoming' && session.status === 'authenticated' && session.user.can_book && <Link to="/facilities" className="button button-primary">{t("Find a venue")}</Link>}
     </Feedback>)}
   </section>
 }
 
 export function BookingsPage() {
-  return <PlayerAccess><HistoryContent /></PlayerAccess>
+  return <PlayerAccess history><HistoryContent /></PlayerAccess>
 }
 
 function ReservationDetails({ initial, confirmed }: { initial: Booking; confirmed: boolean }) {
@@ -224,5 +229,5 @@ function DetailContent({ id }: { id: string }) {
 
 export function BookingDetailsPage() {
   const { id } = useParams()
-  return <PlayerAccess>{id && <DetailContent key={id} id={id} />}</PlayerAccess>
+  return <PlayerAccess history>{id && <DetailContent key={id} id={id} />}</PlayerAccess>
 }

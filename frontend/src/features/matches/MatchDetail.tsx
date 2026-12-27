@@ -11,13 +11,16 @@ import { PitchPlaces } from './PitchPlaces'
 import { InviteFriends } from '../community/Friends'
 import { Countdown, MatchBadge, MatchCutoff, participationLabels, paymentLabels, SandboxNotice, useMatchClock } from './MatchUI'
 import type { HistoryParticipation, Match, Participation, ResultPage } from './types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 function Detail({ id }: { id: string }) {
   const { session } = useSession()
   const player = session.status === 'authenticated' && session.user.can_book
+  // Someone who can no longer join may still hold a place and need to leave it.
+  const holder = session.status === 'authenticated' && (session.user.can_book || session.user.has_history)
   const location = useLocation()
   const match = useResource<Match>(`/matches/${id}/`, 7000)
-  const mine = useResource<ResultPage<HistoryParticipation>>(player ? `/me/participations/?match_id=${id}` : null, 7000)
+  const mine = useResource<ResultPage<HistoryParticipation>>(holder ? `/me/participations/?match_id=${id}` : null, 7000)
   const now = useMatchClock(match.result.status === 'ready' ? match.result.data.server_now : undefined)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -101,16 +104,17 @@ function Detail({ id }: { id: string }) {
         {data.status === 'OPEN' && <p className="muted">{t("All ten places must be paid before cutoff to confirm the match.")}</p>}
         {data.status === 'EXPIRED' && <p className="muted">{t("The match expired before all ten players paid. Successful mock payments were refunded.")}</p>}
         {entry && <div className="message"><strong>{t(participationLabels[entry.participation_status])}</strong><p>{t("Mock payment ·")} {t(paymentLabels[entry.payment_status])}</p></div>}
-        {active && entry.payment_status === 'PENDING' && beforeCutoff && <Link className="button button-primary" to={`/payments/${entry.payment_id}`}>{t("Continue to mock payment")}</Link>}
+        {player && active && entry.payment_status === 'PENDING' && beforeCutoff && <Link className="button button-primary" to={`/payments/${entry.payment_id}`}>{t("Continue to mock payment")}</Link>}
         {entry?.booking_id && <Link className="button button-primary" to={`/bookings/${entry.booking_id}`}>{t("View group booking")}</Link>}
         {entry?.can_leave && beforeCutoff && <button className="button button-outline" onClick={() => { setError(''); setDialogOpen(true); dialog.current?.showModal() }}>{t("Leave match")}</button>}
-        {player && mine.result.status === 'error' && <button className="button button-outline" onClick={mine.retry}>{t("Retry participation status")}</button>}
+        {holder && mine.result.status === 'error' && <button className="button button-outline" onClick={mine.retry}>{t("Retry participation status")}</button>}
         {canJoin &&
           <button className="button button-primary" onClick={() => act('join')} disabled={pending}>{pending ? t("Holding place…") : t("Join open match")}</button>}
         {!active && beforeCutoff && data.remaining_places === 0 && <p className="message">{t("All places are held.")}</p>}
         {session.status === 'anonymous' && beforeCutoff && data.remaining_places > 0 &&
           <Link className="button button-primary" to="/login" state={{ returnTo: location.pathname }}>{t("Sign in to join")}</Link>}
-        {session.status === 'authenticated' && !player && beforeCutoff && <p className="muted">{t("Use a Player account to join.")}</p>}
+        <RoleNotice />
+        {session.status === 'authenticated' && session.user.can_play && !player && beforeCutoff && <p className="muted">{t("Use a Player account to join.")}</p>}
       </section>
     </div>
     {active && beforeCutoff && data.remaining_places > 0 &&
