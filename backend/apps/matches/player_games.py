@@ -48,7 +48,7 @@ from .models import GameFormat, PlayerGame, PlayerGameInvite, PlayerSeat, SeatSt
 from .notices import ACTIVE_SEATS
 from .roster import roster
 
-BOOKING_FIELDS = {"booking_id", "slot_id", "duration_minutes", "expected_total_price_kzt"}
+BOOKING_FIELDS = {"booking_id", "slot_id", "slot_count", "expected_total_price_kzt"}
 
 class GameFields(StrictSerializer):
     title = serializers.CharField(max_length=100)
@@ -74,14 +74,15 @@ class GameFields(StrictSerializer):
 class GameInput(GameFields):
     booking_id = serializers.UUIDField(required=False)
     slot_id = serializers.UUIDField(required=False)
-    duration_minutes = serializers.ChoiceField(choices=(60, 90, 120), required=False)
+    # Back-to-back published hours starting at the chosen slot, as in a plain reservation.
+    slot_count = serializers.IntegerField(min_value=1, max_value=12, required=False)
     expected_total_price_kzt = serializers.IntegerField(min_value=0, required=False)
 
     def validate(self, attrs):
         if ("booking_id" in attrs) == ("slot_id" in attrs):
             raise serializers.ValidationError("Choose a published slot or your existing reservation.")
-        if "slot_id" in attrs and not {"duration_minutes", "expected_total_price_kzt"} <= set(attrs):
-            raise serializers.ValidationError("Review the duration and price of the published slot.")
+        if "slot_id" in attrs and "expected_total_price_kzt" not in attrs:
+            raise serializers.ValidationError("Review the price of the published time.")
         return attrs
 
 
@@ -438,17 +439,14 @@ class HostedGames(AccountView):
             slot = get_object_or_404(Slot.objects.select_related("facility"), pk=form["slot_id"],
                                          facility__in=Facility.objects.public().filter(is_sample=False),
                                          facility__sports__slug="football")
-            duration = (slot.ends_at - slot.starts_at).total_seconds() / 60
-            if duration != form["duration_minutes"]:
-                raise DomainError(409, "SLOT_CHANGED", "The published slot no longer matches the requested duration.")
             source = {"slot_id": slot.pk, "expected_total_price_kzt": form["expected_total_price_kzt"]}
+            if form.get("slot_count", 1) > 1:
+                source["slot_count"] = form["slot_count"]
             ref = book_field(request.user.pk, source, f"game:{fingerprint(key)}")
         booking = get_object_or_404(
             eligible_bookings().select_for_update(of=("self",), no_key=True), pk=ref, player=request.user,
             claim__facility__sports__slug="football",
         )
-        if lookup and (booking.claim.ends_at - booking.claim.starts_at).total_seconds() / 60 != form["duration_minutes"]:
-            raise DomainError(409, "SLOT_CHANGED", "The published slot no longer matches the requested duration.")
         skipped = BOOKING_FIELDS | set(ACCESS_FIELDS)
         fields = {field: value for field, value in form.items() if field not in skipped}
         access = {name: form[name] for name in ACCESS_FIELDS if name in form}

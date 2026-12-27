@@ -1,4 +1,5 @@
 import { BookingSteps } from './BookingSteps'
+import { MatchLink } from './MatchLink'
 import { language, t, tf } from '../../shared/i18n'
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -191,6 +192,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
         {booking.period === 'upcoming' && booking.type === 'PRIVATE' && <p className="muted">
           {eligible && booking.cancel_until ? <>{t("Cancel until")} <CancellationDeadline timestamp={booking.cancel_until} />.</> : t("The two-hour cancellation deadline has passed.")}
         </p>}
+        <MatchLink booking={booking} />
         <ReviewLink booking={booking} />
         {booking.cancelled_at && <p className="muted">{t("Cancelled on")} <CancellationDeadline timestamp={booking.cancelled_at} />.</p>}
         {eligible && <button type="button" className="button button-danger-outline" onClick={() => {

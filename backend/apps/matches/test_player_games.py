@@ -16,7 +16,7 @@ from apps.bookings.models import Booking
 from apps.bookings.tests import make_slot, reserve
 from apps.community.models import Profile
 from apps.facilities.models import Facility, VerificationStatus
-from apps.facilities.test_sprint_2 import client_for, mutate
+from apps.facilities.test_sprint_2 import client_for, date_at, mutate
 from apps.matches.models import PlayerGame, PlayerSeat
 from apps.payments.models import PaymentAttempt
 
@@ -52,7 +52,7 @@ class FootballGameTests(APITestCase):
     def setUp(self):
         self.actor = client_for(self.host)
         self.payload = {
-            "slot_id": str(self.slot.pk), "title": "Isolated Kaysar football QA", "capacity": 2, "duration_minutes": 90,
+            "slot_id": str(self.slot.pk), "title": "Isolated Kaysar football QA", "capacity": 2,
             "expected_total_price_kzt": 6002, "game_format": "4x4", "field_type": "OUTDOOR",
             "surface": "ARTIFICIAL_GRASS", "skill": "BEGINNER", "comment": "Local test only",
         }
@@ -67,7 +67,7 @@ class FootballGameTests(APITestCase):
         self.assertFalse(original["online_booking"])
         self.assertEqual(self.client.get(f"/api/v1/facilities/{self.directory.pk}/availability/").status_code, 404)
         self.assertTrue(self.client.get(f"/api/v1/facilities/{self.field.pk}/").json()["online_booking"])
-        for change, error in (({"duration_minutes": 60}, "SLOT_CHANGED"),
+        for change, error in (({"slot_count": 2}, "SLOT_CONFLICT"),
                               ({"expected_total_price_kzt": 1}, "PRICE_CHANGED")):
             response = mutate(self.actor, "post", PATH, {**self.payload, **change}, key="wrong")
             self.assertEqual(response.status_code, 409, response.json())
@@ -83,6 +83,28 @@ class FootballGameTests(APITestCase):
         self.assertEqual(game["field_cost_kzt"], 6002)
         self.assertNotIn("player_price_kzt", game)
         self.assertEqual(reserve(client_for(self.players[0]), self.slot).status_code, 409)
+
+    def test_several_hours_are_taken_together_and_a_reservation_opens_one_match(self):
+        first, second = (make_slot(self.field, date_at(hour=hour)) for hour in (14, 15))
+        total = 8002
+        booked = reserve(self.actor, first, key="two-hours", slot_count=2, expected_total_price_kzt=total)
+        self.assertEqual(booked.status_code, 201, booked.json())
+        url = f"/api/v1/bookings/{booked.json()['id']}/"
+        self.assertEqual(
+            (self.actor.get(url).json()["can_open_match"], booked.json()["duration_minutes"]), (True, 120)
+        )
+        game = mutate(self.actor, "post", PATH, {"booking_id": booked.json()["id"], "title": "After", "capacity": 4})
+        self.assertEqual(game.status_code, 201, game.json())
+        self.assertEqual((game.json()["duration_minutes"], Booking.objects.count()), (120, 1))
+        seen = self.actor.get(url).json()
+        self.assertEqual((seen["can_open_match"], seen["player_game_id"]), (False, game.json()["id"]))
+
+    def test_publishing_a_match_can_take_two_hours_at_once(self):
+        first, _ = (make_slot(self.field, date_at(hour=hour)) for hour in (14, 15))
+        game = self.create(slot_id=str(first.pk), slot_count=2, expected_total_price_kzt=8002)
+        self.assertEqual((game["duration_minutes"], game["field_cost_kzt"]), (120, 8002))
+        # Neither hour is offered to anyone else.
+        self.assertEqual(Booking.objects.count(), 1)
 
     def test_invite_approval_reserve_promotion_removal_and_privacy(self):
         # Matches shared by link only were made before private matches had passwords. Their links still work.

@@ -25,7 +25,7 @@ class MatchNoticeAndModerationTests(APITestCase):
 
     def create(self, **changes):
         payload = {
-            "slot_id": str(self.slot.pk), "title": "Evening game", "capacity": 4, "duration_minutes": 90,
+            "slot_id": str(self.slot.pk), "title": "Evening game", "capacity": 4,
             "expected_total_price_kzt": 6002, "game_format": "5x5", **changes,
         }
         response = mutate(client_for(self.host), "post", PATH, payload, key="moderation-game")

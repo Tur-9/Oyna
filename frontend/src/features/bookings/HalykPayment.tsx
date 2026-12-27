@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PaidMatchLink } from './MatchLink'
 import { Link, useParams } from 'react-router-dom'
 import { money } from '../../shared/almaty'
 import { Feedback } from '../../shared/Feedback'
@@ -104,6 +105,7 @@ function Checkout({ id }: { id: string }) {
         <p className="muted">{t("The slot stays protected while the bank checks an unfinished payment.")}</p>
         <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void refresh()}>{t("Check payment status")}</button>
       </>}
+      {payment.booking_id && <PaidMatchLink id={payment.booking_id} />}
       {payment.booking_id && <Link className="button button-outline" to={`/bookings/${payment.booking_id}`}>{t("View reservation")}</Link>}
       <RequestError error={mutation.error} />
       {widgetFailure && <p className="message message-error" role="alert">{t("Could not open the Halyk payment window.")}</p>}

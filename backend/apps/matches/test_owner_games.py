@@ -8,7 +8,7 @@ from apps.bookings.models import Booking, BookingStatus
 from apps.bookings.owner import statistics
 from apps.bookings.tests import make_slot, venue_fixture
 from apps.facilities.models import SlotClaim
-from apps.facilities.test_sprint_2 import client_for, fixture, mutate
+from apps.facilities.test_sprint_2 import client_for, date_at, fixture, mutate
 
 from .models import PlayerGame
 
@@ -43,6 +43,12 @@ class OwnerGameTests(APITestCase):
         response = self.open(**changes)
         self.assertEqual(response.status_code, 201, response.json())
         return response.json()
+
+    def test_owner_takes_several_hours_at_once(self):
+        first, second = (make_slot(self.venue, date_at(hour=hour)) for hour in (14, 15))
+        game = self.game(slot_id=str(first.pk), slot_count=2, expected_total_price_kzt=2 * 9999)
+        self.assertEqual(game["duration_minutes"], 120)
+        self.assertEqual(book(self.player_client, second).status_code, 409)
 
     def action(self, client, game, action, data=None):
         return mutate(client, "post", f"/api/v1/player-games/{game['id']}/{action}/", data or {})
@@ -122,7 +128,7 @@ class OwnerGameTests(APITestCase):
         organizer = User.objects.create_user("org@example.test", role=Role.ORGANIZER)
         client = client_for(organizer)
         response = mutate(client, "post", HOSTED, {
-            "slot_id": str(self.slot.pk), "duration_minutes": 60, "expected_total_price_kzt": 9999,
+            "slot_id": str(self.slot.pk), "expected_total_price_kzt": 9999,
             "title": "Organized", "capacity": 4,
         }, key="o-1")
         self.assertEqual(response.status_code, 201, response.json())
@@ -138,7 +144,7 @@ class OwnerGameTests(APITestCase):
         field = venue_fixture(other, self.city, self.sport, "Other field")
         slot = make_slot(field)
         response = mutate(self.owner_client, "post", HOSTED, {
-            "slot_id": str(slot.pk), "duration_minutes": 60, "expected_total_price_kzt": 9999,
+            "slot_id": str(slot.pk), "expected_total_price_kzt": 9999,
             "title": "Away match", "capacity": 4,
         }, key="away-1")
         self.assertEqual(response.status_code, 201, response.json())

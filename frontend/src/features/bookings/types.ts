@@ -24,6 +24,9 @@ export type Booking = {
   created_at: string
   cancelled_at: string | null
   facility: BookingVenue
+  // Only on the player's own reservations.
+  player_game_id?: string | null
+  can_open_match?: boolean
 }
 export type OwnerBooking = Booking & {
   player_display_name: string | null
