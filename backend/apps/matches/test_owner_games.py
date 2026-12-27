@@ -49,7 +49,7 @@ class OwnerGameTests(APITestCase):
 
     def test_owner_takes_the_time_without_paying_and_players_join(self):
         game = self.game()
-        self.assertEqual((game["player_price_kzt"], game["player_count"], game["free_count"]), (3333, 1, 2))
+        self.assertEqual((game["player_count"], game["free_count"]), (1, 2))
         self.assertTrue(game["own_venue"])
         booking = Booking.objects.get()
         self.assertEqual((booking.player_id, booking.is_demo), (self.owner.pk, False))
@@ -60,8 +60,8 @@ class OwnerGameTests(APITestCase):
         self.assertEqual(self.action(self.player_client, game, "join").status_code, 200)
 
     def test_owner_who_does_not_play_leaves_every_place_to_players(self):
-        game = self.game(host_plays=False, free=True, capacity=2)
-        self.assertEqual((game["player_price_kzt"], game["player_count"], game["free_count"]), (0, 0, 2))
+        game = self.game(host_plays=False, capacity=2)
+        self.assertEqual((game["player_count"], game["free_count"]), (0, 2))
         self.assertEqual(game["players"], [])
         other = client_for(User.objects.create_user("second@example.test"))
         for client in (self.player_client, other):
@@ -100,13 +100,12 @@ class OwnerGameTests(APITestCase):
         analytics = self.owner_client.get("/api/v1/owner/analytics/").json()
         self.assertEqual(analytics["bookings"]["booking_value"], 0)
 
-    def test_price_stays_the_share_or_nothing_after_editing(self):
+    def test_places_stay_free_after_editing(self):
         game = self.game()
         url = f"/api/v1/player-games/{game['id']}/"
-        edited = mutate(self.owner_client, "patch", url, {"player_price_kzt": 9999, "capacity": 9})
-        self.assertEqual(edited.json()["player_price_kzt"], 1111, edited.json())
+        edited = mutate(self.owner_client, "patch", url, {"capacity": 9})
+        self.assertEqual(edited.json()["capacity"], 9, edited.json())
         self.assertEqual(self.action(self.player_client, game, "join").status_code, 200)
-        self.assertEqual(mutate(self.owner_client, "patch", url, {"capacity": 3}).status_code, 409)
 
     def test_own_match_is_not_listed_with_paid_bookings(self):
         owner = User.objects.create_user("both@example.test", owner_status=OwnerStatus.APPROVED)

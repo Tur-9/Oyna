@@ -16,7 +16,6 @@ export const formats = ['3x3', '4x4', '5x5', '6x6', '7x7', '11x11']
 export const fieldTypes = { INDOOR: 'Indoor', OUTDOOR: 'Outdoor' }
 export const surfaces = { ARTIFICIAL_GRASS: 'Artificial grass', NATURAL_GRASS: 'Natural grass', HARD_COURT: 'Hard court' }
 export const levels = { ANY: 'Any skill level', BEGINNER: 'Beginner', INTERMEDIATE: 'Intermediate', ADVANCED: 'Advanced' }
-export const paymentMethods = { CASH: 'Cash', TRANSFER: 'Bank transfer', ONLINE: 'Online (mock payment)' }
 
 export type SeatStatus = 'CONFIRMED' | 'PENDING' | 'RESERVE' | 'REMOVED' | 'LEFT'
 export type JoinAction = 'JOIN' | 'RESERVE' | 'REQUEST' | 'REQUEST_RESERVE'
@@ -57,11 +56,7 @@ export type Game = {
   require_approval: boolean
   reserve_capacity: number
   reserve_count: number
-  payment_method: keyof typeof paymentMethods
-  automatic_split: boolean
   field_cost_kzt: number
-  player_price_kzt: number
-  host_share_kzt: number | null
   signup_deadline: string | null
   cancellation_deadline: string | null
   comment: string
@@ -99,14 +94,12 @@ function formDeadline(raw: FormDataEntryValue | null) {
   return utcFromLocal(day, time)
 }
 
-function matchFields(fields: FormData, capacity: number, automatic: boolean) {
+function matchFields(fields: FormData, capacity: number) {
   return {
     title: String(fields.get('title') ?? '').trim(), capacity, game_format: String(fields.get('game_format')),
     field_type: String(fields.get('field_type')), surface: String(fields.get('surface')), skill: String(fields.get('skill')),
     competitive: fields.get('game_type') === 'competitive', invite_only: fields.get('privacy') === 'invite',
     require_approval: fields.has('require_approval'), reserve_capacity: Number(fields.get('reserve_capacity')),
-    payment_method: String(fields.get('payment_method')), automatic_split: automatic,
-    player_price_kzt: automatic ? 0 : Number(fields.get('player_price_kzt')),
     signup_deadline: formDeadline(fields.get('signup_deadline')),
     cancellation_deadline: formDeadline(fields.get('cancellation_deadline')),
     comment: String(fields.get('comment') ?? '').trim(),
@@ -128,7 +121,6 @@ function optionsLabel(options: Record<string, string>, value: string) {
 
 function ReviewCard({ review, demoBooking }: { review: MatchReview; demoBooking: boolean }) {
   const { fields, total } = review
-  const stake = fields.automatic_split ? Math.floor(total / fields.capacity) : fields.player_price_kzt
   return <div className="game-review">
     <h3>{fields.title}</h3>
     <p>{[fields.game_format, t(fields.competitive ? "Competitive" : "Friendly"), optionsLabel(fieldTypes, fields.field_type),
@@ -139,8 +131,7 @@ function ReviewCard({ review, demoBooking }: { review: MatchReview; demoBooking:
       <div><dt>{t("Reserve players")}</dt><dd>{fields.reserve_capacity}</dd></div>
       <div><dt>{t("Visibility")}</dt><dd>{t(fields.invite_only ? "Invitation link only" : "Public")}</dd></div>
       <div><dt>{t("Venue cost")}</dt><dd>{money(total)}</dd></div>
-      <div><dt>{t("Per player")}</dt><dd>{money(stake)} · {optionsLabel(paymentMethods, fields.payment_method)}</dd></div>
-      {fields.automatic_split && <div><dt>{t("Host share")}</dt><dd>{money(total - stake * (fields.capacity - 1))}</dd></div>}
+      <div><dt>{t("Per player")}</dt><dd>{t("Free")}</dd></div>
       <div><dt>{t("Signup deadline (Almaty)")}</dt><dd>{fields.signup_deadline ? dateTime(fields.signup_deadline) : t("At kickoff")}</dd></div>
       <div><dt>{t("Participation cancellation deadline (Almaty)")}</dt><dd>{fields.cancellation_deadline ? dateTime(fields.cancellation_deadline) : t("At kickoff")}</dd></div>
     </dl>
@@ -152,8 +143,8 @@ function ReviewCard({ review, demoBooking }: { review: MatchReview; demoBooking:
   </div>
 }
 
-export function PlayerGameForm({ game, bookings = [], saved, mockPayments = true, demoBooking = false }: {
-  game?: Game; bookings?: ReservationChoice[]; saved?: () => void; mockPayments?: boolean; demoBooking?: boolean
+export function PlayerGameForm({ game, bookings = [], saved, demoBooking = false }: {
+  game?: Game; bookings?: ReservationChoice[]; saved?: () => void; demoBooking?: boolean
 }) {
   const navigate = useNavigate()
   const [booking, selectBooking] = useState('')
@@ -162,7 +153,6 @@ export function PlayerGameForm({ game, bookings = [], saved, mockPayments = true
   const [duration, setDuration] = useState(60)
   const [slotId, selectSlot] = useState('')
   const [capacity, setCapacity] = useState(game?.capacity ?? 10)
-  const [automatic, setAutomatic] = useState(game?.automatic_split ?? true)
   // Nothing was paid for the owner's own field, so there is no cost to split.
   const ownVenue = game?.own_venue ?? false
   const formNode = useRef<HTMLFormElement>(null)
@@ -177,13 +167,12 @@ export function PlayerGameForm({ game, bookings = [], saved, mockPayments = true
   const selectedVenue = venues.result.status === 'ready' ? venues.result.data.results.find(item => item.id === facility) : undefined
   const total = game?.field_cost_kzt ?? existing?.total_price_kzt ?? slot?.total_price_kzt
   const starts = game?.starts_at ?? existing?.starts_at ?? slot?.starts_at
-  const share = total !== undefined && capacity >= 2 ? Math.floor(total / capacity) : null
   const mutation = useMutation()
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
-    const fields = matchFields(new FormData(form), capacity, automatic)
+    const fields = matchFields(new FormData(form), capacity)
     if (game) {
       if (await mutation.submit<Game>(`/player-games/${game.id}/`, fields, { method: 'PATCH' })) {
         markSaved(form)
@@ -276,27 +265,12 @@ export function PlayerGameForm({ game, bookings = [], saved, mockPayments = true
     <Group title="Cost and deadlines">
       {total !== undefined && !ownVenue && <p>{t("Venue cost")} <strong>{money(total)}</strong></p>}
       <div className="game-form-grid">
-        <Field label={t("Payment method")}>{id => <select id={id} name="payment_method" defaultValue={game?.payment_method ?? (mockPayments ? 'ONLINE' : 'CASH')}>
-          <option value="CASH">{t(paymentMethods.CASH)}</option>
-          <option value="TRANSFER">{t(paymentMethods.TRANSFER)}</option>
-          <option value="ONLINE" disabled={!mockPayments}>{t(paymentMethods.ONLINE)}</option>
-        </select>}</Field>
-        {!automatic && !ownVenue && <Field label={t("Price per player (₸)")}>{id => <input id={id} name="player_price_kzt" type="number"
-          min={0} max={total} defaultValue={game?.player_price_kzt ?? 0} required />}</Field>}
-        {ownVenue && share !== null && <Field label={t("Price for players")}>{id => <select id={id} name="player_price_kzt"
-          defaultValue={game?.player_price_kzt ? share : 0}>
-          <option value={share}>{tf("Usual price per place: {0}", money(share))}</option><option value={0}>{t("Free")}</option>
-        </select>}</Field>}
         <Field label={t("Signup deadline (Almaty)")}>{id => <input id={id} name="signup_deadline" type="datetime-local"
           max={dateTimeLocal(starts) || undefined} defaultValue={dateTimeLocal(game?.signup_deadline)} />}</Field>
         <Field label={t("Participation cancellation deadline (Almaty)")}>{id => <input id={id} name="cancellation_deadline" type="datetime-local"
           max={dateTimeLocal(starts) || undefined} defaultValue={dateTimeLocal(game?.cancellation_deadline)} />}</Field>
       </div>
-      {!ownVenue && <label className="game-checkbox"><input type="checkbox" checked={automatic} onChange={event => setAutomatic(event.currentTarget.checked)} /> {t("Split the venue cost automatically")}</label>}
-      {automatic && share !== null && total !== undefined &&
-        <p>{t("Per player")} <strong>{money(share)}</strong> · {t("Host share")} <strong>{money(total - share * (capacity - 1))}</strong></p>}
-      <p className="muted">{t("Cash and transfers are arranged with the host. Oyna does not collect them.")}</p>
-      <p className="muted">{t("Online places are paid with a mock payment. No real money is charged.")}</p>
+      <p className="muted">{t("Players join for free. The match creator pays for the field.")}</p>
       <p className="muted">{t("Registration closes when all places are filled, at the deadline, or at kickoff.")}</p>
     </Group>
     {!review && <RequestError error={mutation.error} />}

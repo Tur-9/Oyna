@@ -158,5 +158,3 @@
 .player-dot.is-taken { background: var(--lime); border-color: var(--lime); }
 .player-dot img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: 50%; }
 .owner-match-form { margin-top: var(--space-5); max-width: 720px; padding: clamp(var(--space-5), 2.2vw, var(--space-7)); }
-.owner-match-price { border: 0; padding: 0; margin: 0; }
-.owner-match-price legend { font-weight: 600; margin-bottom: var(--space-2); }
