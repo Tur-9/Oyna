@@ -68,7 +68,9 @@ export function DiscoveryPage() {
       <Photo name="cage" className="photo-head-image" priority />
       <div className="photo-head-copy"><h1>{t("Open matches")}</h1>
         <p>{t("Find a football match and reserve a place for yourself.")}</p>
-        {(player || session.status === 'anonymous') && <Link className="button button-outline" to="/player-games/host">{t("Host a match")}</Link>}</div>
+        {(player || session.status === 'anonymous') && <Link className="button button-outline host-match" to="/player-games/host">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          {t("Host a match")}</Link>}</div>
     </header>
     <RoleNotice />
     <SandboxNotice />

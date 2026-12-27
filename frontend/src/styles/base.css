@@ -52,6 +52,20 @@ strong { font-weight: 600; }
 .photo-head .button { justify-self: start; }
 .photo-head .button-outline { color: var(--chalk); border-color: var(--chalk); }
 .photo-head .button-outline:hover { color: var(--night-green); background: var(--chalk); }
+/* Phones keep the quiet outline button. Wider screens give it the brand colour, so it reads as the page's main action. */
+.host-match svg { display: none; }
+@media (min-width: 769px) {
+  .photo-head .host-match { min-height: 56px; padding-inline: var(--space-6) var(--space-7); font-size: var(--text-l); color: var(--night); background: var(--lime); border-color: var(--lime); box-shadow: 0 10px 30px var(--night-a45); }
+  .photo-head .host-match:hover { color: var(--night); background: var(--lime-hover); border-color: var(--lime-hover); }
+  .photo-head .host-match:active { background: var(--lime-press); border-color: var(--lime-press); }
+  .host-match svg { display: block; }
+}
+/* Beside the description, the button sits under the title: heading first, then the action. */
+@media (min-width: 901px) {
+  .photo-head-matches .photo-head-copy:has(> .host-match) h1 { grid-area: 1 / 1; }
+  .photo-head-matches .photo-head-copy:has(> .host-match) > p { grid-area: 1 / 2 / span 2; align-self: end; }
+  .photo-head-matches .host-match { grid-area: 2 / 1; margin-top: var(--space-2); }
+}
 .photo-head-catalog .photo-head-image { object-position: 50% 40%; }
 .photo-head-matches .photo-head-image { object-position: 50% 78%; }
 .photo-head-court5 .photo-head-image { object-position: 50% 45%; }

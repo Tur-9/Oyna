@@ -10,7 +10,7 @@ Oyna is an academic sports venue and community platform for Kazakhstan. Players 
 - **Find players and teams** with profiles, invitations, applications and explainable compatibility scores.
 - **Manage facilities** with schedules, flexible tariffs, analytics and CSV export.
 - **Review completed bookings** and track booking, payment and community activity in the notification center.
-- **Use the platform in English, Russian or Kazakh**, with light and dark themes.
+- **Use the platform in English, Russian or Kazakh**, on a dark interface.
 
 ## Demo booking mode
 

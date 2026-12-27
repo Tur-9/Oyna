@@ -194,7 +194,7 @@ export function FacilityDetailPage() {
       <div className="detail-flow">
         <section className="surface detail-panel">
           <h2>{t("About the venue")}</h2>
-          <p className="muted preserve-lines">{venue.description || t("A venue description has not been provided.")}</p>
+          <p className="muted preserve-lines">{t(venue.description || "A venue description has not been provided.")}</p>
           <Characteristics venue={venue} />
           <h3>{t("Amenities")}</h3>
           {venue.amenities.length
