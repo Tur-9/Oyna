@@ -36,6 +36,8 @@ const statuses = {
 } as const
 
 function days(row: Tournament) {
+  // Tournaments created before whole-day booking last a single slot, so their time still matters.
+  if (Date.parse(row.ends_at) - Date.parse(row.starts_at) <= 3 * 3600_000) return dateTime(row.starts_at)
   const first = dateTime(row.starts_at, { dateStyle: 'medium' })
   const last = dateTime(row.ends_at, { dateStyle: 'medium' })
   return first === last ? first : `${first} – ${last}`

@@ -19,7 +19,7 @@ from apps.verification.services import decide, facility_changed
 from config.errors import DomainError
 
 from .autoslots import resync, sync_day
-from .models import Facility, VerificationStatus
+from .models import ClaimKind, Facility, VerificationStatus
 from .schedule import ALMATY, active_claims, calendar_data
 from .scheduling_service import (
     change_slot,
@@ -121,6 +121,9 @@ class OwnerFacility(OwnerView):
             for field, value in edits.items():
                 setattr(venue, field, value)
             if {"opens_at", "closes_at"} & edits.keys():
+                # A tournament holds the hours in force when it was approved, so wider hours would reopen its days.
+                if active_claims(venue.pk).filter(kind=ClaimKind.TOURNAMENT, ends_at__gt=now).exists():
+                    raise slot_conflict("Working hours cannot change while a tournament is booked.")
                 for slot in venue.slots.filter(starts_at__gt=now, is_published=True, generated=False):
                     if (
                         slot.starts_at.astimezone(ALMATY).time() < venue.opens_at

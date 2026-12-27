@@ -185,3 +185,10 @@ class VenueQa(APITestCase):
         self.venue.save(update_fields=["closed_dates"])
         self.assertEqual(mutate(owner, "post", route, self.dto("Closed")).status_code, 409)
         self.assertFalse(Tournament.objects.exists())
+
+    def test_booked_tournament_locks_working_hours(self):
+        owner = client_for(self.owner)
+        created = mutate(owner, "post", "/api/v1/organizer/tournaments/", self.dto("Locked"))
+        self.assertEqual(created.status_code, 201)
+        url = f"/api/v1/owner/facilities/{self.venue.pk}/"
+        self.assertEqual(mutate(owner, "patch", url, {"opens_at": "06:00"}).status_code, 409)

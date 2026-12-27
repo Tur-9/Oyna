@@ -1,5 +1,6 @@
 // English source phrases map to Russian and Kazakh translations.
 export const translations: Record<string, readonly [string, string]> = {
+  "Working hours cannot change while a tournament is booked.": ["Нельзя менять часы работы, пока на площадке забронирован турнир.", "Турнир брондалып тұрғанда жұмыс уақытын өзгертуге болмайды."],
   "Your tournament is public after the venue owner approves the days.": ["Турнир появится в каталоге после подтверждения дней владельцем площадки.", "Турнир алаң иесі күндерді растағаннан кейін каталогта пайда болады."],
   "No verified venues accept tournaments yet.": ["Пока нет проверенных площадок, принимающих турниры.", "Турнир қабылдайтын расталған алаңдар әзірге жоқ."],
   "Approve and reserve days": ["Подтвердить и забронировать дни", "Күндерді растау және брондау"],

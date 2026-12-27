@@ -22,6 +22,7 @@ from apps.facilities.scheduling_service import (
     save_interval,
     slot_conflict,
 )
+from apps.payments.holds import release_expired_holds
 from config.errors import DomainError
 
 from .models import Entry, Tournament, TournamentState
@@ -160,8 +161,12 @@ class OrganizerTournaments(AccountView):
         host_only(request.user, verified=True)
         form = parsed(TournamentInput, request.data)
         venue = get_object_or_404(host_venues(), pk=form["venue_id"])
-        owner = owner_lock(venue.owner_id)
-        venue = facility_lock(owner.pk, venue.pk)
+        # Only an owner publishing at once needs the venue locked. A request is checked again on approval,
+        # and locking another owner's row here could deadlock two owners requesting each other's venues.
+        if request.user.is_venue_owner and venue.owner_id == request.user.pk:
+            venue = facility_lock(owner_lock(request.user.pk).pk, venue.pk)
+        else:
+            release_expired_holds(venue.pk)
         starts_at, ends_at = whole_days(venue, form["start_date"], form["end_date"])
         require_free(venue, starts_at, ends_at)
         sport = get_object_or_404(venue.sports, slug=form["sport"])
