@@ -65,6 +65,11 @@ def sport_options(form, sport, row=None):
     return by_teams, game_format
 
 
+def min_players(row):
+    """A football team needs enough players to fill the pitch: 5 for 5x5, 11 for 11x11."""
+    return int(row.game_format.split("x")[0]) if row.by_teams and row.game_format else 0
+
+
 def taken(row):
     """How much of the capacity is used: teams or single players."""
     return row.teams.count() if row.by_teams else row.entries.count()
@@ -133,7 +138,7 @@ def data(row):
         "description": row.description,
         "capacity": row.capacity,
         "entry_count": taken(row) if count is None else count,
-        "by_teams": row.by_teams,
+        "by_teams": row.by_teams, "min_players": min_players(row),
         "game_format": row.game_format,
         "state": row.state,
         "starts_at": iso_utc(row.starts_at),
@@ -206,10 +211,13 @@ class TournamentDetail(AccountView):
                     for team in mine
                 ]
         if row.by_teams:
-            result["teams"] = [
-                {"id": str(entry.team_id), "name": entry.team.name, "player_count": entry.players}
-                for entry in row.teams.select_related("team").annotate(players=Count("roster"))
-            ]
+            result["teams"] = []
+            for entry in row.teams.select_related("team").annotate(players=Count("roster")):
+                team = {"id": str(entry.team_id), "name": entry.team.name, "player_count": entry.players}
+                # Only those who can act on a short roster are told about it.
+                if user.is_authenticated and user.pk in (row.organizer_id, entry.team.captain_id):
+                    team["missing"] = max(min_players(row) - entry.players, 0)
+                result["teams"].append(team)
         return Response(result)
 
     @transaction.atomic
@@ -448,6 +456,8 @@ def change_team_registration(row, user, team_id, join):
         raise DomainError(409, "CAPACITY_FULL", "This tournament is full.")
     if row.entries.filter(player_id__in=players).exists():
         raise DomainError(409, "PLAYER_ALREADY_ENTERED", "A player of this team is already registered.")
+    if len(players) < min_players(row):
+        raise DomainError(409, "ROSTER_TOO_SMALL", "The team has too few players for this format.")
     entry = TeamEntry.objects.create(tournament=row, team=team)
     Entry.objects.bulk_create(Entry(tournament=row, player_id=player, team_entry=entry) for player in players)
     tell_roster(row, players)

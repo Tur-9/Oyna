@@ -31,8 +31,9 @@ type Tournament = {
   capacity: number
   entry_count: number
   by_teams: boolean
+  min_players: number
   game_format: string
-  teams?: { id: string; name: string; player_count: number }[]
+  teams?: { id: string; name: string; player_count: number; missing?: number }[]
   my_teams?: { id: string; name: string; registered: boolean; outdated: boolean }[]
   joined?: boolean
   can_manage?: boolean
@@ -334,8 +335,9 @@ export function TournamentDetailPage() {
         {row.by_teams && <section className="surface tournament-block">
           <h2>{t("Teams")}</h2>
           {row.teams?.length
-            ? <ul className="amenities">{row.teams.map(team => <li key={team.id}><Link className="text-link" to={`/community/teams/${team.id}`}>{team.name}</Link> · {tf("Players: {0}", team.player_count)}</li>)}</ul>
+            ? <ul className="amenities">{row.teams.map(team => <li key={team.id}><Link className="text-link" to={`/community/teams/${team.id}`}>{team.name}</Link> · {tf("Players: {0}", team.player_count)}{Boolean(team.missing) && <> · <strong>{tf("Short of players: {0}", team.missing ?? 0)}</strong></>}</li>)}</ul>
             : <p className="muted">{t("No teams have registered yet.")}</p>}
+          {row.min_players > 0 && <p className="muted">{tf("Minimum players in a team: {0}", row.min_players)}</p>}
           <p className="muted">{t("The team captain registers the whole team.")} {t("The organizer sees the names of its players.")}</p>
         </section>}
         {venue && <TournamentVenue venue={venue} />}

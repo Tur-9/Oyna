@@ -302,13 +302,14 @@ class VenueQa(APITestCase):
 
     def test_captain_registers_a_team_and_no_player_is_in_twice(self):
         owner, captain, rival = client_for(self.owner), client_for(self.player), client_for(self.other)
-        dto = {**self.dto("League", capacity=2), "by_teams": True, "game_format": "5x5"}
+        dto = {**self.dto("League", capacity=2), "by_teams": True, "game_format": "3x3"}
         created = mutate(owner, "post", "/api/v1/organizer/tournaments/", dto)
-        self.assertEqual((created.status_code, created.json()["game_format"]), (201, "5x5"))
+        self.assertEqual((created.status_code, created.json()["game_format"]), (201, "3x3"))
         path = f"/api/v1/tournaments/{created.json()['id']}/"
         mate = User.objects.create_user("mate@qa.example.test", display_name="Mate")
-        team = self.make_team(self.player, mate)
-        overlap = self.make_team(self.other, mate, name="Overlap")
+        third, fourth, fifth = (User.objects.create_user(f"extra{i}@qa.example.test") for i in range(3))
+        team = self.make_team(self.player, mate, third)
+        overlap = self.make_team(self.other, mate, fourth, fifth, name="Overlap")
         wrong = self.make_team(self.other, sport="basketball", name="Hoops")
 
         def join(client, item):
@@ -321,7 +322,7 @@ class VenueQa(APITestCase):
         self.assertEqual(join(captain, team).json()["entry_count"], 1)
         self.assertEqual(join(rival, overlap).json()["error"]["code"], "PLAYER_ALREADY_ENTERED")
         seen = client_for(mate).get(path).json()
-        self.assertEqual((seen["joined"], seen["teams"][0]["player_count"]), (True, 2))
+        self.assertEqual((seen["joined"], seen["teams"][0]["player_count"]), (True, 3))
         self.assertEqual(mutate(owner, "patch", path, {**dto, "by_teams": False}).status_code, 409)
 
         left = mutate(captain, "post", path + "leave-team/", {"team_id": str(team.pk)})
@@ -350,6 +351,24 @@ class VenueQa(APITestCase):
 
         changed = mutate(captain, "put", teams + "edit/", {"name": team.name, "sport": "basketball"})
         self.assertEqual(changed.json()["error"]["code"], "TEAM_IN_TOURNAMENT")
+
+    def test_a_football_team_needs_a_full_side(self):
+        owner, captain = client_for(self.owner), client_for(self.player)
+        dto = {**self.dto("Sides", capacity=2), "by_teams": True, "game_format": "3x3"}
+        path = f"/api/v1/tournaments/{mutate(owner, 'post', '/api/v1/organizer/tournaments/', dto).json()['id']}/"
+        mates = [User.objects.create_user(f"side{i}@qa.example.test") for i in range(2)]
+        team = self.make_team(self.player, mates[0])
+        body = {"team_id": str(team.pk)}
+        refused = mutate(captain, "post", path + "join-team/", body)
+        self.assertEqual(refused.json()["error"]["code"], "ROSTER_TOO_SMALL")
+        Membership.objects.create(team=team, player=mates[1], role="MEMBER")
+        self.assertEqual(mutate(captain, "post", path + "join-team/", body).json()["entry_count"], 1)
+
+        mutate(client_for(mates[1]), "post", f"/api/v1/community/teams/{team.pk}/leave/", {})
+        for client in (captain, owner):
+            self.assertEqual(client.get(path).json()["teams"][0]["missing"], 1)
+        self.assertNotIn("missing", self.client.get(path).json()["teams"][0])
+        self.assertEqual(captain.get(path).json()["entry_count"], 1)
 
     def test_formats_and_teams_exist_only_in_sports_that_have_them(self):
         owner = client_for(self.owner)
