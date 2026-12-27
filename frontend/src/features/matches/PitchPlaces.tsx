@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { t, tf } from '../../shared/i18n'
 import type { LineupPlayer } from './types'
 
-export type PitchPlace = (LineupPlayer & { state: 'paid' | 'held' | 'joined'; host?: boolean }) | null
+export type PitchPlace = (LineupPlayer & { host?: boolean }) | null
 
 // Where each side stands, as percentages: keeper first, then back to front.
 // [x, y] on the horizontal pitch, then [x, y] on the upright one used on phones.
@@ -46,8 +46,7 @@ function initials(place: NonNullable<PitchPlace>) {
 }
 
 function playerNotes(place: NonNullable<PitchPlace>) {
-  return [place.you ? t("You") : '', place.host ? t("Organizer") : '',
-    place.state === 'paid' ? t("Paid") : place.state === 'held' ? t("Held") : ''].filter(Boolean).join(' · ')
+  return [place.you ? t("You") : '', place.host ? t("Organizer") : ''].filter(Boolean).join(' · ')
 }
 
 /** What the viewer may do with a free spot: join there, or move there. */
@@ -79,7 +78,7 @@ export function PitchPlaces({ places, label, pick }: { places: PitchPlace[]; lab
               aria-pressed={chosen === index} onClick={() => toggle(index)}>{content}</button>
             : <span key={index} className="match-place place-free" style={style} title={spotName(index)}>{content}</span>
         }
-        return <button type="button" key={index} style={style} className={`match-place place-${place.state === 'held' ? 'held' : 'paid'}`}
+        return <button type="button" key={index} style={style} className="match-place place-paid"
           aria-pressed={chosen === index} title={playerName(place)} onClick={() => toggle(index)}>
           {place.avatar_url ? <img src={place.avatar_url} alt="" /> : <span aria-hidden="true">{initials(place)}</span>}
           <span className="sr-only">{playerName(place)}. {spotName(index)}. {playerNotes(place)}</span>

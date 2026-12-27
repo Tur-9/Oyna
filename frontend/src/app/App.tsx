@@ -1,7 +1,7 @@
 import { CommunityPage } from '../features/community/Discovery'
 import { DiscoveryPage } from '../features/matches/Discovery'
 import { MatchDetailPage } from '../features/matches/MatchDetail'
-import { ParticipationPage, PaymentPage } from '../features/matches/Payments'
+import { ParticipationPage } from '../features/matches/Payments'
 import { Component, Suspense, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
@@ -249,7 +249,6 @@ export function App() {
             <Route path="/tournaments/:id" element={<TournamentDetailPage />} />
             <Route path="/organizer/tournaments" element={<OrganizerTournamentsPage />} />
             <Route path="/owner/tournaments" element={<OwnerTournamentsPage />} />
-            <Route path="/payments/:id" element={<PaymentPage />} />
             <Route path="/participations" element={<ParticipationPage />} />
             <Route path="/owner/matches" element={<OwnerMatchesPage />} />
             <Route path="/bookings/:id" element={<BookingDetailsPage />} />

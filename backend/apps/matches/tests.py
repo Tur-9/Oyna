@@ -1,14 +1,17 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from importlib import import_module
 from io import StringIO
 from os import environ
 from threading import Barrier
 from unittest.mock import patch
 from uuid import uuid4
 
+from django.apps import apps
 from django.core.management import call_command
 from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.test import TransactionTestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
 from apps.accounts.models import OwnerStatus, Role, User
@@ -24,7 +27,6 @@ from .services import expire_match, settle_match
 
 MATCHES = "/api/v1/matches/"
 OWNER_MATCHES = "/api/v1/owner/matches/"
-PAYMENTS = "/api/v1/payments/"
 PARTICIPATIONS = "/api/v1/me/participations/"
 
 
@@ -45,18 +47,14 @@ def match_action(client, match, action="join", key=None):
     return mutate(client, "post", f"{MATCHES}{match.pk}/{action}/", {}, key=key or str(uuid4()))
 
 
-def pay(client, payment, outcome="SUCCESS", *, event=None, key=None, **changes):
-    return mutate(
-        client,
-        "post",
-        f"{PAYMENTS}{payment}/simulate/",
-        {
-            "outcome": outcome,
-            "event_key": event or str(uuid4()),
-            **changes,
-        },
-        key=key or str(uuid4()),
+def bought_place(match, player, seat=1, status="SUCCESS"):
+    """A place paid for before joining became free."""
+    part = Participation.objects.create(match=match, player=player, seat=seat)
+    payment = MockPayment.objects.create(
+        participation=part, amount_kzt=1000, status=status, settled_at=timezone.now()
     )
+    payment.events.create(event_type=EventType.SUCCESS, amount_kzt=1000, event_key=str(uuid4()))
+    return part
 
 
 class MatchFixtures:
@@ -76,12 +74,11 @@ class MatchFixtures:
     def join(self, match, index=0):
         response = match_action(self.clients[index], match)
         self.assertEqual(response.status_code, 201, response.content)
-        return response.json()["payment_id"]
+        return response.json()
 
     def fill(self, match, count):
         for index in range(count):
-            response = pay(self.clients[index], self.join(match, index))
-            self.assertEqual(response.status_code, 200, response.content)
+            self.join(match, index)
 
     def integrity(self, match):
         match.refresh_from_db()
@@ -105,7 +102,6 @@ class MatchFixtures:
         self.assertEqual(refunds.count(), refunds.values("payment_id").distinct().count())
 
 
-@override_settings(MOCK_PAYMENTS=True)
 class MatchAcceptance(MatchFixtures, APITestCase):
     def setUp(self):
         self.populate()
@@ -129,11 +125,9 @@ class MatchAcceptance(MatchFixtures, APITestCase):
     def test_detail_lists_who_holds_a_place_and_keeps_private_profiles_hidden(self):
         match = self.match()
         Profile.objects.create(player=self.players[0], display_name="Open name", is_public=True)
-        self.fill(match, 1)
-        self.join(match, 1)
+        self.fill(match, 2)
         seen = APIClient().get(f"{MATCHES}{match.pk}/").json()["players"]
-        self.assertEqual([(row["seat"], row["name"], row["paid"]) for row in seen],
-                         [(1, "Open name", True), (2, "", False)])
+        self.assertEqual([(row["seat"], row["name"]) for row in seen], [(1, "Open name"), (2, "")])
         self.assertEqual(seen[1]["profile_id"], None)
         own = self.clients[1].get(f"{MATCHES}{match.pk}/").json()["players"][1]
         self.assertEqual((own["name"], own["you"]), (self.players[1].display_name, True))
@@ -146,7 +140,7 @@ class MatchAcceptance(MatchFixtures, APITestCase):
         self.assertEqual(conflict.json()["error"]["code"], "IDEMPOTENCY_CONFLICT")
         match = OpenMatch.objects.get()
         self.assertEqual(match.claim.kind, ClaimKind.MATCH_HOLD)
-        self.assertEqual((result.json()["held_count"], result.json()["price_per_player_kzt"]), (0, 1000))
+        self.assertEqual((result.json()["player_count"], match.price_per_player_kzt), (0, None))
         blocked = reserve(self.clients[0], self.slot)
         self.assertEqual(blocked.json()["error"]["code"], "SLOT_CONFLICT")
         public = self.client.get(
@@ -181,17 +175,14 @@ class MatchAcceptance(MatchFixtures, APITestCase):
             self.assertEqual(
                 (response.status_code, response.json()["error"]["code"]), (400, "INVALID_CUTOFF")
             )
-        self.assertEqual(
-            publish(self.owner_client, self.slot, total_price_kzt=10001).json()["error"]["code"],
-            "INVALID_PRICE",
-        )
+        self.assertEqual(publish(self.owner_client, self.slot, total_price_kzt=0).status_code, 400)
         self.assertEqual(
             publish(self.owner_client, make_slot(self.venue, date_at(hour=12), 30)).status_code, 400
         )
         self.assertFalse(OpenMatch.objects.exists())
         self.assertFalse(SlotClaim.objects.exists())
 
-    def test_a32_a33_one_intent_per_active_join_and_capacity_counts(self):
+    def test_a32_a33_joining_is_free_and_counts_places(self):
         match = self.match()
         for index in range(8):
             self.join(match, index)
@@ -201,7 +192,8 @@ class MatchAcceptance(MatchFixtures, APITestCase):
         self.assertEqual(duplicate.status_code, 200)
         self.assertEqual(duplicate.json(), result.json())
         self.assertEqual(match_action(self.clients[8], match, key="join").status_code, 201)
-        self.assertEqual((result.json()["held_count"], MockPayment.objects.count()), (9, 9))
+        self.assertEqual((result.json()["player_count"], MockPayment.objects.count()), (9, 0))
+        self.assertNotIn("amount_kzt", result.json())
         self.integrity(match)
 
     def test_a35_closed_and_post_cutoff_joins_and_reads_do_not_expire(self):
@@ -216,36 +208,34 @@ class MatchAcceptance(MatchFixtures, APITestCase):
         self.assertEqual(match_action(self.clients[0], match).status_code, 409)
         self.integrity(match)
 
-    def test_a36_failed_payment_releases_and_same_player_can_rejoin(self):
+    def test_a36_leaving_frees_the_place_and_same_player_can_rejoin(self):
         match = self.match()
         first = self.join(match)
-        failed = pay(self.clients[0], first, "FAILED")
-        self.assertEqual((failed.json()["payment_status"], failed.json()["held_count"]), ("FAILED", 0))
-        self.assertNotEqual(self.join(match), first)
+        left = match_action(self.clients[0], match, "leave", key="leave")
+        self.assertEqual((left.json()["participation_status"], left.json()["player_count"]), ("RELEASED", 0))
+        self.assertEqual(match_action(self.clients[0], match, "leave", key="leave").json(), left.json())
+        self.assertNotEqual(self.join(match)["participation_id"], first["participation_id"])
         self.assertEqual(match.participations.count(), 2)
         self.integrity(match)
 
-    def test_a37_paid_withdrawal_refunds_once_and_preserves_history(self):
+    def test_a37_a_place_bought_earlier_refunds_once_and_preserves_history(self):
         match = self.match()
-        payment = self.join(match)
-        self.assertEqual(pay(self.clients[0], payment).status_code, 200)
+        bought_place(match, self.players[0])
         left = match_action(self.clients[0], match, "leave", key="leave")
         self.assertEqual(left.json()["payment_status"], "REFUNDED")
-        self.assertEqual(match_action(self.clients[0], match, "leave", key="leave").json(), left.json())
         self.assertEqual(match_action(self.clients[0], match, "leave").status_code, 200)
         self.assertEqual(PaymentEvent.objects.filter(event_type="REFUND").count(), 1)
         self.assertEqual(self.clients[0].get(PARTICIPATIONS, {"status": "RELEASED"}).json()["count"], 1)
         self.integrity(match)
 
-    def test_a38_a39_a43_tenth_payment_settles_same_hold_for_all_players(self):
+    def test_a38_a39_a43_tenth_player_settles_same_hold_for_all_players(self):
         match = self.match()
         claim_id = match.claim_id
         self.fill(match, 9)
         match.refresh_from_db()
         self.assertEqual(match.status, MatchStatus.OPEN)
         self.assertFalse(Booking.objects.exists())
-        final = pay(self.clients[9], self.join(match, 9), event="final")
-        self.assertEqual(final.json()["match_status"], "CONFIRMED")
+        self.assertEqual(self.join(match, 9)["match_status"], "CONFIRMED")
         booking = Booking.objects.get(match=match)
         self.assertEqual(booking.claim_id, claim_id)
         self.assertIsNone(booking.claim.released_at)
@@ -262,63 +252,43 @@ class MatchAcceptance(MatchFixtures, APITestCase):
         self.assertEqual(match_action(self.clients[10], match).status_code, 409)
         self.integrity(match)
 
-    def test_a40_expire_eight_refund_late_success_and_rebook(self):
+    def test_a40_expire_releases_places_refunds_earlier_payments_and_rebooks(self):
         match = self.match()
-        self.fill(match, 8)
-        pending = self.join(match, 8)
+        bought_place(match, self.players[10], seat=10)
+        self.fill(match, 7)
         with (
             patch("apps.matches.management.commands.expire_matches.now", return_value=match.cutoff_at),
-            patch(
-                "apps.matches.services.business_now",
-                return_value=match.cutoff_at,
-            ),
+            patch("apps.matches.services.business_now", return_value=match.cutoff_at),
         ):
             output = StringIO()
             call_command("expire_matches", stdout=output)
             call_command("expire_matches", stdout=output)
         self.assertIn("Expired 1 match(es).\nExpired 0 match(es).", output.getvalue())
-        self.assertEqual(PaymentEvent.objects.filter(event_type="REFUND").count(), 8)
-        self.assertEqual(MockPayment.objects.get(pk=pending).failure_reason, "EXPIRED")
-        late = pay(self.clients[8], pending, event="late")
-        self.assertEqual(
-            (late.json()["payment_status"], late.json()["match_status"]), ("REFUNDED", "EXPIRED")
-        )
-        self.assertEqual(pay(self.clients[8], pending, event="late").json()["payment_status"], "REFUNDED")
-        self.assertEqual(PaymentEvent.objects.filter(event_type="REFUND").count(), 9)
+        self.assertEqual(PaymentEvent.objects.filter(event_type="REFUND").count(), 1)
+        self.assertFalse(match.participations.filter(released_at__isnull=True).exists())
         self.assertEqual(reserve(self.clients[9], self.slot).status_code, 201)
         self.integrity(match)
 
-    def test_a41_event_and_request_receipts_do_not_duplicate_or_accept_inconsistent_keys(self):
-        match = self.match()
-        payment = self.join(match)
-        first = pay(self.clients[0], payment, event="replay", key="same")
-        self.assertEqual(pay(self.clients[0], payment, event="replay", key="same").json(), first.json())
-        self.assertEqual(pay(self.clients[0], payment, event="replay").status_code, 200)
-        self.assertEqual(
-            pay(self.clients[0], payment, "FAILED", event="replay").json()["error"]["code"],
-            "IDEMPOTENCY_CONFLICT",
-        )
-        self.assertEqual(
-            pay(self.clients[0], payment, event="other", key="same").json()["error"]["code"],
-            "IDEMPOTENCY_CONFLICT",
-        )
-        other = self.join(match, 1)
-        self.assertEqual(pay(self.clients[1], other, event="replay").status_code, 409)
-        self.assertEqual(PaymentEvent.objects.count(), 1)
-        self.integrity(match)
-
-    def test_a42_invalid_hold_sets_review_flag_then_refunds(self):
+    def test_a42_invalid_hold_sets_review_flag(self):
         match = self.match()
         self.fill(match, 9)
-        last = self.join(match, 9)
         SlotClaim.objects.filter(pk=match.claim_id).update(released_at=match.cutoff_at - timedelta(seconds=1))
-        self.assertEqual(pay(self.clients[9], last).json()["match_status"], "OPEN")
+        self.assertEqual(self.join(match, 9)["match_status"], "OPEN")
         match.refresh_from_db()
         self.assertTrue(match.needs_review)
         self.assertFalse(Booking.objects.filter(match=match).exists())
         self.assertTrue(expire_match(match.pk, at=match.cutoff_at))
-        self.assertEqual(PaymentEvent.objects.filter(event_type="REFUND").count(), 10)
         self.integrity(match)
+
+    def test_places_held_unpaid_become_taken_places(self):
+        match = self.match()
+        part = Participation.objects.create(match=match, player=self.players[0], seat=1, status="PENDING_PAYMENT")
+        MockPayment.objects.create(participation=part, amount_kzt=1000)
+        import_module("apps.matches.migrations.0008_free_match_places").take_unpaid_places(apps, None)
+        part.refresh_from_db()
+        self.assertEqual((part.status, part.payment.status), ("PAID", "FAILED"))
+        history = self.clients[0].get(PARTICIPATIONS).json()["results"][0]
+        self.assertNotIn("payment_status", history)
 
     def test_authorization_csrf_price_tampering_mock_toggle_and_private_payment(self):
         foreign_owner = User.objects.create_user(
@@ -332,20 +302,15 @@ class MatchAcceptance(MatchFixtures, APITestCase):
         match = self.match()
         self.assertEqual(self.client.get(f"{MATCHES}{match.pk}/").status_code, 200)
         self.assertEqual(match_action(self.owner_client, match).status_code, 403)
-        payment = self.join(match)
-        self.assertEqual(self.clients[1].get(f"{PAYMENTS}{payment}/").status_code, 404)
-        self.assertEqual(pay(self.clients[1], payment).status_code, 404)
         csrf_denial = self.clients[0].post(
-            f"{PAYMENTS}{payment}/simulate/",
-            {"outcome": "SUCCESS", "event_key": "no-csrf"},
-            format="json",
-            HTTP_IDEMPOTENCY_KEY="no-csrf",
+            f"{MATCHES}{match.pk}/join/", {}, format="json", HTTP_IDEMPOTENCY_KEY="no-csrf"
         )
         self.assertEqual(csrf_denial.json()["error"]["code"], "CSRF_FAILED")
-        self.assertEqual(pay(self.clients[0], payment, amount_kzt=1).status_code, 400)
-        with override_settings(MOCK_PAYMENTS=False):
-            self.assertEqual(pay(self.clients[0], payment).json()["error"]["code"], "MOCK_DISABLED")
-        self.assertFalse(PaymentEvent.objects.exists())
+        tampered = mutate(
+            self.clients[0], "post", f"{MATCHES}{match.pk}/join/", {"amount_kzt": 1}, key="tampered"
+        )
+        self.assertEqual(tampered.status_code, 400)
+        self.assertFalse(match.participations.exists())
         self.assertEqual(self.client.get(PARTICIPATIONS).status_code, 401)
         self.integrity(match)
 
@@ -359,7 +324,6 @@ class MatchAcceptance(MatchFixtures, APITestCase):
         self.integrity(match)
 
 
-@override_settings(MOCK_PAYMENTS=True)
 class MatchRaces(MatchFixtures, TransactionTestCase):
     def setUp(self):
         self.populate()
@@ -439,10 +403,11 @@ class MatchRaces(MatchFixtures, TransactionTestCase):
             ],
         )
         self.statuses(results, [201, 409])
+        # The winner confirms the match, so the other player finds it closed.
         self.assertEqual(
-            next(r for r in results if r.status_code == 409).json()["error"]["code"], "CAPACITY_FULL"
+            next(r for r in results if r.status_code == 409).json()["error"]["code"], "MATCH_CLOSED"
         )
-        self.assertEqual(MockPayment.objects.count(), 10)
+        self.assertEqual(match.participations.count(), 10)
         self.integrity(match)
 
     def test_same_player_simultaneous_joins(self):
@@ -450,61 +415,27 @@ class MatchRaces(MatchFixtures, TransactionTestCase):
         results = self.race("duplicate join", [lambda: match_action(client_for(self.players[0]), match)] * 2)
         self.statuses(results, [201, 200])
         self.assertEqual(results[0].json(), results[1].json())
-        self.assertEqual(MockPayment.objects.count(), 1)
+        self.assertEqual(match.participations.count(), 1)
         self.integrity(match)
 
-    def test_concurrent_payment_retry(self):
-        match = self.match()
-        payment = self.join(match)
-        results = self.race(
-            "payment retry",
-            [
-                lambda: pay(client_for(self.players[0]), payment, event="shared-event", key="shared-request"),
-            ]
-            * 2,
-        )
-        self.statuses(results, [200, 200])
-        self.assertEqual(PaymentEvent.objects.count(), 1)
-        self.integrity(match)
-
-    def test_final_payment_vs_expiry(self):
+    def test_final_place_vs_expiry(self):
         match = self.match()
         self.fill(match, 9)
-        final = self.join(match, 9)
         with patch(
             "apps.matches.services.business_now", return_value=match.cutoff_at - timedelta(microseconds=1)
         ):
-            outcomes = self.race(
-                "final payment vs expiry",
+            self.race(
+                "final place vs expiry",
                 [
-                    lambda: pay(client_for(self.players[9]), final),
+                    lambda: match_action(client_for(self.players[9]), match),
                     lambda: expire_match(match.pk, at=match.cutoff_at),
                 ],
             )
-        self.assertEqual(outcomes[0].status_code, 200)
         self.integrity(match)
         if match.status == MatchStatus.EXPIRED:
             self.assertFalse(SlotClaim.objects.filter(released_at__isnull=True).exists())
-            self.assertEqual(PaymentEvent.objects.filter(event_type="REFUND").count(), 10)
         else:
             self.assertEqual(match.status, MatchStatus.CONFIRMED)
-            self.assertEqual(PaymentEvent.objects.filter(event_type="REFUND").count(), 0)
-
-    def test_withdrawal_vs_mock_success(self):
-        match = self.match()
-        payment = self.join(match)
-        results = self.race(
-            "withdrawal vs success",
-            [
-                lambda: match_action(client_for(self.players[0]), match, "leave"),
-                lambda: pay(client_for(self.players[0]), payment),
-            ],
-        )
-        self.statuses(results, [200, 200])
-        self.assertEqual(MockPayment.objects.get().status, "REFUNDED")
-        self.assertEqual(Participation.objects.get().status, "RELEASED")
-        self.assertEqual(PaymentEvent.objects.filter(event_type="REFUND").count(), 1)
-        self.integrity(match)
 
     def test_simultaneous_settlement_replays_confirmed_booking(self):
         match = self.match()
@@ -512,19 +443,4 @@ class MatchRaces(MatchFixtures, TransactionTestCase):
         booking = str(match.booking.pk)
         results = self.race("settlement replay", [lambda: str(settle_match(match.pk).pk)] * 2)
         self.assertEqual(results, [booking, booking])
-        self.assertEqual(PaymentEvent.objects.count(), 10)
-        self.integrity(match)
-
-    def test_same_global_event_key_different_actors_cannot_double_apply(self):
-        match = self.match()
-        first, second = self.join(match), self.join(match, 1)
-        results = self.race(
-            "same event key different payments",
-            [
-                lambda: pay(client_for(self.players[0]), first, event="global"),
-                lambda: pay(client_for(self.players[1]), second, event="global"),
-            ],
-        )
-        self.statuses(results, [200, 409])
-        self.assertEqual(PaymentEvent.objects.count(), 1)
         self.integrity(match)

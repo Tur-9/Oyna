@@ -126,13 +126,11 @@ Response (server snapshots exact times/price; UI does not supply status/user):
 | GET `/matches/<id>/` | Public if open and visible; participants/owner can see own closed match | — | 200 match state |
 | POST `/owner/matches/` | Own approved owner | slot_id, cutoff_at, total_price_kzt, optional title | 201 OPEN + exclusive hold; idempotency required |
 | GET `/owner/matches/` | Approved owner | status, page, page_size | 200 own matches and aggregate counts |
-| POST `/matches/<id>/join/` | Player | — | 201 participation + mock intent; existing join returns 200; idempotency required |
+| POST `/matches/<id>/join/` | Player | — | 201 participation, free of charge; existing join returns 200; idempotency required |
 | POST `/matches/<id>/leave/` | Own participant | — | 200 RELEASED; idempotency required |
 | GET `/me/participations/` | Player | status, match_id, page, page_size | 200 own participations |
-| GET `/payments/<id>/` | Paying player | — | 200 own mock intent/status |
-| POST `/payments/<id>/simulate/` | Paying player, mock mode enabled | outcome SUCCESS or FAILED, event_key | 200 payment/participation/match state; idempotency required; never accept amount from client |
 
-Expiry and settlement are internal transactional services (called by last payment and scheduled `expire_matches` command), not public mutation endpoints. No external payment callbacks or card fields. Use test-only simulation environment flag; show a persistent mock banner.
+Expiry and settlement are internal transactional services (called by the tenth join and the scheduled `expire_matches` command), not public mutation endpoints. Players pay nothing for a place.
 
 Publish request:
 
@@ -143,10 +141,10 @@ Publish request:
 Public match response example:
 
 ```json
-{"id":"66666666-6666-4666-8666-666666666666","facility_id":"22222222-2222-4222-8222-222222222222","starts_at":"2026-12-15T13:00:00Z","ends_at":"2026-12-15T14:00:00Z","cutoff_at":"2026-12-15T12:30:00Z","status":"OPEN","capacity":10,"minimum_players":10,"held_count":8,"paid_count":7,"price_per_player_kzt":1000,"total_price_kzt":10000,"payment_mode":"MOCK"}
+{"id":"66666666-6666-4666-8666-666666666666","facility_id":"22222222-2222-4222-8222-222222222222","starts_at":"2026-12-15T13:00:00Z","ends_at":"2026-12-15T14:00:00Z","cutoff_at":"2026-12-15T12:30:00Z","status":"OPEN","capacity":10,"minimum_players":10,"player_count":8,"total_price_kzt":10000}
 ```
 
-Join response includes participation_id, participation_status PENDING_PAYMENT, payment_id, amount_kzt, payment_status PENDING, updated counts and match status. Payment simulation success returns payment_status SUCCESS (or REFUNDED for late success), participation_status and match_status, optional booking_id when confirmed. On expired match or released participation, never resurrect the reservation; apply late-event rules from architecture. Repeated event key must produce no additional ledger event; reject inconsistent key reuse. No client-set capacity, paid count, payer id or status. Match becomes CONFIRMED atomically with exactly one group booking when 10 active paid before cutoff. Incomplete match expires and releases hold; refund successful mock events once.
+Join response includes participation_id, participation_status PAID (the place is taken), player_count and match status, plus booking_id when the join confirms the match. Places bought before joining became free also report payment_status and amount_kzt, and are refunded on leave or expiry. No client-set capacity, player id or status. Match becomes CONFIRMED atomically with exactly one group booking when 10 players have joined before cutoff. An incomplete match expires and releases its hold.
 
 ### Sprint 4 implementation details
 

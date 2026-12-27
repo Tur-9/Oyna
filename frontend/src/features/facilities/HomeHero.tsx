@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { almatyDate, localTime, money } from '../../shared/almaty'
+import { almatyDate, localTime } from '../../shared/almaty'
 import { glideTo } from '../../shared/glide'
 import { counted, formatDate, t } from '../../shared/i18n'
 import { Photo } from '../../shared/Photo'
@@ -16,7 +16,7 @@ function NextMatch() {
     <span>{t("Next open match")}</span>
     <strong>{formatDate(day, { day: 'numeric', month: 'short', timeZone: 'UTC' })}, {localTime(match.starts_at)}</strong>
     <span>{match.facility_name}</span>
-    <span>{counted(match.remaining_places, 'places left', 'places left')} · {money(match.price_per_player_kzt)}</span>
+    <span>{counted(match.remaining_places, 'places left', 'places left')} · {t("Free")}</span>
   </Link>
 }
 

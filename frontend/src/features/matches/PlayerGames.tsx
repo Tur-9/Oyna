@@ -156,7 +156,7 @@ export function PlayerGameDetailPage() {
         <PitchPlaces label={tf("{0} of {1} players", game.players.length, game.capacity)} pick={pick}
           places={Array.from({ length: game.capacity }, (_, index) => {
             const found = game.players.find(item => item.place === index + 1)
-            return found ? { ...found, state: 'joined' } : null
+            return found ?? null
           })} />
         <ul className="match-legend"><li><span className="legend-paid" /> {t("Joined")}</li><li><span className="legend-free">+</span> {t("Unallocated")}</li></ul>
         <div className="match-card-line"><strong>{tf("{0} of {1} players", game.players.length, game.capacity)}</strong><span className="muted">{counted(game.free_count, 'places left', 'places left')}</span></div>

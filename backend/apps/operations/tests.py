@@ -6,7 +6,6 @@ from uuid import uuid4
 
 from django.core.management import call_command
 from django.db import transaction
-from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -338,23 +337,13 @@ class OperationsTest(APITestCase):
         self.assertEqual(publish(self.owner, slot).status_code, 400)
         self.assertEqual(reserve(self.actor, slot).status_code, 201)
 
-    @override_settings(MOCK_PAYMENTS=True)
     def test_a70_match_and_owner_events_notify_in_transaction(self):
         slot = make_slot(self.venue)
         match_id = checked(publish(self.owner, slot), 201)["id"]
-        from apps.matches.models import MockPayment
-        from apps.matches.tests import pay
-
-        checked(
-            mutate(self.actor, "post", f"{API}/matches/{match_id}/join/", {}, key="notification-join"), 201
-        )
-        payment = MockPayment.objects.get()
-        event = str(uuid4())
-        checked(pay(self.actor, payment.pk, "FAILED", key="same-outcome", event=event), 200)
-        checked(pay(self.actor, payment.pk, "FAILED", key="same-outcome", event=event), 200)
-        self.assertEqual(
-            Notification.objects.filter(recipient=self.player, kind=NoticeKind.MOCK_FAILED).count(), 1
-        )
+        for _ in range(2):
+            checked(
+                mutate(self.actor, "post", f"{API}/matches/{match_id}/join/", {}, key="notification-join"), 201
+            )
         check = mutate(
             self.admin,
             "post",

@@ -279,7 +279,8 @@ test('S6 admin searches, suspends and reactivates a player, then inspects audit 
     await expect(page.getByRole('button', { name: 'Review Demo Astana Padel' })).toBeVisible()
     await capture(page, 'admin-facilities')
     await page.goto('/admin/match-payments')
-    await expect(page.getByRole('table')).toBeVisible()
+    // Match places are free, so fresh demo data has no match payments to list.
+    await expect(page.getByText('No records match these filters')).toBeVisible()
     await expect(page.getByText('Simulated event volume. No real money was processed.')).toBeVisible()
     await capture(page, 'admin-mock-payments')
     await page.goto('/admin/bookings')

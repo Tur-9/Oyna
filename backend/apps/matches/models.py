@@ -93,8 +93,9 @@ class MatchStatus(models.TextChoices):
 
 
 class ParticipationStatus(models.TextChoices):
+    # PENDING_PAYMENT is no longer written. PAID means the place is taken; joining costs nothing.
     PENDING_PAYMENT = "PENDING_PAYMENT", "Pending payment"
-    PAID = "PAID", "Paid"
+    PAID = "PAID", "Joined"
     RELEASED = "RELEASED", "Released"
 
 
@@ -112,7 +113,8 @@ class OpenMatch(models.Model):
     title = models.CharField(max_length=100)
     cutoff_at = models.DateTimeField()
     total_price_kzt = models.PositiveBigIntegerField()
-    price_per_player_kzt = models.PositiveBigIntegerField()
+    # Only matches published while players paid for their places have a share.
+    price_per_player_kzt = models.PositiveBigIntegerField(null=True, blank=True)
     status = models.CharField(max_length=9, choices=MatchStatus, default=MatchStatus.OPEN)
     needs_review = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -124,10 +126,7 @@ class OpenMatch(models.Model):
                 condition=models.Q(status__in=MatchStatus.values), name="valid_match_status"
             ),
             models.CheckConstraint(
-                condition=models.Q(
-                    price_per_player_kzt__gt=0, total_price_kzt=models.F("price_per_player_kzt") * CAPACITY
-                ),
-                name="match_total_equals_ten_shares",
+                condition=models.Q(total_price_kzt__gt=0), name="match_has_price"
             ),
         ]
 
@@ -140,7 +139,7 @@ class Participation(models.Model):
     )
     seat = models.PositiveSmallIntegerField()
     status = models.CharField(
-        max_length=15, choices=ParticipationStatus, default=ParticipationStatus.PENDING_PAYMENT
+        max_length=15, choices=ParticipationStatus, default=ParticipationStatus.PAID
     )
     joined_at = models.DateTimeField(auto_now_add=True)
     released_at = models.DateTimeField(null=True)

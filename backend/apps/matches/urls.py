@@ -10,8 +10,6 @@ from .views import (
     MatchLeave,
     MatchPlace,
     OwnerMatches,
-    PaymentDetail,
-    PaymentSimulation,
     PlayerParticipations,
 )
 
@@ -29,6 +27,4 @@ urlpatterns = [
     path("owner/matches/", OwnerMatches.as_view()),
     path("owner/facilities/<uuid:pk>/player-games/", OwnerVenueMatches.as_view()),
     path("me/participations/", PlayerParticipations.as_view()),
-    path("payments/<uuid:pk>/", PaymentDetail.as_view()),
-    path("payments/<uuid:pk>/simulate/", PaymentSimulation.as_view()),
 ]

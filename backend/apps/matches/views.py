@@ -1,6 +1,5 @@
 from datetime import timezone
 
-from django.shortcuts import get_object_or_404
 from django.utils.timezone import now
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
@@ -22,14 +21,13 @@ from .models import (
     CAPACITY,
     GameFormat,
     MatchStatus,
-    MockPayment,
     OpenMatch,
     Participation,
     ParticipationStatus,
 )
-from .representation import match_data, participation_data, payment_data, with_counts
+from .representation import match_data, participation_data, with_counts
 from .roster import roster
-from .services import invite, join, leave, move, publish, simulate
+from .services import invite, join, leave, move, publish
 
 
 class CutoffField(serializers.DateTimeField):
@@ -44,11 +42,6 @@ class Publication(StrictSerializer):
     cutoff_at = CutoffField()
     total_price_kzt = serializers.IntegerField(min_value=1, max_value=2**31 - 1)
     title = serializers.CharField(max_length=100, required=False)
-
-
-class Simulation(StrictSerializer):
-    outcome = serializers.ChoiceField(choices=("SUCCESS", "FAILED"))
-    event_key = serializers.RegexField(r"\A[A-Za-z0-9._-]{1,128}\Z", max_length=128)
 
 
 class Empty(StrictSerializer):
@@ -147,7 +140,7 @@ class MatchDetail(AccountView):
             **match_data(match, instant),
             "own": match.owner_id == request.user.pk,
             "players": [
-                {**player, "seat": row.seat, "paid": row.status == ParticipationStatus.PAID}
+                {**player, "seat": row.seat}
                 for row, player in zip(held, players, strict=True)
             ],
         })
@@ -227,24 +220,3 @@ def match_start(participation):
     from apps.facilities.schedule import iso_utc
 
     return iso_utc(participation.match.claim.starts_at)
-
-
-class PaymentDetail(RecordView):
-    def get(self, request, pk):
-        payment = get_object_or_404(
-            MockPayment.objects.select_related("participation__match"),
-            pk=pk,
-            participation__player_id=request.user.pk,
-        )
-        return Response(payment_data(payment, now()))
-
-
-class PaymentSimulation(BookerView):
-    def post(self, request, pk):
-        data, status = simulate(
-            request.user.pk,
-            pk,
-            parsed(Simulation, request.data),
-            request.headers.get("Idempotency-Key", ""),
-        )
-        return Response(data, status=status)
