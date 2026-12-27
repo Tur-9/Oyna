@@ -123,6 +123,7 @@ export const translations: Record<string, readonly [string, string]> = {
   "Photo by": ["Автор фото", "Фото авторы"],
   "Name or address": ["Название или адрес", "Атауы немесе мекенжайы"],
   "Choose a date to filter by availability.": ["Выберите дату, чтобы искать по доступности.", "Бос уақытты іздеу үшін күнді таңдаңыз."],
+  "Without a date, today is used.": ["Без даты берётся сегодняшний день.", "Күн таңдалмаса, бүгінгі күн алынады."],
   "Venue type": ["Тип площадки", "Алаң түрі"],
   "Real venues": ["Реальные площадки", "Нақты алаңдар"],
   "Sample venues": ["Демонстрационные площадки", "Демо алаңдар"],

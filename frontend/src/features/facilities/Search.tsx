@@ -79,12 +79,16 @@ export function Search({ params, sports, expanded, setExpanded }: {
       <div className="search-fields search-extra">
         <Field label={t("Sport")}>{id => <select id={id} name="sport" defaultValue={sport} key={sports.result.status} onChange={event => setSport(event.currentTarget.value)}>
           <option value="">{t("All sports")}</option>
-          {sports.result.status !== 'ready' && defaults('sport') && <option value={defaults('sport')}>{defaults('sport')}</option>}
+          {defaults('sport') && !(sports.result.status === 'ready' && sports.result.data.some(item => item.slug === defaults('sport'))) && <option value={defaults('sport')}>{t(defaults('sport'))}</option>}
           {sports.result.status === 'ready' && sports.result.data.map(sport => <option value={sport.slug} key={sport.id}>{t(sport.name)}</option>)}
         </select>}</Field>
         <Field label={t("Min hourly price (₸)")}>{id => <input id={id} name="min_price_kzt" type="number" min="0" max="2147483647" placeholder={t("Any minimum")} value={minPrice} onChange={event => setMinPrice(event.currentTarget.value)} />}</Field>
         <Field label={t("Max hourly price (₸)")}>{id => <input id={id} name="max_price_kzt" type="number" min={minPrice || "0"} max="2147483647" placeholder={t("Any maximum")} defaultValue={defaults('max_price_kzt')} />}</Field>
-        <Field label={t("Availability")} help={date ? undefined : "Choose a date to filter by availability."}>{id => <select id={id} name="available" value={availability} disabled={!date} onChange={event => setAvailability(event.currentTarget.value)}>
+        <Field label={t("Availability")} help={date ? undefined : "Without a date, today is used."}>{id => <select id={id} name="available" value={availability} onChange={event => {
+          const next = event.currentTarget.value
+          setAvailability(next)
+          if (next && !date) setDate(almatyToday())
+        }}>
           <option value="">{t("Any scheduled slots")}</option><option value="true">{t("Has available slots")}</option><option value="false">{t("Fully unavailable")}</option>
         </select>}</Field>
         <Field label={t("Venue type")}>{id => <select id={id} name="listing" defaultValue={defaults('listing')}>

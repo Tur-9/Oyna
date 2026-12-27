@@ -119,7 +119,7 @@ function VenueList({ params, featured = false }: { params: URLSearchParams; feat
 
 export function CatalogPage() {
   const [params] = useSearchParams()
-  const sports = useResource<Lookup[]>('/sports/')
+  const sports = useResource<Lookup[]>('/sports/?listed=true')
   const location = useLocation()
   const results = useRef<HTMLElement>(null)
   const mapView = params.get('view') === 'map'

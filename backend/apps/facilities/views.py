@@ -9,9 +9,9 @@ from rest_framework.response import Response
 
 from apps.payments.holds import release_expired_holds
 
-from .autoslots import sync_day
+from .autoslots import sync_day, sync_listed_day
 from .catalog_cache import CATALOG_TTL, LOOKUP_TTL, cached_list
-from .models import City, Facility, Sport
+from .models import City, Facility, FacilitySport, Sport
 from .schedule import calendar_data, eligible_slots, free_slots
 from .serializers import (
     CalendarQuery,
@@ -51,6 +51,14 @@ class CityList(PublicList):
 
 
 class SportList(PublicList):
+    def get_queryset(self):
+        query = super().get_queryset()
+        # The venue search offers only sports that some listed venue can be booked for.
+        if self.request.query_params.get("listed") == "true":
+            listed = FacilitySport.objects.filter(sport=OuterRef("pk"), facility__in=Facility.objects.catalog())
+            query = query.filter(Exists(listed))
+        return query
+
     queryset = Sport.objects.order_by(
         Case(
             *(When(slug=slug, then=Value(position)) for position, slug in enumerate(SPORT_NAMES)),
@@ -109,6 +117,7 @@ class FacilityList(PublicList):
         if "max_price_kzt" in filters:
             query = query.filter(hourly_price_kzt__lte=filters["max_price_kzt"])
         if day := filters.get("date"):
+            sync_listed_day(query, day)
             slots = eligible_slots(OuterRef("pk"), day, timezone.now())
             query = query.filter(Exists(slots), bookings_enabled=True)
             if not settings.DEMO_BOOKING:
