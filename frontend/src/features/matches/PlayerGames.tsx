@@ -3,14 +3,14 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { almatyDate, displayDay, localTime, money } from '../../shared/almaty'
 import { Feedback } from '../../shared/Feedback'
 import { RequestError } from '../../shared/Form'
-import { dateTime, t, tf } from '../../shared/i18n'
+import { counted, dateTime, t, tf } from '../../shared/i18n'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
 import { OpsDialog } from '../operations/Controls'
 import { SandboxNotice } from './MatchUI'
 import { useSession } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
-import { LineupBoard } from './LineupBoard'
+import { PitchPlaces } from './PitchPlaces'
 import { PlayerDots } from './PlayerDots'
 import { fieldTypes, levels, paymentMethods, PlayerGameForm, surfaces } from './PlayerGameForm'
 import type { Game, JoinAction, ReservationChoice, SeatStatus } from './PlayerGameForm'
@@ -138,9 +138,16 @@ export function PlayerGameDetailPage() {
   const paidOnline = game.payment_method === 'ONLINE' && game.player_price_kzt > 0
   return <section className="booking-shell game-workspace">
     <Link className="text-link back-link" to="/matches">{t("Open matches")}</Link>
-    <LineupBoard startsAt={game.starts_at} venue={`${game.title} · ${game.facility_name}`} format={game.game_format} cover={game.cover_photo_url}
-      places={Array.from({ length: game.capacity }, (_, index) => game.players[index]
-        ? { ...game.players[index], tag: index === 0 ? t("Organizer") : undefined } : null)} />
+    <div className="checkout-grid match-detail-grid">
+    <section className="surface detail-panel match-pitch-panel">
+      <div className="section-heading"><h2>{t("Player places")}</h2><span className="pill">{game.game_format}</span></div>
+      <PitchPlaces label={tf("{0} of {1} players", game.players.length, game.capacity)}
+        places={Array.from({ length: game.capacity }, (_, index) => game.players[index]
+          ? { ...game.players[index], state: 'joined', host: index === 0 } : null)} />
+      <ul className="match-legend"><li><span className="legend-paid">✓</span> {t("Joined")}</li><li><span className="legend-free">+</span> {t("Free place")}</li></ul>
+      <div className="match-card-line"><strong>{tf("{0} of {1} players", game.players.length, game.capacity)}</strong><span className="muted">{counted(game.free_count, 'places left', 'places left')}</span></div>
+      <progress className="match-progress" aria-label={tf("{0} of {1} players", game.players.length, game.capacity)} max={game.capacity} value={game.players.length} />
+    </section>
     <div className="surface detail-panel game-details">
       <span className="pill">{t(gameStates[game.state])}</span>
       <h1>{game.title}</h1>
@@ -178,6 +185,7 @@ export function PlayerGameDetailPage() {
         )}
       {game.host && <MatchManagement game={game} act={act} busy={mutation.busy} />}
       {!paying && <RequestError error={mutation.error} />}
+    </div>
     </div>
     {paying && <OpsDialog title={t("Mock payment checkout")} close={() => setPaying(false)} pending={mutation.busy}>
       <SandboxNotice />

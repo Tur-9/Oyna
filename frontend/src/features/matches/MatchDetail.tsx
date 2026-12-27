@@ -1,4 +1,4 @@
-import { counted, t } from '../../shared/i18n'
+import { counted, t, tf } from '../../shared/i18n'
 import { useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { money } from '../../shared/almaty'
@@ -7,8 +7,8 @@ import { Feedback } from '../../shared/Feedback'
 import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
 import { BookingSkeleton, BookingTime } from '../bookings/BookingUI'
-import { LineupBoard } from './LineupBoard'
-import { Countdown, MatchBadge, MatchCutoff, MatchPlaces, participationLabels, paymentLabels, SandboxNotice, useMatchClock } from './MatchUI'
+import { PitchPlaces } from './PitchPlaces'
+import { Countdown, MatchBadge, MatchCutoff, participationLabels, paymentLabels, SandboxNotice, useMatchClock } from './MatchUI'
 import type { HistoryParticipation, Match, Participation, ResultPage } from './types'
 
 function Detail({ id }: { id: string }) {
@@ -71,15 +71,14 @@ function Detail({ id }: { id: string }) {
     <SandboxNotice />
     {notice && <p className="message" role="status">{t(notice)}</p>}
     {error && !dialogOpen && <p className="message message-error" role="alert">{error}</p>}
-    {data.players && <LineupBoard startsAt={data.starts_at} venue={data.facility_name} format={t("5 vs 5")} cover={data.cover_photo_url}
-      places={Array.from({ length: data.capacity }, (_, index) => {
-        const player = data.players?.find(item => item.seat === index + 1)
-        return player ? { ...player, tag: player.paid ? t("Paid") : t("Held") } : null
-      })} />}
     <div className="checkout-grid match-detail-grid">
       <section className="surface detail-panel match-pitch-panel">
         <div className="section-heading"><h2>{t("Player places")}</h2><span className="pill">{t("10-player match")}</span></div>
-        <MatchPlaces match={data} pitch />
+        <PitchPlaces label={tf("{0} paid, {1} held, capacity {2}", data.paid_count, data.held_count, data.capacity)}
+          places={Array.from({ length: data.capacity }, (_, index) => {
+            const found = data.players?.find(item => item.seat === index + 1)
+            return found ? { ...found, state: found.paid ? 'paid' : 'held' } : null
+          })} />
         <ul className="match-legend"><li><span className="legend-paid">✓</span> {t("Paid")}</li><li><span className="legend-held">…</span> {t("Held")}</li><li><span className="legend-free">+</span> {t("Unallocated")}</li></ul>
         <div className="match-card-line"><strong>{data.paid_count}{t("/10 paid")}</strong><span className="muted">{data.held_count}{t("/10 held ·")} {counted(data.remaining_places, 'places left', 'places left')}</span></div>
         <progress className="match-progress" aria-label={t("Paid players")} max={10} value={data.paid_count} />

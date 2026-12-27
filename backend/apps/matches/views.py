@@ -13,7 +13,7 @@ from apps.bookings.views import PlayerView
 from apps.facilities.management_api import OwnerOnly, parsed
 from apps.facilities.models import Facility
 from apps.facilities.schedule import day_bounds
-from apps.facilities.serializers import CatalogDate, safe_photos
+from apps.facilities.serializers import CatalogDate
 from apps.facilities.views import CatalogPagination
 from config.errors import DomainError
 
@@ -126,10 +126,8 @@ class MatchDetail(AccountView):
             raise DomainError(404, "NOT_FOUND", "This match is unavailable.")
         held = list(match.participations.filter(released_at__isnull=True).order_by("seat"))
         players = roster([row.player_id for row in held], request.user)
-        cover = next(safe_photos(match.claim.facility), None)
         return Response({
             **match_data(match, instant),
-            "cover_photo_url": cover.url if cover else None,
             "players": [
                 {**player, "seat": row.seat, "paid": row.status == ParticipationStatus.PAID}
                 for row, player in zip(held, players, strict=True)

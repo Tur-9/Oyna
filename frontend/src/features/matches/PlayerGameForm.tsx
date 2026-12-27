@@ -31,7 +31,6 @@ export type Game = {
   capacity: number
   player_count: number
   players: LineupPlayer[]
-  cover_photo_url: string | null
   free_count: number
   open: boolean
   join_action: JoinAction | null
