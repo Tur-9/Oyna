@@ -23,6 +23,7 @@ class NoticeKind(models.TextChoices):
     ORGANIZER_DECIDED = "ORGANIZER_DECIDED", "Organizer approval decision"
     TOURNAMENT_REQUEST = "TOURNAMENT_REQUEST", "Tournament request"
     TOURNAMENT_CHANGED = "TOURNAMENT_CHANGED", "Tournament changed"
+    TOURNAMENT_TEAM = "TOURNAMENT_TEAM", "Team tournament entry"
 
 
 class Notification(models.Model):

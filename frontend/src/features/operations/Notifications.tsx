@@ -20,7 +20,7 @@ const names: Record<string, string> = {
   MOCK_FAILED: 'Mock payment failed', MOCK_REFUND: 'Mock refund recorded', TEAM_INVITED: 'Team invitation',
   APPLICATION_DECIDED: 'Team application decision', SPLIT_INVITED: 'Split payment invitation', OWNER_DECIDED: 'Owner approval decision',
   FACILITY_DECIDED: 'Facility approval decision', REVIEW_MODERATED: 'Review moderation',
-  ORGANIZER_DECIDED: 'Organizer approval decision', TOURNAMENT_REQUEST: 'Tournament request', TOURNAMENT_CHANGED: 'Tournament changed',
+  ORGANIZER_DECIDED: 'Organizer approval decision', TOURNAMENT_REQUEST: 'Tournament request', TOURNAMENT_CHANGED: 'Tournament changed', TOURNAMENT_TEAM: 'Team tournament entry',
 }
 function InboxEditor({ initial }: { initial: Preferences }) {
   const [disabled, setDisabled] = useState(initial.disabled_kinds)

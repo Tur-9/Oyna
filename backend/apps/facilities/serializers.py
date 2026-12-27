@@ -10,6 +10,7 @@ from apps.accounts.serializers import StrictSerializer
 
 from .models import GAME_FORMATS, City, Facility, FieldType, Sport, Surface, local_photo
 from .schedule import local_today, working_hours
+from .sport_rules import FORMAT_SPORTS, TEAM_SPORTS
 
 
 def safe_photos(facility):
@@ -297,6 +298,10 @@ class FacilityInput(StrictSerializer):
             )
         if "sports" in attrs and len(set(attrs["sports"])) != len(attrs["sports"]):
             raise serializers.ValidationError({"sport_ids": ["Select each sport only once."]})
+        # Formats such as 5v5 describe football pitches only.
+        sports = attrs.get("sports") or (self.instance.sports.all() if self.instance else [])
+        if value("game_formats") and not any(sport.slug in FORMAT_SPORTS for sport in sports):
+            attrs["game_formats"] = []
         return attrs
 
 
@@ -317,5 +322,14 @@ class CityLookupSerializer(CitySerializer):
 
 
 class SportLookupSerializer(SportSerializer):
+    team_sport = serializers.SerializerMethodField()
+    has_formats = serializers.SerializerMethodField()
+
+    def get_team_sport(self, sport):
+        return sport.slug in TEAM_SPORTS
+
+    def get_has_formats(self, sport):
+        return sport.slug in FORMAT_SPORTS
+
     class Meta(SportSerializer.Meta):
-        fields = ("id",) + SportSerializer.Meta.fields
+        fields = ("id",) + SportSerializer.Meta.fields + ("team_sport", "has_formats")

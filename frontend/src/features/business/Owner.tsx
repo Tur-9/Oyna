@@ -13,7 +13,7 @@ import { OpsDialog } from '../operations/Controls'
 import type { BookingPage } from '../bookings/types'
 import { useSession } from '../accounts/Session'
 import { DateControl, SlotStatus, SlotTime } from '../facilities/Calendar'
-import type { Lookup, OwnedFacility, OwnerCalendar, OwnerSlot } from '../facilities/types'
+import type { Sport, OwnedFacility, OwnerCalendar, OwnerSlot } from '../facilities/types'
 import { VenueImage } from '../../shared/VenueImage'
 import { fieldTypes } from '../facilities/types'
 import { BusinessLayout, ReviewStatus } from './Business'
@@ -30,9 +30,11 @@ function FacilityForm({ venue, done, cancel, changed }: {
   venue: OwnedFacility | null; done: (message: string) => void; cancel: () => void; changed: () => void
 }) {
   const options = useResource<{ demo_booking: boolean }>('/booking-payments/options/')
-  const sports = useResource<Lookup[]>('/sports/')
+  const sports = useResource<Sport[]>('/sports/')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiError | null>(null)
+  // Null until a box is touched: the saved choice, or the first sport for a new venue, applies.
+  const [picked, setPicked] = useState<number[] | null>(null)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
@@ -72,6 +74,8 @@ function FacilityForm({ venue, done, cancel, changed }: {
   const sportOptions = sports.result.status === 'ready' ? sports.result.data : null
   const ready = sportOptions !== null && options.result.status !== 'loading'
   const demo = options.result.status === 'ready' && options.result.data.demo_booking
+  const chosen = picked ?? venue?.sport_ids ?? sportOptions?.slice(0, 1).map(sport => sport.id) ?? []
+  const formats = sportOptions?.some(sport => sport.has_formats && chosen.includes(sport.id)) ?? false
   return <section className="surface workspace-panel form-panel" aria-labelledby="facility-form-title">
     <h2 id="facility-form-title">{venue ? tf("Edit {0}", venue.name) : t("New facility")}</h2>
     <p className="muted">{t("New venues and changes to approved listings go through verification.")}</p>
@@ -89,14 +93,14 @@ function FacilityForm({ venue, done, cancel, changed }: {
         <Field label={t("Closing time")}>{id => <input id={id} name="closes" type="time" required defaultValue={venue?.closes_at ?? '22:00'} />}</Field>
         <div className="span-all">
           <fieldset className="sports-options"><legend>{t("Sports")}</legend>
-            {sportOptions.map((sport, index) => <label key={sport.id}><input type="checkbox" name="sport" value={sport.id} defaultChecked={venue ? venue.sport_ids.includes(sport.id) : index === 0} /> {t(sport.name)}</label>)}
+            {sportOptions.map(sport => <label key={sport.id}><input type="checkbox" name="sport" value={sport.id} checked={chosen.includes(sport.id)} onChange={event => setPicked(event.target.checked ? [...chosen, sport.id] : chosen.filter(id => id !== sport.id))} /> {t(sport.name)}</label>)}
           </fieldset>
         </div>
         <div className="span-all"><Field label={t("Description")}>{id => <textarea id={id} name="description" rows={3} maxLength={5000} defaultValue={venue?.description} />}</Field></div>
         <div className="span-all"><Field label={t("Amenities")} help={t("Separate amenities with commas.")}>{id => <input id={id} name="amenities" maxLength={600} defaultValue={venue?.amenities.join(', ')} />}</Field></div>
         <Field label={t("Latitude (optional)")}>{id => <input id={id} name="lat" type="number" step="0.000001" min="-90" max="90" defaultValue={venue?.latitude ?? ''} />}</Field>
         <Field label={t("Longitude (optional)")}>{id => <input id={id} name="lng" type="number" step="0.000001" min="-180" max="180" defaultValue={venue?.longitude ?? ''} />}</Field>
-        <FieldSettings venue={venue} autoByDefault={demo} />
+        <FieldSettings venue={venue} autoByDefault={demo} formats={formats} />
         {venue ? <PhotoEditor venue={venue} changed={changed} />
           : <div className="span-all"><Field label={t("Photos")} help={t("JPG, PNG or WebP up to 2 MB.")}>{id => <input id={id} name="photo" type="file" multiple accept="image/jpeg,image/png,image/webp" />}</Field></div>}
         <label className="span-all check-control"><input name="active" type="checkbox" defaultChecked={venue?.is_active ?? true} /> {t("Active facility")}</label>

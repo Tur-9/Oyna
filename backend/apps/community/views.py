@@ -13,6 +13,7 @@ from apps.facilities.taxonomy import home_city
 from apps.facilities.views import CatalogPagination
 from apps.operations.models import NoticeKind
 from apps.operations.notifications import notify
+from apps.tournaments.models import Entry, TeamEntry, TournamentState
 from config.errors import DomainError
 
 from .matching import WEIGHTS, compatibility
@@ -226,7 +227,14 @@ class EditTeam(PlayerView):
     def put(self, request, pk):
         team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=pk)
         require_captain(team, request.user.pk)
-        for field, value in parsed(TeamInput, request.data).items():
+        form = TeamInput(data=request.data, context={"current_sport": team.sport})
+        form.is_valid(raise_exception=True)
+        coming = TeamEntry.objects.filter(team=team, tournament__starts_at__gt=timezone.now()).exclude(
+            tournament__state=TournamentState.CANCELLED
+        )
+        if form.validated_data["sport"] != team.sport and coming.exists():
+            raise DomainError(409, "TEAM_IN_TOURNAMENT", "Withdraw the team from its tournaments first.")
+        for field, value in form.validated_data.items():
             setattr(team, field, value)
         team.save()
         return Response(team_data(team))
@@ -348,6 +356,10 @@ class LeaveTeam(PlayerView):
         if team.captain_id == request.user.pk:
             raise DomainError(409, "CAPTAIN_CANNOT_LEAVE", "The captain must stay with this team.")
         team.memberships.filter(player=request.user, left_at__isnull=True).update(left_at=timezone.now())
+        # Someone who has left is no longer on the roster of the team's coming tournaments.
+        Entry.objects.filter(
+            player=request.user, team_entry__team=team, tournament__starts_at__gt=timezone.now()
+        ).delete()
         return Response(status=204)
 
 

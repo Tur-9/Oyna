@@ -10,7 +10,7 @@ import { useResource } from '../../shared/useResource'
 import { HomeHero } from './HomeHero'
 import { QuickStart } from './QuickStart'
 import { extraKeys, phone, Search, searchKeys } from './Search'
-import type { Facility, Lookup, Page } from './types'
+import type { Facility, Page, Sport } from './types'
 
 import { Arrow } from '../../shared/Arrow'
 import { PitchLine, Reveal } from '../../shared/motion'
@@ -119,7 +119,7 @@ function VenueList({ params, featured = false }: { params: URLSearchParams; feat
 
 export function CatalogPage() {
   const [params] = useSearchParams()
-  const sports = useResource<Lookup[]>('/sports/?listed=true')
+  const sports = useResource<Sport[]>('/sports/?listed=true')
   const location = useLocation()
   const results = useRef<HTMLElement>(null)
   const mapView = params.get('view') === 'map'
@@ -202,7 +202,7 @@ export function HomePage({ showOwnerCta }: { showOwnerCta: boolean }) {
   )
 }
 
-function SportChips({ params, sports }: { params: URLSearchParams; sports: ReturnType<typeof useResource<Lookup[]>> }) {
+function SportChips({ params, sports }: { params: URLSearchParams; sports: ReturnType<typeof useResource<Sport[]>> }) {
   if (sports.result.status === 'error') return null
   // Keeps its height while loading, so the search below does not jump.
   if (sports.result.status === 'loading') return <div className="chips chips-loading" aria-hidden="true" />
@@ -212,7 +212,7 @@ function SportChips({ params, sports }: { params: URLSearchParams; sports: Retur
     query.delete('page')
     if (sport) query.set('sport', sport)
     else query.delete('sport')
-    if (!['', 'football', 'futsal'].includes(sport)) query.delete('game_format')
+    if (sport && sports.result.status === 'ready' && !sports.result.data.some(item => 'has_formats' in item && item.slug === sport && item.has_formats)) query.delete('game_format')
     return query.size ? `/facilities?${query}` : '/facilities'
   }
   return <nav className="chips" aria-label={t('Browse sports')}>

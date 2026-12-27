@@ -5,7 +5,7 @@ from apps.accounts.models import User
 from apps.facilities.models import City, Sport
 from apps.facilities.test_sprint_2 import client_for, fixture, mutate
 
-from .models import MemberRole, Membership, MembershipRequest, Profile
+from .models import MemberRole, Membership, MembershipRequest, Profile, Team
 
 COMMUNITY = "/api/v1/community/"
 PLAYERS = COMMUNITY + "players/"
@@ -171,7 +171,9 @@ class CommunityTests(APITestCase):
         saved = self.profile(1, sports=["basketball"], positions=["point_guard", "center", "forward"])
         self.assertEqual(saved["positions"], ["point_guard", "center", "forward"])
         Sport.objects.get_or_create(slug="tennis", defaults={"name": "Tennis"})
-        team = self.team(sport="tennis", positions=[])
+        # Teams made for tennis before the team sports rule still score.
+        team = self.team(positions=[])
+        Team.objects.filter(pk=team.split("/")[-2]).update(sport=Sport.objects.get(slug="tennis"))
         result = self.captain.get(team + "recommendations/").json()["results"][0]
         self.assertEqual(result["breakdown"]["positions"], 20)
         self.assertEqual(result["reasons"]["positions"], "This sport has no positions.")
