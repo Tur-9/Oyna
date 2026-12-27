@@ -12,7 +12,6 @@
 .fixture-price strong { font-size: var(--step-1); font-variant-numeric: tabular-nums; }
 .lineup { display: grid !important; grid-template-columns: repeat(5, 16px); gap: 6px !important; }
 .lineup i { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--field-border); }
-.lineup i:nth-child(n + 6) { border-radius: var(--radius-xs); }
 .lineup .place-paid { background: var(--lime); border-color: var(--lime); }
 .lineup .place-held { background: linear-gradient(90deg, var(--lime) 50%, transparent 50%); }
 :is(.detail-flow, .match-preview-body) .fixture { grid-template-columns: 110px minmax(0, 1fr) 48px; }
@@ -44,7 +43,7 @@
 .match-expired { background: var(--danger-bg); color: var(--danger); }
 
 .match-places { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
-.match-place { display: grid; place-items: center; height: 32px; min-width: 0; border-radius: var(--radius-s); font-size: var(--text-s); font-weight: 650; transition: background-color 400ms var(--ease), border-color 400ms var(--ease); }
+.match-place { display: grid; place-items: center; justify-self: center; width: 100%; max-width: 36px; aspect-ratio: 1; min-width: 0; border-radius: 50%; font-size: var(--text-s); font-weight: 650; transition: background-color 400ms var(--ease), border-color 400ms var(--ease); }
 .place-paid { background: var(--lime); color: var(--night); border: 1.5px solid var(--lime); }
 .place-held { background: var(--warning-bg); color: var(--warning); border: 1.5px solid transparent; }
 .match-place.place-free { color: var(--muted); border: 1.5px dashed var(--field-border); }
@@ -135,7 +134,8 @@
 }
 .game-form-group, .game-details, .game-card { padding: clamp(var(--space-5), 2.2vw, var(--space-7)); box-shadow: var(--shadow-card); }
 .game-form-group { min-inline-size: 0; }
-.game-workspace > .text-link, .game-details > .pill, .game-details > .text-link, .game-card > .pill { justify-self: start; }
+.game-workspace > .text-link, .game-details > .pill, .game-details > .text-link { justify-self: start; }
+.game-card-top > .pill { flex: none; }
 .game-invite input { width: 100%; min-width: 0; text-overflow: ellipsis; }
 .game-form-group > summary { cursor: pointer; font-size: var(--step-1); font-weight: 650; }
 .game-form-group[open] > summary { margin-bottom: var(--space-4); }
@@ -149,3 +149,25 @@
 .game-roster li { border-top: 1px solid var(--border); padding-block: var(--space-3); }
 @media (max-width: 620px) { .game-form-grid { grid-template-columns: minmax(0, 1fr); } }
 .match-players { margin-top: var(--space-6); display: grid; gap: var(--space-4); }
+
+/* Player matches: every place is a circle. */
+.game-card { position: relative; display: grid; gap: var(--space-4); align-content: start; transition: translate var(--fast) var(--ease); }
+.game-card:hover { translate: 0 -3px; }
+.game-card:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
+.game-card-top, .game-card-foot { display: flex; justify-content: space-between; align-items: start; gap: var(--space-3); }
+.game-card-when { display: grid; }
+.game-card-when strong { font-size: var(--step-3); line-height: 1; letter-spacing: -.03em; }
+.game-card-when span { color: var(--muted); font-size: var(--text-s); }
+.game-card h3 { font-size: var(--step-2); overflow-wrap: anywhere; }
+/* The whole card opens the match. */
+.game-card h3 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.game-card h3 a:focus-visible { outline: none; }
+.game-card-foot { align-items: center; border-top: 1px solid var(--border); padding-top: var(--space-4); }
+.game-card-foot strong { font-size: var(--step-1); }
+.player-dots { --dot: 36px; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, var(--dot))); gap: 6px; }
+.game-card .player-dots, .game-pitch { padding: var(--space-4); border-radius: var(--radius-photo); background: var(--night-green); justify-content: center; }
+.player-dot { aspect-ratio: 1; border-radius: 50%; border: 1.5px solid var(--chalk-a45); overflow: hidden; }
+.player-dot.is-taken { background: var(--lime); border-color: var(--lime); }
+.player-dot img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: 50%; }
+.player-dots-large { --dot: 56px; gap: clamp(6px, 1.4vw, 14px); justify-content: center; }
+.game-pitch { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding-block: var(--space-6); color: var(--chalk); text-align: center; }
