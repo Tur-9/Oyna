@@ -228,7 +228,7 @@ export function SplitJoinPage() {
 }
 
 export function SplitsPage() {
-  return <PlayerAccess><SplitList /></PlayerAccess>
+  return <PlayerAccess history><SplitList /></PlayerAccess>
 }
 
 function SplitDetails({ group, update }: { group: Split; update: (group: Split) => void }) {
@@ -301,5 +301,5 @@ function Detail({ id }: { id: string }) {
 }
 export function SplitDetailPage() {
   const { id } = useParams()
-  return <PlayerAccess>{id && <Detail key={id} id={id} />}</PlayerAccess>
+  return <PlayerAccess history>{id && <Detail key={id} id={id} />}</PlayerAccess>
 }

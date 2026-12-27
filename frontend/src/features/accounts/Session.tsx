@@ -11,6 +11,10 @@ export type User = {
   owner_status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVISION_REQUIRED' | null
   organizer_status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVISION_REQUIRED' | null
   can_book: boolean
+  /** False for an organizer or admin: no booking, matches or teams. */
+  can_play: boolean
+  /** Set when an account that can no longer book still has earlier records. */
+  has_history: boolean
   avatar_url: string
 }
 export const roleLabels: Record<Role, string> = {

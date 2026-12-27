@@ -11,6 +11,7 @@ import { useSession } from '../accounts/Session'
 import type { Sport } from '../facilities/types'
 import { days, human, periods, positionsFor, taxonomy } from './types'
 import type { Preferences, Profile, PlayerStub, Team } from './types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 export function useTaxonomy() {
   return { sports: useResource<Sport[]>('/sports/') }
@@ -18,7 +19,7 @@ export function useTaxonomy() {
 
 export function CommunityNav() {
   const { session } = useSession()
-  const player = session.status === 'authenticated' && session.user.role === 'PLAYER'
+  const player = session.status === 'authenticated' && session.user.role === 'PLAYER' && session.user.can_play
   const { pathname } = useLocation()
   const tabs = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -36,7 +37,7 @@ export function CommunityNav() {
 }
 
 export function CommunityShell({ children, head }: { children: ReactNode; head?: ReactNode }) {
-  return <section className="booking-shell community-shell">{head}<CommunityNav />{children}</section>
+  return <section className="booking-shell community-shell">{head}<CommunityNav /><RoleNotice />{children}</section>
 }
 
 export function CommunityHeading({ photo, title, children }: { photo: PhotoName; title: string; children?: ReactNode }) {

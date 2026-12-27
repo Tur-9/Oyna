@@ -79,7 +79,7 @@ function TeamOverview({ team }: { team: TeamDetail }) {
   const [members, setMembers] = useState(team.members)
   const dialog = useRef<HTMLDialogElement>(null)
   const captain = role === 'CAPTAIN'
-  const player = session.status === 'authenticated' && session.user.role === 'PLAYER' ? session.user : null
+  const player = session.status === 'authenticated' && session.user.role === 'PLAYER' && session.user.can_play ? session.user : null
   return <>
     <header className="surface community-profile-head">
       <span className="team-crest avatar-large" aria-hidden="true">{team.name.split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase()}</span>

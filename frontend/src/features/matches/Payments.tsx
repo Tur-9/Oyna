@@ -11,6 +11,7 @@ import { MatchBadge, MatchPagination, participationLabels, paymentLabels, Sandbo
 import { GameCards } from './PlayerGames'
 import type { Game } from './PlayerGameForm'
 import type { HistoryParticipation, Payment, ResultPage } from './types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 function PaymentCheckout({ initial }: { initial: Payment }) {
   const [payment, setPayment] = useState(initial)
@@ -78,7 +79,7 @@ function PlayerGate({ children }: { children: React.ReactNode }) {
   if (session.status === 'loading') return <BookingSkeleton label={t("Checking your session…")} />
   if (session.status === 'error') return <Feedback page title={t("Session unavailable")} error><button className="button button-outline" onClick={retry}>{t("Try again")}</button></Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" replace />
-  if (!session.user.can_book) return <Feedback page title={t("Player account required")} error><Link className="button button-outline" to="/profile">{t("My account")}</Link></Feedback>
+  if (!session.user.can_book && !session.user.has_history) return <Feedback page title={t("Player account required")} error><RoleNotice /><Link className="button button-outline" to="/profile">{t("My account")}</Link></Feedback>
   return children
 }
 
@@ -107,6 +108,7 @@ function ParticipationContent() {
   const hasGames = games.result.status === 'ready' && games.result.data.games.length + games.result.data.participations.length > 0
   return <section className="booking-shell match-page">
     <div className="booking-heading"><h1>{t("My matches")}</h1><p className="muted">{t("Track your places, mock payments and group bookings.")}</p></div>
+    <RoleNotice />
     <SandboxNotice />
     <nav className="booking-tabs" aria-label={t("Participation filters")}>
       <Link to="/participations" aria-current={!params.has('status') ? 'page' : undefined}>{t("All")}</Link>

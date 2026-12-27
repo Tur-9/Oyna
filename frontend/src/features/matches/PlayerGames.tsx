@@ -14,6 +14,7 @@ import { PitchPlaces } from './PitchPlaces'
 import { PlayerDots } from './PlayerDots'
 import { fieldTypes, levels, paymentMethods, PlayerGameForm, surfaces } from './PlayerGameForm'
 import type { Game, JoinAction, ReservationChoice, SeatStatus } from './PlayerGameForm'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 const gameStates: Record<Game['state'], string> = {
   OPEN: 'Registration open', FULL: 'Full', CLOSED: 'Registration closed', CANCELLED: 'Cancelled',
@@ -175,9 +176,10 @@ export function PlayerGameDetailPage() {
           "Cash and transfers are arranged with the host. Oyna does not collect them.")}</p>}
         {game.seat_payment && <p className="message" role="status">{tf(game.seat_payment === 'PAID' ? "Mock payment of {0} received." : "Mock payment of {0} returned.", money(game.seat_paid_kzt ?? 0))}</p>}
         {seat && seat !== 'LEFT' && <p className="message" role="status">{t(seatStates[seat])}</p>}
+        <RoleNotice />
         {joinLabel && session.status === 'anonymous' && <Link className="button button-primary" to="/login" state={{ returnTo: `/player-games/${id}${query}` }}>{t("Sign in to join")}</Link>}
-        {session.status === 'authenticated' && session.user.can_book && !game.host &&
-          (hasSeat || joinLabel) && (
+        {session.status === 'authenticated' && !game.host &&
+          (hasSeat || (session.user.can_book && joinLabel)) && (
             <button type="button" className={`button ${hasSeat ? 'button-outline' : 'button-primary'}`} disabled={mutation.busy || (hasSeat && !game.can_leave)}
               onClick={() => {
                 if (!hasSeat && paidOnline) setPaying(true)

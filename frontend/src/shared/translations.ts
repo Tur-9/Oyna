@@ -1742,4 +1742,6 @@ export const translations: Record<string, readonly [string, string]> = {
   "This tournament is already over.": ["Этот турнир уже завершён или отменён.", "Бұл турнир аяқталған немесе болдырылмаған."],
   "This team has already been removed.": ["Эта команда уже удалена.", "Бұл команда алып тасталған."],
   "unread": ["непрочитанных", "оқылмаған"],
+  "An admin account is for checks and moderation. It cannot book venues or play matches.": ["Аккаунт администратора служит для проверки и модерации. Бронировать площадки и играть в матчах с него нельзя.", "Әкімші аккаунты тексеру мен модерацияға арналған. Одан алаң брондау және матч ойнау мүмкін емес."],
+  "An organizer account runs tournaments. It cannot book venues or play matches. To play, sign in with a player account.": ["Аккаунт организатора проводит турниры. Бронировать площадки и играть в матчах с него нельзя. Чтобы играть, войдите с аккаунтом игрока.", "Ұйымдастырушы аккаунты турнир өткізеді. Одан алаң брондау және матч ойнау мүмкін емес. Ойнау үшін ойыншы аккаунтымен кіріңіз."],
 }

@@ -86,7 +86,7 @@ function TeamDirectory({ query }: { query: URLSearchParams }) {
 
 export function CommunityPage({ kind }: { kind: 'players' | 'teams' }) {
   const { session } = useSession()
-  const player = session.status === 'authenticated' && session.user.role === 'PLAYER'
+  const player = session.status === 'authenticated' && session.user.role === 'PLAYER' && session.user.can_play
   const [query, setQuery] = useSearchParams()
   const filterKey = queryKeys.map(key => query.get(key)).join('|')
   return <CommunityShell head={<CommunityHeading photo={kind === 'teams' ? 'court5' : 'keeper'} title={kind === 'teams' ? t("Find your team") : t("Find people to play with")}>

@@ -15,6 +15,7 @@ import { GameCards } from './PlayerGames'
 import { formats } from './PlayerGameForm'
 import type { Game } from './PlayerGameForm'
 import type { Match, ResultPage } from './types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 export function MatchPreview({ facilityId, stage = false }: { facilityId?: string; stage?: boolean }) {
   const suffix = facilityId ? `&facility_id=${facilityId}` : ''
@@ -69,6 +70,7 @@ export function DiscoveryPage() {
         <p>{t("Find a football match and reserve a place for yourself.")}</p>
         {(player || session.status === 'anonymous') && <Link className="button button-outline" to="/player-games/host">{t("Host a match")}</Link>}</div>
     </header>
+    <RoleNotice />
     <SandboxNotice />
     <form className="search-panel match-filter" onSubmit={filter} aria-label={t("Filter open matches")} key={params.toString()}>
       <Field label={t("Football format")}>{id => <select id={id} name="game_format" defaultValue={params.get('game_format') ?? ''}>

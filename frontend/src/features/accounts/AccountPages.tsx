@@ -320,10 +320,10 @@ export function ProfilePage() {
             {user.owner_status && <Link className="button button-primary" to="/owner">{t("Open Oyna Business")}</Link>}
             {user.organizer_status && <Link className="button button-primary" to="/organizer/tournaments">{t("Manage tournaments")}</Link>}
             {user.role === 'ADMIN' && <Link className="button button-primary" to="/admin/owners">{t("Open review queues")}</Link>}
-            {user.role === 'PLAYER' && <><Link className="button button-primary" to="/facilities">{t("Explore pitches")}<Arrow /></Link>
+            {user.role === 'PLAYER' && user.can_play && <><Link className="button button-primary" to="/facilities">{t("Explore pitches")}<Arrow /></Link>
               <nav className="profile-links" aria-label={t("My account")}><Link to="/bookings">{t("My bookings")}<Arrow /></Link><Link to="/participations">{t("My matches")}<Arrow /></Link>
                 <Link to="/community/profile">{t("My player profile")}<Arrow /></Link></nav></>}
-            {user.role !== 'PLAYER' && user.can_book && <nav className="profile-links" aria-label={t("Playing")}><Link to="/bookings">{t("My bookings")}<Arrow /></Link><Link to="/participations">{t("My matches")}<Arrow /></Link></nav>}
+            {((user.role !== 'PLAYER' && user.can_book) || user.has_history) && <nav className="profile-links" aria-label={t("Playing")}><Link to="/bookings">{t("My bookings")}<Arrow /></Link><Link to="/participations">{t("My matches")}<Arrow /></Link></nav>}
             {user.role !== 'ADMIN' && <Link className="button button-outline" to="/verification">{t("Verification")}</Link>}
             {!editing && <button className="button button-outline" type="button" onClick={() => setEditing(true)}>{t("Edit account")}</button>}
             <button className="button button-outline" onClick={signOut} disabled={pending}>{pending ? t("Signing out…") : t("Sign out")}</button>
