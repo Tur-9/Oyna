@@ -1,6 +1,6 @@
 import { t, validateMessage } from '../../shared/i18n'
-import { useEffect, useId, useRef, useState } from 'react'
-import type { ComponentProps, FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError } from '../../shared/api'
 import { Arrow } from '../../shared/Arrow'
@@ -9,39 +9,15 @@ import { Photo } from '../../shared/Photo'
 import { RequestError } from '../../shared/Form'
 import { useMutation } from '../../shared/useMutation'
 import { leaveSafely, markSaved } from '../../app/unsaved'
+import { AuthField } from './AuthField'
 import { AvatarUpload } from './AvatarUpload'
+import { CodeForm } from './CodeForms'
+import type { CodeRequest } from './CodeForms'
 import { roleLabels, useSession } from './Session'
 import type { User } from './Session'
 import { applicationFrom } from '../verification/application'
 import { ApplicationFields } from '../verification/Fields'
 import { statusLabels } from '../verification/types'
-
-function AuthField({ label, errors, hint, ...props }: ComponentProps<'input'> & {
-  label: string
-  errors?: string[]
-  hint?: string
-}) {
-  const id = useId()
-  const [shown, setShown] = useState(false)
-  const isPassword = props.type === 'password'
-  const feedbackId = errors?.length || hint ? `${id}-feedback` : undefined
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <div className={isPassword ? 'password-field' : undefined}>
-        <input {...props} type={isPassword && shown ? 'text' : props.type} id={id} aria-invalid={errors?.length ? true : undefined} aria-describedby={feedbackId} />
-        {isPassword && <button className="icon-button password-toggle" type="button" aria-pressed={shown} aria-controls={id} aria-label={t("Show password")} onClick={() => setShown(value => !value)}>
-          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M2 12s3.600-7 10-7 10 7 10 7-3.600 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{shown && <path d="M4 20 20 4" />}
-          </svg>
-        </button>}
-      </div>
-      {errors?.length
-        ? <div className="field-error" id={feedbackId}>{errors.map(validateMessage).join(' ')}</div>
-        : hint && <div className="field-hint" id={feedbackId}>{t(hint)}</div>}
-    </div>
-  )
-}
 
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const isRegister = mode === 'register'
@@ -76,6 +52,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
   if (session.status === 'authenticated') return <Navigate to={destination} replace />
 
+  // Kept in history state, so reloading the tab after opening the mail app does not lose it.
+  const verify = isRegister ? location.state?.verify as CodeRequest | undefined : undefined
+  const signIn = (email: string) => navigate('/login', { replace: true, state: { registration: { email }, returnTo: destination } })
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting.current) return
@@ -89,9 +69,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     setPending(true)
     setError(null)
     try {
-      const user = await api<User>(`/auth/${mode}/`, { body })
-      if (isRegister) {
-        navigate('/login', { replace: true, state: { registration: { email: user.email }, returnTo: destination } })
+      const user = await api<User & Partial<CodeRequest>>(`/auth/${mode}/`, { body })
+      if (isRegister && user.verification_id) {
+        navigate(location.pathname + location.search, { replace: true, state: { verify: { verification_id: user.verification_id, email: user.email }, returnTo: destination } })
+      } else if (isRegister) {
+        signIn(user.email)
       } else {
         setUser(user)
         navigate(destination, { replace: true })
@@ -111,7 +93,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         <Photo name="walk" sizes="(max-width: 900px) 100vw, 50vw" priority />
         <p>{t("Find your pitch.")}<br />{t("Play your rules.")}</p>
       </aside>
-      <div className="auth-panel">
+      {verify ? <div className="auth-panel">
+        <h1>{t("Confirm your email")}</h1>
+        <CodeForm request={verify} path="/auth/register" submitLabel="Create account" done={() => signIn(verify.email)} />
+        <p className="muted account-alternative">
+          <Link className="text-link" to="/register" replace state={{ returnTo: destination }}>{t("Start again")}</Link>
+        </p>
+      </div> : <div className="auth-panel">
         <h1>{isRegister ? t("Create your account") : t("Welcome back")}</h1>
         <p className="muted">{isRegister ? t("Join Oyna as a player, organizer, or venue owner.") : t("Sign in to your Oyna account.")}</p>
         {session.status === 'error' && (
@@ -120,6 +108,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           </div>
         )}
         {!isRegister && registration && <div className="message" role="status">{t("Account created. Sign in to continue.")}</div>}
+        {!isRegister && location.state?.passwordChanged && <div className="message" role="status">{t("Password changed. Sign in with the new one.")}</div>}
         <form className="auth-form" ref={form} onSubmit={submit}>
           {error && (
             <div className="message message-error" role="alert">
@@ -153,12 +142,55 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             </button>
           </fieldset>
         </form>
+        {!isRegister && <p className="muted account-alternative"><Link className="text-link" to="/reset-password">{t("Forgot your password?")}</Link></p>}
         <p className="muted account-alternative">
           {isRegister ? t("Already have an account?") : t("New to Oyna?")}{' '}
           <Link className="text-link" to={isRegister ? '/login' : '/register'} state={{ returnTo: destination }}>
             {isRegister ? t("Sign in") : t("Create an account")}
           </Link>
         </p>
+      </div>}
+    </section>
+  )
+}
+
+export function PasswordResetPage() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { session } = useSession()
+  const request = useMutation()
+  const sent = location.state?.verify as CodeRequest | undefined
+
+  if (session.status === 'authenticated') return <Navigate to="/profile" replace />
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const email = new FormData(event.currentTarget).get('email')
+    const result = await request.submit<CodeRequest>('/auth/password-reset/', { email })
+    if (result) navigate('/reset-password', { replace: true, state: { verify: result.data } })
+  }
+
+  return (
+    <section className="auth-layout">
+      <aside className="auth-art" aria-hidden="true">
+        <Photo name="walk" sizes="(max-width: 900px) 100vw, 50vw" priority />
+        <p>{t("Find your pitch.")}<br />{t("Play your rules.")}</p>
+      </aside>
+      <div className="auth-panel">
+        <h1>{t("Reset your password")}</h1>
+        {sent
+          ? <CodeForm request={sent} path="/auth/password-reset" submitLabel="Change password" withPassword done={() => navigate('/login', { replace: true, state: { passwordChanged: true } })} />
+          : <>
+            <p className="muted">{t("We will email you a code to set a new password.")}</p>
+            <form className="auth-form" onSubmit={submit}>
+              <RequestError error={request.error} />
+              <fieldset disabled={request.busy} className="auth-fields" aria-label={t("Reset your password")}>
+                <AuthField label={t("Email address")} name="email" type="email" autoComplete="email" spellCheck={false} required maxLength={254} />
+                <button className="button button-primary w-full" type="submit">{t("Send code")}</button>
+              </fieldset>
+            </form>
+          </>}
+        <p className="muted account-alternative"><Link className="text-link" to="/login" replace>{t("Back to sign in")}</Link></p>
       </div>
     </section>
   )

@@ -115,6 +115,26 @@ class AuthAttempt(models.Model):
     count = models.PositiveSmallIntegerField()
 
 
+class CodePurpose(models.TextChoices):
+    REGISTER = "REGISTER", "Registration"
+    RESET = "RESET", "Password reset"
+
+
+class EmailCode(models.Model):
+    """A code waiting to be typed back. Holds only the code's hash, never the code."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    purpose = models.CharField(max_length=8, choices=CodePurpose)
+    email = models.EmailField()
+    # Registration: the form, with the password already hashed. Reset: which account.
+    payload = models.JSONField(default=dict)
+    code_hash = models.CharField(max_length=64)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    sent_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
 class Avatar(models.Model):
     """A profile picture. A new upload gets a new id, so its URL can be cached."""
 
