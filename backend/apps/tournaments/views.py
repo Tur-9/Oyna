@@ -200,7 +200,7 @@ class TournamentDetail(AccountView):
                 result["registrants"] = list(row.entries.values_list("player__display_name", flat=True))
             if row.by_teams:
                 registered = {entry.team_id: entry for entry in row.teams.all()}
-                mine = Team.objects.filter(Q(sport=row.sport) | Q(pk__in=registered), captain=user)
+                mine = Team.objects.filter(Q(sport=row.sport) | Q(pk__in=registered), captain=user, removed_at__isnull=True)
                 result["my_teams"] = [
                     {
                         "id": str(team.pk),
@@ -212,7 +212,7 @@ class TournamentDetail(AccountView):
                 ]
         if row.by_teams:
             result["teams"] = []
-            for entry in row.teams.select_related("team").annotate(players=Count("roster")):
+            for entry in row.teams.filter(team__removed_at__isnull=True).select_related("team").annotate(players=Count("roster")):
                 team = {"id": str(entry.team_id), "name": entry.team.name, "player_count": entry.players}
                 # Only those who can act on a short roster are told about it.
                 if user.is_authenticated and user.pk in (row.organizer_id, entry.team.captain_id):
@@ -424,7 +424,7 @@ class TeamChoice(StrictSerializer):
 
 def change_team_registration(row, user, team_id, join):
     # The lock keeps the roster still while it is copied into the tournament.
-    team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=team_id)
+    team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=team_id, removed_at__isnull=True)
     if team.captain_id != user.pk:
         raise DomainError(403, "CAPTAIN_REQUIRED", "Only this team's captain can manage it.")
     if not row.by_teams:

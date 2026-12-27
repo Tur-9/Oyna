@@ -24,6 +24,14 @@ class NoticeKind(models.TextChoices):
     TOURNAMENT_REQUEST = "TOURNAMENT_REQUEST", "Tournament request"
     TOURNAMENT_CHANGED = "TOURNAMENT_CHANGED", "Tournament changed"
     TOURNAMENT_TEAM = "TOURNAMENT_TEAM", "Team tournament entry"
+    PLAYER_GAME_JOINED = "PLAYER_GAME_JOINED", "Player joined your match"
+    PLAYER_GAME_REQUEST = "PLAYER_GAME_REQUEST", "Request to join your match"
+    PLAYER_GAME_LEFT = "PLAYER_GAME_LEFT", "Player left your match"
+    PLAYER_GAME_CONFIRMED = "PLAYER_GAME_CONFIRMED", "Your place is confirmed"
+    PLAYER_GAME_RESERVED = "PLAYER_GAME_RESERVED", "You are on the reserve list"
+    PLAYER_GAME_DECLINED = "PLAYER_GAME_DECLINED", "Your place was removed"
+    PLAYER_GAME_CANCELLED = "PLAYER_GAME_CANCELLED", "Player match cancelled"
+    ADMIN_REMOVED = "ADMIN_REMOVED", "Removed by an administrator"
 
 
 class Notification(models.Model):

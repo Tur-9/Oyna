@@ -112,3 +112,13 @@ html, body { overflow-x: clip; }
   .profile-photo { grid-row: auto; height: 190px; object-position: 50% 72%; }
 }
 .profile-content > .form-panel { margin-top: var(--space-5); }
+
+/* Organisers and owners have eight destinations. Their full names do not fit a laptop screen. */
+@media (min-width: 769px) and (max-width: 1540px) {
+  .site-nav:has(> a:nth-child(8)) .nav-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .site-nav:has(> a:nth-child(8)) .nav-short { display: inline; }
+  .site-nav:has(> a:nth-child(8)) a { padding-inline: var(--space-3); }
+}
+@media (min-width: 1181px) and (max-width: 1300px) {
+  .site-nav:has(> a:nth-child(7)) a { padding-inline: var(--space-3); }
+}

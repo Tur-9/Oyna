@@ -144,6 +144,8 @@ def reserve(player_id, data, key):
 
 def release_booking(booking, claim, now):
     """Cancel a locked, confirmed booking and free its time. The record stays as history."""
+    from apps.matches import notices
+    from apps.matches.models import PlayerGame
     from apps.payments.models import DemoCheckout, DemoState, Payment, PaymentState
     from apps.splits.services import close_for_cancellation
 
@@ -157,6 +159,10 @@ def release_booking(booking, claim, now):
     )
     DemoCheckout.objects.filter(booking=booking, state=DemoState.PAID).update(state=DemoState.REFUNDED)
     close_for_cancellation(booking, now)
+    # A player match on this reservation ends with it. A match cancelled itself has already said so.
+    game = PlayerGame.objects.filter(booking=booking, cancelled_at__isnull=True).first()
+    if game:
+        notices.cancelled(game)
     notify(
         [booking.player_id],
         NoticeKind.BOOKING_CANCELLED,

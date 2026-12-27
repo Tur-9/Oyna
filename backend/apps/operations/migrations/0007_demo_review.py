@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("facilities", "0009_tournament_claims_without_slot"),
-        ("operations", "0005_tournament_team_notice"),
+        ("operations", "0006_more_notice_kinds"),
     ]
 
     operations = [

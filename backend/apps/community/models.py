@@ -60,6 +60,8 @@ class Team(models.Model):
     positions = models.JSONField(default=list)
     availability = models.JSONField(default=list)
     recruiting = models.BooleanField(default=True)
+    # Set by an administrator. The record stays, but the team is no longer shown or usable.
+    removed_at = models.DateTimeField(null=True, blank=True)
     is_sample = models.BooleanField(default=False)
 
     class Meta:

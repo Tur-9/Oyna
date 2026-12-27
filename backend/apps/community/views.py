@@ -169,7 +169,7 @@ def require_captain(team, actor_id):
 class Teams(PublicView):
     def get(self, request):
         filters = parsed(DiscoveryInput, request.query_params.dict())
-        query = Team.objects.select_related("city", "sport")
+        query = Team.objects.select_related("city", "sport").filter(removed_at__isnull=True)
         if term := filters.get("q"):
             query = query.filter(name__icontains=term)
         for field, lookup in [("city", "city__slug"), ("sport", "sport__slug"), ("level", "level")]:
@@ -193,7 +193,7 @@ class CreateTeam(PlayerView):
 
 class TeamDetail(PublicView):
     def get(self, request, pk):
-        team = get_object_or_404(Team.objects.select_related("city", "sport"), pk=pk)
+        team = get_object_or_404(Team.objects.select_related("city", "sport"), pk=pk, removed_at__isnull=True)
         rows = list(team.memberships.filter(left_at__isnull=True).order_by("role", "joined_at"))
         profiles = team_profiles([row.player_id for row in rows])
         own = next((row for row in rows if row.player_id == request.user.pk), None)
@@ -225,7 +225,7 @@ class TeamDetail(PublicView):
 class EditTeam(PlayerView):
     @transaction.atomic
     def put(self, request, pk):
-        team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=pk)
+        team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=pk, removed_at__isnull=True)
         require_captain(team, request.user.pk)
         form = TeamInput(data=request.data, context={"current_sport": team.sport})
         form.is_valid(raise_exception=True)
@@ -242,7 +242,9 @@ class EditTeam(PlayerView):
 
 class TeamRequests(PlayerView):
     def get(self, request):
-        query = MembershipRequest.objects.filter(Q(player=request.user) | Q(team__captain=request.user))
+        query = MembershipRequest.objects.filter(
+            Q(player=request.user) | Q(team__captain=request.user), team__removed_at__isnull=True
+        )
         paginator = CatalogPagination()
         rows = paginator.paginate_queryset(query.select_related("team"), request)
         profiles = team_profiles([row.player_id for row in rows])
@@ -254,7 +256,7 @@ class TeamRequests(PlayerView):
 class RequestTeamAccess(PlayerView):
     @transaction.atomic
     def post(self, request, pk, kind):
-        team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=pk)
+        team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=pk, removed_at__isnull=True)
         if kind == RequestKind.INVITATION:
             require_captain(team, request.user.pk)
             player_id = parsed(InviteInput, request.data)["player_id"]
@@ -333,7 +335,7 @@ class DecideRequest(PlayerView):
 class TeamMemberships(PlayerView):
     def get(self, request):
         rows = (
-            Membership.objects.filter(player=request.user).select_related("team").order_by("-joined_at", "pk")
+            Membership.objects.filter(player=request.user, team__removed_at__isnull=True).select_related("team").order_by("-joined_at", "pk")
         )
         return page(
             request,
@@ -365,7 +367,7 @@ class LeaveTeam(PlayerView):
 
 class Recommendations(PlayerView):
     def get(self, request, pk):
-        team = get_object_or_404(Team, pk=pk, captain=request.user)
+        team = get_object_or_404(Team, pk=pk, captain=request.user, removed_at__isnull=True)
         filters = parsed(DiscoveryInput, request.query_params.dict())
         unavailable = team.memberships.filter(left_at__isnull=True).values("player_id")
         candidates = player_filters(

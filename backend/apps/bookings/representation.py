@@ -38,7 +38,9 @@ def booking_data(booking, now, *, owner_view=False):
         and not booking.match_id
         and booking.status == BookingStatus.CONFIRMED
         and now <= deadline,
-        "split_payment_enabled": not owner_view and settings.MOCK_PAYMENTS and not booking.match_id,
+        "split_payment_enabled": (
+            not owner_view and (settings.DEMO_BOOKING or settings.MOCK_PAYMENTS) and not booking.match_id
+        ),
         "facility": booking.venue_snapshot,
     }
     if owner_view:

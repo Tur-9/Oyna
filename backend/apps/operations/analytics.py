@@ -183,8 +183,10 @@ class RangeInput(StrictSerializer):
     facility = serializers.UUIDField(required=False)
 
     def validate(self, values):
-        end = values.get("end", local_today())
-        start = values.get("start", end - timedelta(days=min(29, end.toordinal() - 1)))
+        today = local_today()
+        # With no dates asked for, the report also covers the coming month, where new bookings are.
+        end = values.get("end", today if "start" in values else today + timedelta(days=30))
+        start = values.get("start", (today if "end" not in values else end) - timedelta(days=min(29, end.toordinal() - 1)))
         if start.year < 1900 or end.year == 9999 or start > end or (end - start).days >= 92:
             raise serializers.ValidationError({"end": ["Choose a date range of at most 92 days."]})
         return values | {"start": start, "end": end}
