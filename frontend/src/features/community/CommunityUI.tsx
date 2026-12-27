@@ -30,6 +30,7 @@ export function CommunityNav() {
     <NavLink to="/community/players">{t("Players")}</NavLink>
     <NavLink to="/community/teams">{t("Teams")}</NavLink>
     {player && <>
+      <NavLink to="/community/friends">{t("Friends")}</NavLink>
       <NavLink to="/community/requests">{t("Invitations & applications")}</NavLink>
       {session.status === 'authenticated' && session.user.can_play && <NavLink to="/community/profile">{t("My player profile")}</NavLink>}
     </>}

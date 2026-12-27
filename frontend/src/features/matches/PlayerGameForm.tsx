@@ -32,7 +32,9 @@ export type Game = {
   player_count: number
   host_plays: boolean
   own_venue: boolean
-  players: LineupPlayer[]
+  players: (LineupPlayer & { place: number; host: boolean })[]
+  can_move?: boolean
+  can_invite?: boolean
   free_count: number
   open: boolean
   join_action: JoinAction | null

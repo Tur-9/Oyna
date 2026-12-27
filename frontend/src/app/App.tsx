@@ -44,6 +44,7 @@ const OwnerMatchPage = lazyPage(() => import('../features/business/OwnerMatch').
 const PlayerProfilePage = lazyPage(() => import('../features/community/Details').then(module => module.PlayerProfilePage))
 const TeamDetailsPage = lazyPage(() => import('../features/community/Details').then(module => module.TeamDetailsPage))
 const TeamRequestsPage = lazyPage(() => import('../features/community/Details').then(module => module.TeamRequestsPage))
+const FriendsPage = lazyPage(() => import('../features/community/Friends').then(module => module.FriendsPage))
 const ProfileEditorPage = lazyPage(() => import('../features/community/Edit').then(module => module.ProfileEditorPage))
 const TeamEditorPage = lazyPage(() => import('../features/community/Edit').then(module => module.TeamEditorPage))
 const NotificationsPage = lazyPage(() => import('../features/operations/Notifications').then(module => module.NotificationsPage))
@@ -92,6 +93,7 @@ const titles: Record<string, string> = {
   '/community/teams/new': 'Create a team',
   '/community/profile': 'My player profile',
   '/community/requests': 'Invitations and applications',
+  '/community/friends': 'Friends',
   '/owner/pricing': 'Facility pricing',
   '/owner/matches': 'Open match management',
   '/participations': 'My matches',
@@ -236,6 +238,7 @@ export function App() {
             <Route path="/community/teams/:id" element={<TeamDetailsPage />} />
             <Route path="/community/teams/:id/edit" element={<TeamEditorPage />} />
             <Route path="/community/requests" element={<TeamRequestsPage />} />
+            <Route path="/community/friends" element={<FriendsPage />} />
             <Route path="/owner/pricing" element={<PricingPage />} />
             <Route path="/matches" element={<DiscoveryPage />} />
             <Route path="/matches/:id" element={<MatchDetailPage />} />
