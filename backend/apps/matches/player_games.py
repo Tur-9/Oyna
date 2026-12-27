@@ -35,7 +35,7 @@ from apps.payments.providers import provider
 from config.errors import DomainError
 
 from . import notices, places
-from .models import GameFormat, GamePayment, PlayerGame, PlayerSeat, SeatStatus
+from .models import GameFormat, PlayerGame, PlayerSeat, SeatStatus
 from .notices import ACTIVE_SEATS
 from .roster import roster
 
@@ -56,11 +56,6 @@ class GameFields(StrictSerializer):
     invite_only = serializers.BooleanField(default=False)
     require_approval = serializers.BooleanField(default=False)
     reserve_capacity = serializers.IntegerField(min_value=0, max_value=30, default=0)
-    payment_method = serializers.ChoiceField(
-        choices=GamePayment.choices, default=GamePayment.CASH
-    )
-    automatic_split = serializers.BooleanField(default=False)
-    player_price_kzt = serializers.IntegerField(min_value=0, max_value=2**31 - 1, default=0)
     signup_deadline = serializers.DateTimeField(required=False, allow_null=True)
     cancellation_deadline = serializers.DateTimeField(required=False, allow_null=True)
     comment = serializers.CharField(max_length=1500, allow_blank=True, default="")
@@ -81,9 +76,8 @@ class GameInput(GameFields):
 
 
 class JoinInput(StrictSerializer):
-    # Sent only for matches paid online: the confirmed amount and the simulated outcome.
-    amount_kzt = serializers.IntegerField(min_value=0, required=False)
-    outcome = serializers.ChoiceField(choices=("success", "failure"), required=False)
+    """Joining is free: the host pays for the field."""
+
     # A chosen place on the pitch. Without one the first free place is taken.
     place = serializers.IntegerField(min_value=1, max_value=30, required=False)
 
@@ -159,14 +153,6 @@ def next_seat_status(row, confirmed, reserves):
     return None
 
 
-def mock_payments():
-    return settings.DEMO_BOOKING or settings.MOCK_PAYMENTS
-
-
-def seat_price(row):
-    return row.booking.total_price_kzt // row.capacity if row.automatic_split else row.player_price_kzt
-
-
 def seat_payment(row, seat, now):
     """PAID, REFUNDED, or None when nothing was paid for this place."""
     if seat is None or seat.paid_at is None:
@@ -196,7 +182,6 @@ def data(row, user=None, viewer=None):
     now = timezone.now()
     available = max(row.capacity - row.seat_count - hosting(row), 0)
     total = row.booking.total_price_kzt
-    amount = seat_price(row)
     accepting = joining_open(row, now)
     next_seat = next_seat_status(row, row.seat_count, row.reserve_count)
     join_action = None
@@ -216,9 +201,7 @@ def data(row, user=None, viewer=None):
         "game_format": row.game_format, "field_type": row.field_type, "surface": row.surface, "skill": row.skill,
         "competitive": row.competitive, "invite_only": row.invite_only, "require_approval": row.require_approval,
         "reserve_capacity": row.reserve_capacity, "reserve_count": row.reserve_count,
-        "payment_method": row.payment_method, "automatic_split": row.automatic_split,
-        "field_cost_kzt": total, "player_price_kzt": amount,
-        "host_share_kzt": total - amount * (row.capacity - hosting(row)) if row.automatic_split else None,
+        "field_cost_kzt": total,
         "signup_deadline": iso_utc(row.signup_deadline) if row.signup_deadline else None,
         "cancellation_deadline": iso_utc(row.cancellation_deadline) if row.cancellation_deadline else None,
         "comment": row.comment,
@@ -286,10 +269,6 @@ def validate_fields(form, booking, now):
         if value is not None and not now < value <= booking.claim.starts_at:
             raise DomainError(400, "VALIDATION_ERROR", "Deadlines must be before kickoff and after the current time.",
                               fields={field: ["Choose a future time before kickoff."]})
-    if form.get("payment_method") == GamePayment.ONLINE and not mock_payments():
-        raise DomainError(503, "PAYMENT_DISABLED", "Online payment is not available.")
-    if form.get("player_price_kzt", 0) > booking.total_price_kzt:
-        raise DomainError(400, "VALIDATION_ERROR", "The player price cannot exceed the venue price.")
 
 
 class GameQuery(serializers.Serializer):
@@ -338,29 +317,13 @@ class GameDetail(AccountView):
         form = GameFields(data=request.data, partial=True)
         form.is_valid(raise_exception=True)
         fields = form.validated_data
-        if own_venue(row):
-            # Players of an owner's match pay nothing or an equal share of the field, whatever the form holds.
-            capacity = fields.get("capacity", row.capacity)
-            priced = fields.get("player_price_kzt", row.player_price_kzt)
-            fields["player_price_kzt"] = row.booking.total_price_kzt // capacity if priced else 0
         validate_fields({field: value for field, value in fields.items() if value != getattr(row, field)},
                         row.booking, now)
         confirmed = row.seats.filter(status=SeatStatus.CONFIRMED).count()
         if fields.get("capacity", row.capacity) < confirmed + hosting(row):
             raise DomainError(409, "CAPACITY_FULL", "Capacity cannot be smaller than the confirmed roster.")
-        # A requested or reserve place was taken at the advertised price too, and may already be paid.
-        taken = row.seats.filter(status__in=ACTIVE_SEATS).exists()
-        if taken and any(
-            field in fields and fields[field] != getattr(row, field)
-            for field in ("payment_method", "player_price_kzt", "automatic_split")
-        ):
-            raise DomainError(409, "PRICE_CHANGED", "Pricing cannot change after a player has confirmed.")
-        if taken and row.automatic_split and fields.get("capacity", row.capacity) != row.capacity:
-            raise DomainError(409, "PRICE_CHANGED", "Capacity cannot change an agreed automatic split.")
         if fields.get("reserve_capacity", row.reserve_capacity) < row.seats.filter(status=SeatStatus.RESERVE).count():
             raise DomainError(409, "CAPACITY_FULL", "Reserve capacity cannot be smaller than the reserve list.")
-        if own_venue(row) and fields.get("automatic_split"):
-            raise DomainError(400, "VALIDATION_ERROR", "An owner's match has no field cost to split.")
         for field, value in fields.items():
             setattr(row, field, value)
         if fields:
@@ -377,7 +340,6 @@ class HostedGames(AccountView):
         if request.user.role == Role.ADMIN:
             raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
         return Response({
-            "mock_payments": mock_payments(),
             "demo_booking": settings.DEMO_BOOKING,
             # Latest first, so upcoming matches are never pushed out of the page by old ones.
             "games": [data(row, viewer=request.user) for row in game_rows().filter(booking__player=request.user)
@@ -532,15 +494,15 @@ class GameAction(AccountView):
         places.settle(row)
         if "place" in form and status != SeatStatus.CONFIRMED:
             raise DomainError(409, "PLACE_UNAVAILABLE", "A place can no longer be chosen. Review the match first.")
-        paid = self.charge(row, form, now)
         if seat:
             seat.status = status
             seat.created_at = now
-            seat.paid_at, seat.paid_kzt = paid
+            # A new place is free. An earlier payment for a place given up stays refunded.
+            seat.paid_at, seat.paid_kzt = None, 0
             seat.place = None
             seat.save(update_fields=["status", "created_at", "paid_at", "paid_kzt", "place"])
         else:
-            PlayerSeat.objects.create(game=row, player=player, status=status, paid_at=paid[0], paid_kzt=paid[1])
+            PlayerSeat.objects.create(game=row, player=player, status=status)
         if status == SeatStatus.CONFIRMED:
             if "place" in form:
                 places.take(row, player.pk, form["place"])
@@ -548,20 +510,6 @@ class GameAction(AccountView):
                 places.settle(row)
         kind = NoticeKind.PLAYER_GAME_REQUEST if status == SeatStatus.PENDING else NoticeKind.PLAYER_GAME_JOINED
         notices.tell(row, [row.booking.player_id], kind, player.display_name)
-
-    def charge(self, row, form, now):
-        price = seat_price(row)
-        if row.payment_method != GamePayment.ONLINE or not price:
-            return None, 0
-        if not mock_payments():
-            raise DomainError(503, "PAYMENT_DISABLED", "Online payment is not available.")
-        if "outcome" not in form:
-            raise DomainError(402, "PAYMENT_REQUIRED", "Pay for your place to join this match.")
-        if form.get("amount_kzt") != price:
-            raise DomainError(409, "PRICE_CHANGED", "The price changed. Review it before paying.")
-        if form["outcome"] == "failure":
-            raise DomainError(409, "PAYMENT_FAILED", "The mock payment failed. You were not added to the match.")
-        return now, price
 
     def invite(self, row, player, host, friend_id, now):
         require_play(player)
