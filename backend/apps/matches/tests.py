@@ -21,6 +21,7 @@ from apps.community.models import Profile
 from apps.facilities.models import ClaimKind, SlotClaim
 from apps.facilities.schedule import iso_utc
 from apps.facilities.test_sprint_2 import client_for, date_at, fixture, interval, mutate
+from apps.operations.maintenance import expire_due_matches
 
 from .models import EventType, MatchStatus, MockPayment, OpenMatch, Participation, PaymentEvent
 from .services import expire_match, settle_match
@@ -278,6 +279,18 @@ class MatchAcceptance(MatchFixtures, APITestCase):
         self.assertTrue(match.needs_review)
         self.assertFalse(Booking.objects.filter(match=match).exists())
         self.assertTrue(expire_match(match.pk, at=match.cutoff_at))
+        self.integrity(match)
+
+    def test_match_filled_outside_a_join_is_confirmed_by_the_scheduler(self):
+        match = self.match()
+        for index in range(10):
+            Participation.objects.create(
+                match=match, player=self.players[index], seat=index + 1, status="PENDING_PAYMENT"
+            )
+        self.assertEqual(expire_due_matches(), 0)
+        match.refresh_from_db()
+        self.assertEqual(match.status, MatchStatus.CONFIRMED)
+        self.assertFalse(match.participations.exclude(status="PAID").exists())
         self.integrity(match)
 
     def test_places_held_unpaid_become_taken_places(self):

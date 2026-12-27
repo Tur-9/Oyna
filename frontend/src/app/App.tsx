@@ -125,7 +125,6 @@ const routeTitles: [RegExp, string][] = [
   [/^\/tournaments\/[^/]+$/, 'Tournament details'],
   [/^\/demo-checkout\/[^/]+$/, 'Demo payment'],
   [/^\/booking-payment\/[^/]+$/, 'Halyk sandbox checkout'],
-  [/^\/payments\/[^/]+$/, 'Mock payment'],
   [/^\/facilities\/[^/]+\/reserve$/, 'Review reservation'],
   [/^\/facilities\/[^/]+\/reviews$/, 'Facility reviews'],
   [/^\/facilities\/[^/]+$/, 'Venue details'],

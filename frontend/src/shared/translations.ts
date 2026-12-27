@@ -755,6 +755,7 @@ export const translations: Record<string, readonly [string, string]> = {
   "will be released. The cancelled reservation will stay in your history.": ["будет освобождено. Отменённая бронь останется в истории.", "босатылады. Бас тартылған бронь тарихта қалады."],
   "Players join for free. The match creator pays for the field.": ["Участники вступают бесплатно. За поле платит создатель матча.", "Қатысушылар тегін қосылады. Алаң үшін матч жасаушы төлейді."],
   "Players join for free.": ["Участники вступают бесплатно.", "Қатысушылар тегін қосылады."],
+  "You joined the match.": ["Вы вступили в матч.", "Матчқа қосылдыңыз."],
   "Short of players? Take a place in a five-a-side match. It goes ahead when ten players join.": ["Не хватает игроков? Займите место в матче 5 на 5. Он состоится, когда наберутся десять игроков.", "Ойыншы жетпей ме? 5×5 матчынан орын алыңыз. Он ойыншы жиналғанда матч өтеді."],
   "The match goes ahead when all ten places are taken before the cutoff.": ["Матч состоится, если все десять мест заняты до закрытия набора.", "Тіркеу жабылғанға дейін он орынның бәрі толса, матч өтеді."],
   "The match expired before ten players joined.": ["Набор закрылся раньше, чем собрались десять игроков.", "Он ойыншы жиналмай тұрып тіркеу жабылды."],

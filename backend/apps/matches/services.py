@@ -218,14 +218,16 @@ def settle_locked(match, now):
         return match.booking
     if match.status != MatchStatus.OPEN or now >= match.cutoff_at:
         return None
-    joined = match.participations.filter(status=ParticipationStatus.PAID)
-    if joined.count() != CAPACITY:
+    taken = match.participations.filter(released_at__isnull=True)
+    if taken.count() != CAPACITY:
         return None
     if not verified_hold(match):
         match.needs_review = True
         logger.warning("Open match %s has an invalid hold.", match.pk)
         match.save(update_fields=["needs_review"])
         return None
+    # A server still running the previous version may have held a place for payment during a deploy.
+    taken.filter(status=ParticipationStatus.PENDING_PAYMENT).update(status=ParticipationStatus.PAID)
     claim = match.claim
     booking = Booking.objects.create(
         claim=claim,
@@ -237,7 +239,7 @@ def settle_locked(match, now):
     claim.save(update_fields=["kind"])
     match.status = MatchStatus.CONFIRMED
     match.save(update_fields=["status"])
-    recipients = [*joined.values_list("player_id", flat=True), match.owner_id]
+    recipients = [*taken.values_list("player_id", flat=True), match.owner_id]
     notify(
         recipients,
         NoticeKind.MATCH_CONFIRMED,
