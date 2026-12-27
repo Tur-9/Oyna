@@ -1,4 +1,4 @@
-import { counted, t, tf } from '../../shared/i18n'
+import { counted, numberLocale, t, tf } from '../../shared/i18n'
 import { HomeCommunity } from '../community/HomeCommunity'
 import { MatchPreview } from '../matches/Discovery'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
@@ -27,6 +27,16 @@ export function VenueRate({ venue }: { venue: Facility }) {
   </p>
 }
 
+export function VenueRating({ venue }: { venue: Facility }) {
+  const { average, count, demo } = venue.rating
+  if (average === null) return <p className="venue-rating muted">{t("No reviews yet")}</p>
+  return <p className="venue-rating">
+    <strong>★ {new Intl.NumberFormat(numberLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(average)}</strong>
+    <span className="muted">{counted(count, 'review', 'reviews')}</span>
+    {demo && <span className="pill pill-pending">{t("DEMO")}</span>}
+  </p>
+}
+
 function FacilityCard({ venue, date, priority, catalogBack, featured = false }: { venue: Facility; date: string | null; priority: boolean; catalogBack?: string; featured?: boolean }) {
   const to = `/facilities/${venue.id}${date ? `?date=${encodeURIComponent(date)}` : ''}`
   const cover = coverFor(venue)
@@ -43,6 +53,7 @@ function FacilityCard({ venue, date, priority, catalogBack, featured = false }: 
           <Link className="round-link" to={to} state={{ catalogBack }} aria-label={tf(football ? "View pitch: {0}" : "View venue: {0}", venue.name)}><Arrow /></Link>
         </div>
         <VenueRate venue={venue} />
+        <VenueRating venue={venue} />
         <p className="venue-address"><LocationPin /> <span>{t(venue.city.name)} · {venue.address}</span></p>
         <p className="venue-meta"><span>{venue.sports.map(sport => t(sport.name)).join(' · ')}</span>
           {venue.is_sample && <span className="sample-tag">{t("Sample venue")}</span>}</p>

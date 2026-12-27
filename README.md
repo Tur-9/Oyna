@@ -14,7 +14,9 @@ Oyna is an academic sports venue and community platform for Kazakhstan. Players 
 
 ## Demo booking mode
 
-Add `OYNA_DEMO_BOOKING=1` to your `.env` to open testing. Any user account can then book any published venue, including directory listings that no operator runs on Oyna. A booking holds the time for ten minutes, takes a simulated payment and is marked as a demo. No money moves and no venue operator confirms anything. A player can review a demo booking once its time has ended; the review is labeled as a demo review. Listings without a published price or hours use 10 000 ₸ per hour and 09:00–22:00. An approved owner's new fields and edits go live without a second review.
+Add `OYNA_DEMO_BOOKING=1` to your `.env` to open testing. Any user account can then book any published venue, including directory listings that no operator runs on Oyna. A booking holds the time for ten minutes, takes a simulated payment and is marked as a demo. No money moves and no venue operator confirms anything. A player can review a demo booking once its time has ended; the review is labeled as a demo review.
+
+The demo site also gives every published venue 20 to 30 made-up reviews marked 3 to 5, shown as demo ones next to every rating. `python manage.py seed_demo_reviews` adds them at startup and is safe to repeat; player reviews are never touched. Set `OYNA_DEMO_REVIEWS=0` to remove them at the next start, or run it with `--delete` to remove them until then. Listings without a published price or hours use 10 000 ₸ per hour and 09:00–22:00. An approved owner's new fields and edits go live without a second review.
 
 With demo booking on, setting `OYNA_MANAGER_PASSWORD` creates `manager1@oyna.example`, `manager2@oyna.example` and `manager3@oyna.example` at startup and splits the directory venues between them. The password applies only when an account is first created.
 

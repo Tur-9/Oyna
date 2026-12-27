@@ -32,13 +32,13 @@ export function FeedbackDialog({ action, close, done }: { action: Action; close:
   </OpsDialog>
 }
 
-export function FacilityReviewLink({ id, reportable }: { id: string; reportable: boolean }) {
+export function FacilityReviewLink({ id, reportable, demo }: { id: string; reportable: boolean; demo: boolean }) {
   const { session } = useSession()
   const [isReporting, report] = useState(false)
   const [sent, setSent] = useState(false)
   return <section className="surface detail-panel">
     <h2>{t('Facility reviews')}</h2>
-    <div className="action-row"><Link className="button button-outline" to={`/facilities/${id}/reviews`}>{t('Read verified reviews')}</Link>
+    <div className="action-row"><Link className="button button-outline" to={`/facilities/${id}/reviews`}>{t(demo ? 'Read reviews' : 'Read verified reviews')}</Link>
       {reportable && session.status === 'authenticated' && <button className="text-link" onClick={() => report(true)}>{t('Report facility')}</button>}</div>
     {sent && <p className="message" role="status">{t('Report sent.')}</p>}
     {isReporting && <FeedbackDialog action={{ kind: 'facility', id }} close={() => report(false)} done={() => { report(false); setSent(true) }} />}

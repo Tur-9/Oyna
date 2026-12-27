@@ -8,6 +8,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.operations.ratings import with_rating
 from apps.payments.holds import release_expired_holds
 
 from .autoslots import sync_day, sync_listed_day
@@ -108,7 +109,7 @@ class FacilityList(PublicList):
         form = CatalogQuery(data=self.request.query_params.dict())
         form.is_valid(raise_exception=True)
         filters = form.validated_data
-        query = super().get_queryset().catalog()
+        query = with_rating(super().get_queryset().catalog())
         if term := filters.get("q"):
             query = query.filter(Q(name__icontains=term) | Q(address__icontains=term))
         if city := filters.get("city"):
@@ -155,7 +156,7 @@ class FacilityDetail(RetrieveAPIView):
     serializer_class = FacilityDetailSerializer
 
     def get_queryset(self):
-        return super().get_queryset().catalog()
+        return with_rating(super().get_queryset().catalog())
 
 
 class FacilityAvailability(FacilityDetail):

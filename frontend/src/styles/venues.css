@@ -46,6 +46,7 @@
 .venue-price { font-size: var(--step-1); font-weight: 650; letter-spacing: -.014em; font-variant-numeric: tabular-nums; }
 .venue-price span { color: var(--muted); font-size: var(--text-s); letter-spacing: 0; font-weight: 500; }
 .venue-card .venue-price { grid-column: 1 / -1; }
+.venue-rating { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: var(--text-s); }
 .venue-address { display: flex; gap: 7px; align-items: center; color: var(--muted); font-size: var(--text-m); }
 .venue-address svg { flex: none; }
 .venue-address span { overflow-wrap: anywhere; }
