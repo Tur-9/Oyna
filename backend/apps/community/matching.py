@@ -1,6 +1,7 @@
 from .models import Level
 
-WEIGHTS = {"city": 30, "availability": 25, "level": 20, "positions": 15, "sport": 10}
+# Everyone plays in Almaty, so location does not take part in the score.
+WEIGHTS = {"availability": 35, "level": 30, "positions": 20, "sport": 15}
 
 
 def overlap(need, have, weight, label):
@@ -17,7 +18,6 @@ def compatibility(team, profile):
     if not profile.show_details:
         return dict.fromkeys(WEIGHTS, 0), dict.fromkeys(WEIGHTS, "The player keeps this preference private.")
 
-    same_city = team.city_id == profile.city_id
     sports = list(profile.sports.all())
     same_sport = any(sport.pk == team.sport_id for sport in sports)
     level = 0
@@ -35,16 +35,12 @@ def compatibility(team, profile):
     )
     positions, position_reason = overlap(team.positions, profile.positions, WEIGHTS["positions"], "position")
     points = {
-        "city": WEIGHTS["city"] if same_city else 0,
         "availability": availability,
         "level": level,
         "positions": positions,
         "sport": WEIGHTS["sport"] if same_sport else 0,
     }
     reasons = {
-        "city": "Same city."
-        if same_city
-        else ("Different cities." if profile.city_id else "The player has not shared a city."),
         "availability": availability_reason,
         "level": level_reason,
         "positions": position_reason,

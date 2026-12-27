@@ -7,11 +7,15 @@ from rest_framework import serializers
 from apps.verification.serializers import parse_application
 from apps.verification.services import submit
 
-from .models import OwnerStatus, Role, User
+from .models import OwnerStatus, Role, User, avatar_url
 
 
 class UserSerializer(serializers.ModelSerializer):
     can_book = serializers.SerializerMethodField()
+    avatar_url = serializers.SerializerMethodField()
+
+    def get_avatar_url(self, user):
+        return avatar_url(user.pk)
 
     def get_can_book(self, user):
         # Demo mode opens booking to every user account.
@@ -19,7 +23,7 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("id", "email", "display_name", "role", "owner_status", "organizer_status", "can_book")
+        fields = ("id", "email", "display_name", "role", "owner_status", "organizer_status", "can_book", "avatar_url")
 
 
 class StrictSerializer(serializers.Serializer):

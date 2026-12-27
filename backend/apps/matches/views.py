@@ -17,7 +17,7 @@ from apps.facilities.serializers import CatalogDate
 from apps.facilities.views import CatalogPagination
 from config.errors import DomainError
 
-from .models import MatchStatus, MockPayment, OpenMatch, Participation, ParticipationStatus
+from .models import GameFormat, MatchStatus, MockPayment, OpenMatch, Participation, ParticipationStatus
 from .representation import match_data, participation_data, payment_data, with_counts
 from .services import join, leave, publish, simulate
 
@@ -49,6 +49,7 @@ class Discovery(serializers.Serializer):
     city = serializers.SlugField(required=False, max_length=50)
     facility_id = serializers.UUIDField(required=False)
     date = CatalogDate(required=False)
+    game_format = serializers.ChoiceField(choices=GameFormat.values, required=False)
 
 
 class OwnerQuery(serializers.Serializer):
@@ -97,6 +98,8 @@ class MatchDiscovery(AccountView):
         query = visible_matches(instant)
         if city := filters.get("city"):
             query = query.filter(claim__facility__city__slug=city)
+        if filters.get("game_format", GameFormat.FIVE) != GameFormat.FIVE:
+            query = query.none()  # Venue matches are always five-a-side.
         if facility := filters.get("facility_id"):
             query = query.filter(claim__facility_id=facility)
         if day := filters.get("date"):

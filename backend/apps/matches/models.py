@@ -18,7 +18,7 @@ class GameFormat(models.TextChoices):
 class GamePayment(models.TextChoices):
     CASH = "CASH", "Cash"
     TRANSFER = "TRANSFER", "Transfer"
-    ONLINE = "ONLINE", "Online"
+    ONLINE = "ONLINE", "Online"  # Paid at once with a mock payment.
 
 
 class SeatStatus(models.TextChoices):
@@ -65,6 +65,9 @@ class PlayerSeat(models.Model):
     player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     status = models.CharField(max_length=9, choices=SeatStatus, default=SeatStatus.CONFIRMED)
     created_at = models.DateTimeField(null=True, auto_now_add=True)
+    # A mock payment for the place. Whether it was refunded follows from the seat and the match.
+    paid_at = models.DateTimeField(null=True, blank=True)
+    paid_kzt = models.PositiveIntegerField(default=0, db_default=0)
 
     class Meta:
         constraints = [
