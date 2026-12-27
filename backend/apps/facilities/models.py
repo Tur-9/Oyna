@@ -7,7 +7,7 @@ from django.contrib.postgres.fields import DateTimeRangeField, RangeOperators
 from django.core.validators import RegexValidator
 from django.db import models
 
-from apps.accounts.models import OwnerStatus, Role
+from apps.accounts.models import OwnerStatus
 
 
 class City(models.Model):
@@ -41,7 +41,7 @@ class FacilityQuerySet(models.QuerySet):
 
     @staticmethod
     def approved_owner():
-        return models.Q(owner__role=Role.OWNER, owner__is_active=True, owner__owner_status=OwnerStatus.APPROVED)
+        return models.Q(owner__is_active=True, owner__owner_status=OwnerStatus.APPROVED)
 
     def public(self):
         return self.published().filter(self.approved_owner())

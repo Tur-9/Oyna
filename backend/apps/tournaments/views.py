@@ -6,7 +6,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.models import Role
+from apps.accounts.models import OwnerStatus, Role
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.services import player_lock
@@ -34,7 +34,7 @@ class TournamentInput(StrictSerializer):
 
 
 def tournament_rows():
-    return Tournament.objects.select_related("slot__facility", "sport").annotate(entry_count=Count("entries"))
+    return Tournament.objects.select_related("slot__facility", "sport", "organizer").annotate(entry_count=Count("entries"))
 
 
 def public_rows():
@@ -60,12 +60,15 @@ def data(row):
         "sport_name": row.sport.name,
         "facility_id": str(row.slot.facility_id),
         "facility_name": row.slot.facility.name,
+        "organizer_verified": row.organizer.organizer_status == OwnerStatus.APPROVED,
     }
 
 
-def organizer_only(user):
-    if not user.is_authenticated or user.role != Role.ORGANIZER:
+def organizer_only(user, *, verified=False):
+    if not user.is_authenticated or not user.is_organizer:
         raise DomainError(403, "FORBIDDEN", "A tournament organizer account is required.")
+    if verified and user.organizer_status != OwnerStatus.APPROVED:
+        raise DomainError(403, "ORGANIZER_NOT_VERIFIED", "Complete organizer verification first.")
 
 
 class TournamentList(AccountView):
@@ -92,7 +95,7 @@ class TournamentDetail(AccountView):
         if user.is_authenticated:
             result["joined"] = row.entries.filter(player=user).exists()
             result["can_manage"] = row.organizer_id == user.pk
-            result["can_review"] = user.role == Role.OWNER and row.slot.facility.owner_id == user.pk
+            result["can_review"] = user.is_venue_owner and row.slot.facility.owner_id == user.pk
             if result["can_manage"]:
                 result["registrants"] = list(row.entries.values_list("player__display_name", flat=True))
         return Response(result)
@@ -105,7 +108,7 @@ class OrganizerTournaments(AccountView):
 
     @transaction.atomic
     def post(self, request):
-        organizer_only(request.user)
+        organizer_only(request.user, verified=True)
         form = parsed(TournamentInput, request.data)
         slot = get_object_or_404(
             Slot.objects.select_related("facility"), pk=form["slot_id"], is_published=True,
@@ -131,7 +134,7 @@ class OwnerTournaments(AccountView):
 
 
 def approve(row, user):
-    if user.role != Role.OWNER or row.slot.facility.owner_id != user.pk:
+    if not user.is_venue_owner or row.slot.facility.owner_id != user.pk:
         raise DomainError(403, "FORBIDDEN", "Only this venue owner may approve the tournament.")
     if row.state != TournamentState.PENDING:
         raise DomainError(409, "INVALID_STATE", "This request has already been reviewed.")
@@ -186,7 +189,7 @@ class TournamentAction(AccountView):
             row.state = TournamentState.CLOSED
             row.save(update_fields=["state"])
         elif action == "cancel" and (
-            row.organizer_id == user.pk or (user.role == Role.OWNER and row.slot.facility.owner_id == user.pk)
+            row.organizer_id == user.pk or (user.is_venue_owner and row.slot.facility.owner_id == user.pk)
         ) and row.starts_at > instant:
             if row.claim_id:
                 SlotClaim.objects.filter(pk=row.claim_id, released_at__isnull=True).update(released_at=instant)

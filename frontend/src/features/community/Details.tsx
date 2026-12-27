@@ -22,6 +22,7 @@ export function PlayerProfilePage() {
       <header className="surface community-profile-head">
         <Avatar player={player} large />
         <div><h1>{player.display_name}</h1>
+          {player.verified && <span className="pill">✓ {t("Verified")}</span>}
           <p className="muted">{player.city ? taxonomy(player.city) : ''}</p>
           {player.is_sample && <span className="pill pill-pending">{t("Demo profile")}</span>}</div>
       </header>

@@ -6,10 +6,10 @@ import { useSession } from '../accounts/Session'
 import { Feedback } from '../../shared/Feedback'
 import type { Status } from '../facilities/types'
 
-const labels = { APPROVED: 'Approved', PENDING: 'Pending review', REJECTED: 'Rejected' }
+const labels = { APPROVED: 'Approved', PENDING: 'Pending review', REJECTED: 'Rejected', REVISION_REQUIRED: 'Revision required' }
 
 export function ReviewStatus({ status }: { status: Status }) {
-  return <span className={`pill ${status === 'PENDING' ? 'pill-pending' : status === 'REJECTED' ? 'pill-rejected' : ''}`}>{t(labels[status])}</span>
+  return <span className={`pill ${status === 'PENDING' || status === 'REVISION_REQUIRED' ? 'pill-pending' : status === 'REJECTED' ? 'pill-rejected' : ''}`}>{t(labels[status])}</span>
 }
 
 export function BusinessLayout({ role, children }: { role: 'OWNER' | 'ADMIN'; children: ReactNode }) {
@@ -36,13 +36,13 @@ export function BusinessLayout({ role, children }: { role: 'OWNER' | 'ADMIN'; ch
     <p>{session.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" replace />
-  if (session.user.role !== role) return <Feedback page title={t("Access restricted")} error>
+  if (role === 'OWNER' ? !session.user.owner_status : session.user.role !== role) return <Feedback page title={t("Access restricted")} error>
     <p>{role === 'OWNER' ? t("This workspace requires a venue owner account.") : t("This workspace requires an admin account.")}</p>
     <Link to="/profile" className="button button-outline">{t("My account")}</Link>
   </Feedback>
   const links = role === 'OWNER'
     ? [['/owner', 'Overview'], ['/owner/facilities', 'Facilities'], ['/owner/calendar', 'Calendar'], ['/owner/bookings', 'Reservations'], ['/owner/matches', 'Open matches'], ['/owner/tournaments', 'Tournament requests'], ['/owner/pricing', 'Pricing'], ['/owner/analytics', 'Analytics']]
-    : [['/admin', 'Overview'], ['/admin/users', 'Users'], ['/admin/owners', 'Owners'], ['/admin/facilities', 'Facilities'],
+    : [['/admin', 'Overview'], ['/admin/users', 'Users'], ['/admin/verification', 'Verification'], ['/admin/owners', 'Owners'], ['/admin/facilities', 'Facilities'],
       ['/admin/bookings', 'Bookings'], ['/admin/reviews', 'Reviews'], ['/admin/reports', 'Reports'],
       ['/admin/match-payments', 'Match payments'], ['/admin/split-payments', 'Split payments'], ['/admin/audit', 'Audit log'],
       ['/admin/analytics', 'Analytics']]

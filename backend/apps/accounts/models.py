@@ -17,6 +17,7 @@ class OwnerStatus(models.TextChoices):
     PENDING = "PENDING", "Pending"
     APPROVED = "APPROVED", "Approved"
     REJECTED = "REJECTED", "Rejected"
+    REVISION_REQUIRED = "REVISION_REQUIRED", "Revision required"
 
 
 class UserManager(BaseUserManager):
@@ -50,7 +51,9 @@ class User(AbstractUser):
     display_name = models.CharField(max_length=80)
     city = models.ForeignKey("facilities.City", null=True, blank=True, on_delete=models.SET_NULL)
     role = models.CharField(max_length=9, choices=Role, default=Role.PLAYER)
-    owner_status = models.CharField(max_length=8, choices=OwnerStatus, null=True, blank=True)
+    # A status means the account holds that role, in addition to `role`. APPROVED unlocks it.
+    owner_status = models.CharField(max_length=17, choices=OwnerStatus, null=True, blank=True)
+    organizer_status = models.CharField(max_length=17, choices=OwnerStatus, null=True, blank=True)
 
     auth_epoch = models.PositiveIntegerField(default=0)
     owner_review_reason = models.CharField(max_length=500, blank=True)
@@ -65,7 +68,8 @@ class User(AbstractUser):
             models.CheckConstraint(
                 condition=(
                     models.Q(role=Role.OWNER, owner_status__in=OwnerStatus.values, owner_status__isnull=False)
-                    | models.Q(role__in=[Role.PLAYER, Role.ADMIN, Role.ORGANIZER], owner_status__isnull=True)
+                    | models.Q(role__in=[Role.PLAYER, Role.ORGANIZER])
+                    | models.Q(role=Role.ADMIN, owner_status__isnull=True, organizer_status__isnull=True)
                 ),
                 name="valid_account_role_and_owner_status",
             ),
@@ -87,6 +91,18 @@ class User(AbstractUser):
         return salted_hmac(
             "oyna.account.epoch", f"{original}:{self.auth_epoch}", secret=secret, algorithm="sha256"
         ).hexdigest()
+
+    @property
+    def is_venue_owner(self):
+        return self.owner_status is not None
+
+    @property
+    def is_organizer(self):
+        return self.organizer_status is not None or self.role == Role.ORGANIZER
+
+    @property
+    def is_verified(self):
+        return OwnerStatus.APPROVED in (self.owner_status, self.organizer_status)
 
     def clean(self):
         super().clean()

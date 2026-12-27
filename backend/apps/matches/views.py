@@ -113,9 +113,9 @@ class MatchDetail(AccountView):
         match = visible_matches(instant).filter(pk=pk).first()
         if match is None and request.user.is_authenticated:
             query = match_query()
-            if request.user.role == Role.OWNER:
+            if request.user.is_venue_owner:
                 match = query.filter(pk=pk, owner_id=request.user.pk).first()
-            elif request.user.role == Role.PLAYER:
+            if match is None and request.user.role == Role.PLAYER:
                 ids = Participation.objects.filter(player_id=request.user.pk).values("match_id")
                 match = query.filter(pk=pk, pk__in=ids).first()
         if match is None:

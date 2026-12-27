@@ -8,7 +8,8 @@ export type User = {
   email: string
   display_name: string
   role: Role
-  owner_status: 'PENDING' | 'APPROVED' | 'REJECTED' | null
+  owner_status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVISION_REQUIRED' | null
+  organizer_status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVISION_REQUIRED' | null
 }
 export const roleLabels: Record<Role, string> = {
   PLAYER: 'Player', OWNER: 'Owner', ORGANIZER: 'Organizer', ADMIN: 'Admin',

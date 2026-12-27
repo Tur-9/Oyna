@@ -27,7 +27,7 @@ export type Detail = Facility & {
   closes_at: string | null
   source_note: string
 }
-export type Status = 'PENDING' | 'APPROVED' | 'REJECTED'
+export type Status = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVISION_REQUIRED'
 export type OwnedFacility = Detail & {
   hourly_price_kzt: number
   opens_at: string

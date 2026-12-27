@@ -105,6 +105,7 @@ function AdminContent({ resource }: { resource: 'owners' | 'facilities' }) {
                 <td><ReviewStatus status={status} />{item.review_reason && <small>{item.review_reason}</small>}
                   {isVenue && item.owner.owner_status !== 'APPROVED' && <small>{t("Owner approval required")}</small>}</td>
                 <td><button className="button button-outline" type="button" aria-label={tf("Review {0}", label)} onClick={() => { setNotice(''); setTarget({ id: item.id, label, status }) }}>{t("Review")}</button>
+                  <Link className="text-link table-link" to={`/admin/verification?q=${encodeURIComponent(isVenue ? item.owner.email : item.email)}`}>{t("View documents")}</Link>
                   {isVenue && status === 'APPROVED' && item.is_active && item.owner.is_active && item.owner.owner_status === 'APPROVED' &&
                     <Link className="text-link table-link" to={`/facilities/${item.id}`}>{t("Public listing")}</Link>}</td>
               </tr>

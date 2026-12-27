@@ -6,7 +6,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.models import OwnerStatus, Role
+from apps.accounts.models import OwnerStatus
 from apps.accounts.security import enforce_account_limit
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
@@ -101,7 +101,7 @@ class FacilityReviews(AccountView):
         )
         response.data["can_reply"] = (
             request.user.is_authenticated
-            and request.user.role == Role.OWNER
+            and request.user.is_venue_owner
             and request.user.pk == venue.owner_id
         )
         return response

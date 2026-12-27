@@ -23,6 +23,8 @@ const BookingDetailsPage = lazyPage(() => import('../features/bookings/History')
 const BookingsPage = lazyPage(() => import('../features/bookings/History').then(module => module.BookingsPage))
 const OwnerReservationsPage = lazyPage(() => import('../features/business/Reservations').then(module => module.OwnerReservationsPage))
 const AdminPage = lazyPage(() => import('../features/business/Admin').then(module => module.AdminPage))
+const VerificationPage = lazyPage(() => import('../features/verification/Verification').then(module => module.VerificationPage))
+const AdminVerificationPage = lazyPage(() => import('../features/verification/AdminVerification').then(module => module.AdminVerificationPage))
 const OwnerPage = lazyPage(() => import('../features/business/Owner').then(module => module.OwnerPage))
 const AnalyticsPage = lazyPage(() => import('../features/operations/Analytics').then(module => module.AnalyticsPage))
 const AdminOverviewPage = lazyPage(() => import('../features/operations/AdminWorkspace').then(module => module.AdminOverviewPage))
@@ -96,6 +98,8 @@ const titles: Record<string, string> = {
   '/register': 'Create your account',
   '/login': 'Sign in',
   '/profile': 'My account',
+  '/verification': 'Verification',
+  '/admin/verification': 'Verification requests',
   '/owner': 'Oyna Business',
   '/owner/facilities': 'Your facilities',
   '/owner/calendar': 'Facility schedule',
@@ -234,8 +238,8 @@ export function App() {
             <NavItem to="/tournaments" icon="tournaments" label={t("Tournaments")} short={t("Tournaments")} />
             <NavItem to="/community" icon="community" label={t("Community")} short={t("Teams")} />
             {user?.role === 'PLAYER' && <NavItem to="/bookings" icon="bookings" label={t("My bookings")} short={t("Bookings")} />}
-            {user?.role === 'OWNER' && <NavItem to="/owner" icon="workspace" label={t("Workspace")} short={t("Panel")} />}
-            {user?.role === 'ORGANIZER' && <NavItem to="/organizer/tournaments" icon="workspace" label={t("Manage tournaments")} short={t("Panel")} />}
+            {user?.owner_status && <NavItem to="/owner" icon="workspace" label={t("Workspace")} short={t("Panel")} />}
+            {user?.organizer_status && !user.owner_status && <NavItem to="/organizer/tournaments" icon="workspace" label={t("Manage tournaments")} short={t("Panel")} />}
             {user?.role === 'ADMIN' && <NavItem to="/admin" icon="workspace" label={t("Admin")} short={t("Panel")} />}
             {user && <NavItem to="/profile" icon="profile" label={user.role === 'PLAYER' ? t("My account") : tf("{0} account", t(roleLabels[user.role]))} short={t("Profile")} />}
           </nav>
@@ -305,6 +309,8 @@ export function App() {
             <Route path="/login" element={<AuthPage key="login" mode="login" />} />
             <Route path="/register" element={<AuthPage key="register" mode="register" />} />
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/verification" element={<VerificationPage />} />
+            <Route path="/admin/verification" element={<AdminVerificationPage />} />
             <Route path="*" element={
               <section className="feedback">
                 <h1>{t("Page not found")}</h1>

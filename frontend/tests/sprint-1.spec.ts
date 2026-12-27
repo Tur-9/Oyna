@@ -106,11 +106,15 @@ test('US-01 owner signup shows server-issued pending status', async ({ page }) =
   await page.getByLabel('Display name').fill('Sprint 1 Demo Owner')
   await page.getByLabel('Email address').fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByLabel('First name').fill('Demo')
+  await page.getByLabel('Last name').fill('Owner')
+  await page.getByLabel('Phone number').fill('+7 700 000 00 00')
+  await page.getByLabel('I consent to Oyna collecting', { exact: false }).check()
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page).toHaveURL('/login')
   await signIn(page, email, password)
   await expect(page.getByRole('navigation').getByText('Owner account')).toBeVisible()
-  await expect(page.getByText('Pending approval')).toBeVisible()
+  await expect(page.getByText('Pending review')).toBeVisible()
 })
 
 for (const { role, email } of [

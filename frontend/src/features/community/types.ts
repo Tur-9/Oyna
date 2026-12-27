@@ -9,6 +9,7 @@ export type Preferences = { level: Level | ''; positions: string[]; availability
 export type PlayerStub = { id: string | null; display_name: string; avatar: string; is_sample: boolean }
 export type Profile = Preferences & PlayerStub & {
   id: string
+  verified?: boolean
   city: string | null
   sports: string[]
   about: string

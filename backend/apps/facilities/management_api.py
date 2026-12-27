@@ -10,6 +10,8 @@ from apps.accounts.serializers import UserSerializer
 from apps.accounts.views import AccountView
 from apps.operations.models import NoticeKind
 from apps.operations.notifications import audit, notify
+from apps.verification.models import RequestKind, VerificationRequest
+from apps.verification.services import decide, reopen_facility
 from config.errors import DomainError
 
 from .models import Facility, VerificationStatus
@@ -35,7 +37,7 @@ from .serializers import (
 
 class OwnerOnly(BasePermission):
     def has_permission(self, request, view):
-        return request.user.is_authenticated and request.user.role == Role.OWNER
+        return request.user.is_authenticated and request.user.is_venue_owner
 
 
 class AdminOnly(BasePermission):
@@ -103,6 +105,8 @@ class OwnerFacility(OwnerView):
                         raise slot_conflict(
                             "Update or withdraw published slots outside the proposed working hours first."
                         )
+            if {"name", "address", "city"} & edits.keys():
+                reopen_facility(venue, request.user)
             venue.verification_status = VerificationStatus.PENDING
             venue.review_reason = ""
             venue.save()
@@ -154,7 +158,7 @@ def owner_summary(owner):
 
 class AdminOwners(AdminView):
     def get(self, request):
-        owners = User.objects.filter(role=Role.OWNER).order_by("display_name", "pk")
+        owners = User.objects.filter(owner_status__isnull=False).order_by("display_name", "pk")
         if status := request.query_params.get("status"):
             if status not in OwnerStatus.values:
                 raise ValidationError({"status": ["Choose a valid owner status."]})
@@ -165,12 +169,22 @@ class AdminOwners(AdminView):
 class AdminOwnerDecision(AdminView):
     @transaction.atomic
     def post(self, request, pk):
-        owner = get_object_or_404(User.objects.select_for_update(), pk=pk, role=Role.OWNER)
+        owner = get_object_or_404(
+            User.objects.select_for_update(), pk=pk, owner_status__isnull=False
+        )
         data = parsed(ReviewInput, request.data)
         if data["decision"] == OwnerStatus.APPROVED and not owner.is_active:
             raise DomainError(
                 409, "INVALID_TRANSITION", "Reactivate the owner before approving this account."
             )
+        application = VerificationRequest.objects.filter(user=owner, kind=RequestKind.OWNER).first()
+        if application:
+            # One decision path: document checks and history live with the request.
+            decide(request.user, application.pk, data["decision"], data["reason"])
+            owner.refresh_from_db()
+            return Response(owner_summary(owner))
+        if data["decision"] == OwnerStatus.APPROVED and owner.owner_status != OwnerStatus.APPROVED:
+            raise DomainError(409, "VERIFICATION_REQUIRED", "The owner has not submitted a verification request.")
         previous = owner.owner_status
         if (previous, owner.owner_review_reason) == (data["decision"], data["reason"]):
             return Response(owner_summary(owner))
@@ -215,12 +229,21 @@ class AdminFacilityDecision(AdminView):
         venue = get_object_or_404(Facility.objects.select_for_update(), pk=pk)
         data = parsed(ReviewInput, request.data)
         if data["decision"] == VerificationStatus.APPROVED:
-            if owner.role != Role.OWNER or not owner.is_active or owner.owner_status != OwnerStatus.APPROVED:
+            if not owner.is_active or owner.owner_status != OwnerStatus.APPROVED:
                 raise DomainError(403, "OWNER_NOT_APPROVED", "Approve the venue owner first.")
             if not venue.is_active or not venue.sports.exists():
                 raise DomainError(
                     409, "INVALID_TRANSITION", "An active venue with at least one sport is required."
                 )
+        application = VerificationRequest.objects.filter(user=owner, facility=venue).first()
+        if application:
+            decide(request.user, application.pk, data["decision"], data["reason"])
+            venue.refresh_from_db()
+            return Response(facility_review(venue))
+        if data["decision"] == VerificationStatus.APPROVED and venue.verification_status != data["decision"]:
+            raise DomainError(
+                409, "VERIFICATION_REQUIRED", "Proof of the right to manage this facility has not been submitted."
+            )
         previous = venue.verification_status
         if (previous, venue.review_reason) == (data["decision"], data["reason"]):
             return Response(facility_review(venue))

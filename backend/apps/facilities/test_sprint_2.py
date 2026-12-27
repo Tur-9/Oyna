@@ -8,6 +8,7 @@ from django.test import TransactionTestCase
 from rest_framework.test import APIClient, APITestCase
 
 from apps.accounts.models import OwnerStatus, Role, User
+from apps.verification.testing import apply_as_owner, claim_facility
 
 from .models import City, ClaimKind, Facility, FacilityPhoto, Slot, SlotClaim, Sport, VerificationStatus
 from .schedule import ALMATY, iso_utc, local_today
@@ -299,11 +300,14 @@ class ManagementTests(APITestCase):
         venue_decision = f"{ADMIN}facilities/{pk}/decision/"
         owner_decision = f"{ADMIN}owners/{self.second.pk}/decision/"
         self.assertEqual(mutate(self.admin_client, "post", venue_decision, decision).status_code, 403)
+        self.assertEqual(mutate(self.admin_client, "post", owner_decision, decision).status_code, 409)
+        apply_as_owner(self.second)
         self.assertEqual(mutate(self.admin_client, "post", owner_decision, decision).status_code, 200)
         self.assertEqual(
             mutate(self.other_client, "post", slots, interval(date_at())).json()["error"]["code"],
             "FACILITY_NOT_APPROVED",
         )
+        claim_facility(self.second, pk)
         self.assertEqual(mutate(self.admin_client, "post", venue_decision, decision).status_code, 200)
         self.assertEqual(mutate(self.other_client, "post", slots, interval(date_at())).status_code, 201)
         self.assertEqual(self.client.get(VENUES + pk + "/").status_code, 200)
