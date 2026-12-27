@@ -1,7 +1,7 @@
 """Friends, and asking a friend into a match one is already on."""
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.response import Response
@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from apps.accounts.models import Role
 from apps.bookings.views import PlayerView
 from apps.facilities.management_api import parsed
-from apps.operations.models import NoticeKind
+from apps.operations.models import NoticeKind, Notification
 from apps.operations.notifications import notify
 from config.errors import DomainError
 
@@ -27,11 +27,14 @@ def between(first, second):
     )
 
 
-def friend_ids(player_id):
-    rows = Friendship.objects.filter(
-        Q(sender_id=player_id) | Q(recipient_id=player_id), accepted_at__isnull=False
-    ).values_list("sender_id", "recipient_id")
-    return {recipient if sender == player_id else sender for sender, recipient in rows}
+def public_name(player_id):
+    """The name other players may be told, or nothing when the profile is not published."""
+    return public_profiles().filter(pk=player_id).values_list("display_name", flat=True).first() or ""
+
+
+def pair_key(kind, sender, recipient):
+    # One notice a day for a pair, so that asking and withdrawing cannot flood an inbox.
+    return f"{kind}:{str(sender)[:18]}:{str(recipient)[:18]}:{timezone.localdate():%y%m%d}"
 
 
 def require_friend(player_id, friend_id):
@@ -52,10 +55,18 @@ def state(row, actor):
     return {"id": str(row.pk), "status": status}
 
 
+def require_published(player_id):
+    if name := public_name(player_id):
+        return name
+    raise DomainError(409, "PUBLIC_PROFILE_REQUIRED", "Publish your profile before adding friends.")
+
+
 class FriendList(PlayerView):
     def get(self, request):
         actor = request.user.pk
-        rows = list(Friendship.objects.filter(Q(sender_id=actor) | Q(recipient_id=actor))[:200])
+        # Friends come first, so that a pile of requests never pushes them off the list.
+        rows = list(Friendship.objects.filter(Q(sender_id=actor) | Q(recipient_id=actor))
+                    .order_by(F("accepted_at").desc(nulls_last=True), "-created_at", "id")[:200])
         others = [row.recipient_id if row.sender_id == actor else row.sender_id for row in rows]
         profiles = public_profiles().in_bulk(others)
         return Response([
@@ -77,9 +88,7 @@ class PlayerFriendship(PlayerView):
         if pk == actor:
             raise DomainError(409, "OWN_PROFILE", "This is your own profile.")
         get_object_or_404(public_profiles(), pk=pk)
-        profiles = public_profiles().in_bulk([actor])
-        if actor not in profiles:
-            raise DomainError(409, "PUBLIC_PROFILE_REQUIRED", "Publish your profile before adding friends.")
+        name = require_published(actor)
         row = between(actor, pk).select_for_update().first()
         created = row is None
         if created:
@@ -89,16 +98,24 @@ class PlayerFriendship(PlayerView):
             except IntegrityError:  # The other player asked at the same moment.
                 row, created = between(actor, pk).select_for_update().get(), False
         if created:
-            notify([pk], NoticeKind.FRIEND_REQUEST, f"friend:{row.pk}", profiles[actor].display_name, PAGE)
+            notify([pk], NoticeKind.FRIEND_REQUEST, pair_key("friend", actor, pk), name, PAGE)
         elif not row.accepted_at and row.recipient_id == actor:
-            accept(row, profiles[actor].display_name)
+            accept(row, name)
         return Response({"friendship": state(row, actor)}, status=201 if created else 200)
 
 
 def accept(row, name):
     row.accepted_at = timezone.now()
     row.save(update_fields=["accepted_at"])
-    notify([row.sender_id], NoticeKind.FRIEND_ACCEPTED, f"friend-accepted:{row.pk}", name, PAGE)
+    key = pair_key("accepted", row.recipient_id, row.sender_id)
+    notify([row.sender_id], NoticeKind.FRIEND_ACCEPTED, key, name, PAGE)
+
+
+def invitation(friend_id, inviter_id, match_id, title, link):
+    """Tell a friend about a match. Asking again brings the same notice back with the link that works now."""
+    key = f"invite:{match_id}:{inviter_id}"
+    notify([friend_id], NoticeKind.MATCH_INVITED, key, title, link, public_name(inviter_id))
+    Notification.objects.filter(recipient_id=friend_id, event_key=key).update(location=link, read_at=None)
 
 
 class FriendshipAction(PlayerView):
@@ -113,7 +130,7 @@ class FriendshipAction(PlayerView):
             if row.recipient_id != actor:
                 raise DomainError(403, "FORBIDDEN", "This action belongs to the other party.")
             if not row.accepted_at:
-                accept(row, request.user.display_name)
+                accept(row, require_published(actor))
             return Response({"friendship": state(row, actor)})
         if action == "remove":
             # Declining a request, withdrawing one and ending a friendship all leave the two unconnected.

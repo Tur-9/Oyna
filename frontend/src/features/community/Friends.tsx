@@ -24,7 +24,8 @@ function FriendsContent() {
   const resource = useResource<Friend[]>('/community/friends/', 15000)
   const mutation = useMutation()
   async function act(row: Friend, action: 'accept' | 'remove') {
-    if (await mutation.submit(`/community/friends/${row.id}/${action}/`, {})) resource.retry()
+    await mutation.submit(`/community/friends/${row.id}/${action}/`, {})
+    resource.retry()
   }
   const sections: [Friend['status'], string][] = [['INCOMING', 'Friend requests'], ['FRIENDS', 'My friends'], ['OUTGOING', 'Sent requests']]
   return <>
@@ -61,7 +62,8 @@ function FriendActions({ id }: { id: string }) {
   if (resource.result.status !== 'ready') return null
   const friendship = resource.result.data.friendship
   async function send(path: string) {
-    if (await mutation.submit(path, {})) resource.retry()
+    await mutation.submit(path, {})
+    resource.retry()
   }
   const busy = mutation.busy
   return <div className="friend-actions">

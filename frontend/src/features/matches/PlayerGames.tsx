@@ -126,16 +126,16 @@ export function PlayerGameDetailPage() {
   const [place, setPlace] = useState<number>()
   const now = useMatchClock(undefined)
   async function act(action: string, body = {}) {
-    if (await mutation.submit(endpoint + action + '/' + query, body)) {
-      setPaying(false)
-      retry()
-    }
+    if (await mutation.submit(endpoint + action + '/' + query, body)) setPaying(false)
+    // Read again after a refusal too: somebody may have taken the spot.
+    retry()
   }
   if (result.status === 'loading') return <Feedback title={t("Loading matches…")} />
   if (result.status === 'error') return <Feedback title={t("Could not load matches")} error>
     <RequestError error={result.error} /><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   const game = result.data
+  const spotTaken = place !== undefined && game.players.some(item => item.place === place)
   const joinLabel = game.join_action ? joinLabels[game.join_action] : null
   const seat = game.seat_status
   const hasSeat = seat === 'CONFIRMED' || seat === 'RESERVE' || seat === 'PENDING'
@@ -199,7 +199,7 @@ export function PlayerGameDetailPage() {
               {hasSeat ? t("Leave match") : joinLabel && t(joinLabel)}
             </button>
           )}
-        {!paying && <RequestError error={mutation.error} />}
+        {(!paying || spotTaken) && <RequestError error={mutation.error} />}
       </section>
     </div>
     {game.can_invite && <InviteFriends endpoint={`${endpoint}invite/`} playing={game.players.map(item => item.profile_id)} />}
@@ -215,7 +215,7 @@ export function PlayerGameDetailPage() {
       {game.comment && <p className="preserve-lines">{game.comment}</p>}
       {game.host && <MatchManagement game={game} act={act} busy={mutation.busy} />}
     </div>
-    {paying && <OpsDialog title={t("Mock payment checkout")} close={() => setPaying(false)} pending={mutation.busy}>
+    {paying && !spotTaken && <OpsDialog title={t("Mock payment checkout")} close={() => setPaying(false)} pending={mutation.busy}>
       <SandboxNotice />
       <p>{game.title} · {t("Per player")} <strong>{money(game.player_price_kzt)}</strong></p>
       <RequestError error={mutation.error} />

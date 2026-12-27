@@ -21,7 +21,9 @@ def layout(row):
     free = (number for number in range(1, row.capacity + 1) if number not in taken)
     for player, _ in players:
         if player not in places:
-            places[player] = next(free)
+            # A player counted a moment after the capacity was read has no spot to show yet.
+            if (number := next(free, None)) is not None:
+                places[player] = number
     return places
 
 

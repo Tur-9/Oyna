@@ -21,7 +21,7 @@ from apps.bookings.services import (
     reserve,
     venue_lock,
 )
-from apps.community.friends import require_friend
+from apps.community.friends import invitation, require_friend
 from apps.community.serializers import InviteInput as InviteFriendInput
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.management_api import parsed
@@ -29,7 +29,6 @@ from apps.facilities.models import Facility, Slot, SlotClaim
 from apps.facilities.schedule import day_bounds, iso_utc
 from apps.facilities.serializers import CatalogDate
 from apps.operations.models import NoticeKind
-from apps.operations.notifications import notify
 from apps.payments import demo
 from apps.payments.providers import provider
 from config.errors import DomainError
@@ -180,17 +179,10 @@ def seat_payment(row, seat, now):
     return "REFUNDED" if refunded else "PAID"
 
 
-def confirmed_players(row):
-    """The host first if playing, then confirmed players in the order they joined."""
-    host = [row.booking.player_id] if row.host_plays else []
-    return [*host, *row.seats.filter(status=SeatStatus.CONFIRMED)
-            .order_by("created_at", "pk").values_list("player_id", flat=True)]
-
-
 def lineup(row, user, viewer):
     """Confirmed players in the order of their places on the pitch."""
     at = places.layout(row)
-    ids = sorted(confirmed_players(row), key=at.get)
+    ids = sorted(at, key=at.get)
     named = {row.booking.player_id} if row.host_plays and user and user.is_authenticated else ()
     return [
         {**entry, "place": at[player], "host": row.host_plays and player == row.booking.player_id}
@@ -536,6 +528,8 @@ class GameAction(AccountView):
         status = SeatStatus.PENDING if row.require_approval else next_status
         # Places are written down before the newcomer arrives, so that nobody already playing moves.
         places.settle(row)
+        if "place" in form and status != SeatStatus.CONFIRMED:
+            raise DomainError(409, "PLACE_UNAVAILABLE", "A place can no longer be chosen. Review the match first.")
         paid = self.charge(row, form, now)
         if seat:
             seat.status = status
@@ -580,8 +574,7 @@ class GameAction(AccountView):
         ).exists():
             raise DomainError(409, "CANNOT_INVITE", "This player cannot be invited to this match.")
         link = f"/player-games/{row.pk}" + (f"?invite={row.invite_code}" if row.invite_only else "")
-        notify([friend.pk], NoticeKind.MATCH_INVITED, f"invite:{row.pk}:{player.pk}", row.title, link,
-               player.display_name)
+        invitation(friend.pk, player.pk, row.pk, row.title, link)
 
     def next_status(self, row):
         status = next_seat_status(

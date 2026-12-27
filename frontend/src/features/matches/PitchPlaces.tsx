@@ -62,8 +62,10 @@ export function PitchPlaces({ places, label, pick }: { places: PitchPlace[]; lab
   const spots = [...first, ...second.map(([x, y, tallX, tallY]) => [100 - x, y, tallX, 100 - tallY])]
   const roles = [...positions(first), ...positions(second)]
   const spotName = (index: number) => `${tf("Team {0}", index < half ? 'A' : 'B')} · ${t(roles[index])}`
-  const player = chosen === null ? null : places[chosen]
-  const free = chosen !== null && !player && pick ? chosen : null
+  // The match may have shrunk since the spot was chosen.
+  const spot = chosen !== null && chosen < places.length ? chosen : null
+  const player = spot === null ? null : places[spot]
+  const free = spot !== null && !player && pick ? spot : null
   const toggle = (index: number) => setChosen(chosen === index ? null : index)
   return <>
     <div className={`match-places match-pitch ${half > 7 ? 'is-crowded' : ''}`} role="group" aria-label={label}>
@@ -90,10 +92,10 @@ export function PitchPlaces({ places, label, pick }: { places: PitchPlace[]; lab
       <button type="button" className="button button-primary" disabled={pick.busy}
         onClick={() => { pick.run(free + 1); setChosen(null) }}>{pick.label}</button>
     </div>}
-    {player && chosen !== null && <p className="pitch-caption" role="status">
+    {player && spot !== null && <p className="pitch-caption" role="status">
       {player.avatar_url && <img src={player.avatar_url} alt="" />}
       {player.profile_id ? <Link className="text-link" to={`/community/players/${player.profile_id}`}>{playerName(player)}</Link> : <strong>{playerName(player)}</strong>}
-      <span className="muted">{[spotName(chosen), playerNotes(player)].filter(Boolean).join(' · ')}</span>
+      <span className="muted">{[spotName(spot), playerNotes(player)].filter(Boolean).join(' · ')}</span>
     </p>}
   </>
 }

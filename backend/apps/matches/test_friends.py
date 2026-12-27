@@ -60,6 +60,15 @@ class FriendshipTests(Fixtures):
         self.assertEqual(self.act(self.a, row, "remove").status_code, 200)
         self.assertEqual(self.b.get(FRIENDS).json(), [])
 
+    def test_repeated_requests_and_unpublished_names_stay_quiet(self):
+        for _ in range(3):
+            row = self.ask(self.a, self.bek).json()["friendship"]["id"]
+            self.act(self.a, row, "remove")
+        self.assertEqual(Notification.objects.count(), 1)
+        row = self.ask(self.a, self.bek).json()["friendship"]["id"]
+        Profile.objects.filter(pk=self.bek.pk).update(is_public=False)
+        self.assertEqual(self.act(self.b, row, "accept").json()["error"]["code"], "PUBLIC_PROFILE_REQUIRED")
+
     def test_asking_back_accepts_and_a_published_profile_is_needed(self):
         self.ask(self.a, self.bek)
         self.assertEqual(self.ask(self.b, self.ana).json()["friendship"]["status"], "FRIENDS")
@@ -113,7 +122,7 @@ class PlacesAndInvitesTests(Fixtures):
     def test_reserve_and_approved_players_get_free_places(self):
         game = self.game(capacity=2, reserve_capacity=1)
         self.assertEqual(self.game_action(self.b, game, "join", {"place": 2}).status_code, 200)
-        self.assertEqual(self.game_action(self.c, game, "join", {"place": 1}).status_code, 200)
+        self.assertEqual(self.game_action(self.c, game, "join").status_code, 200)
         self.assertEqual(self.game_action(self.b, game, "leave").status_code, 200)
         self.assertEqual(self.places(game), {"Ana": 1, "Cam": 2})
 
@@ -146,6 +155,12 @@ class PlacesAndInvitesTests(Fixtures):
         self.befriend(self.a, client_for(extra := player("Eli")), self.ana, extra)
         full = self.game_action(self.a, game, "invite", {"player_id": str(extra.pk)})
         self.assertEqual(full.json()["error"]["code"], "CAPACITY_FULL")
+
+    def test_a_chosen_place_is_not_silently_dropped(self):
+        game = self.game(require_approval=True)
+        response = self.game_action(self.b, game, "join", {"place": 2})
+        self.assertEqual(response.json()["error"]["code"], "PLACE_UNAVAILABLE", response.json())
+        self.assertFalse(PlayerSeat.objects.exists())
 
     def test_a_closed_match_is_shared_only_by_its_host(self):
         game = self.game(invite_only=True)

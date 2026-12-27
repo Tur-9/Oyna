@@ -1785,4 +1785,5 @@ export const translations: Record<string, readonly [string, string]> = {
   "Only players of this match can invite to it.": ["Приглашать могут только участники матча.", "Тек матч қатысушылары шақыра алады."],
   "You cannot invite players to this match.": ["Вы не можете приглашать в этот матч.", "Сіз бұл матчқа шақыра алмайсыз."],
   "Only players of an upcoming match can change places.": ["Менять место могут только участники предстоящего матча.", "Орынды тек алдағы матчтың қатысушылары ауыстыра алады."],
+  "A place can no longer be chosen. Review the match first.": ["Выбрать место уже нельзя. Проверьте матч ещё раз.", "Орынды таңдау енді мүмкін емес. Матчты қайта қараңыз."],
 }

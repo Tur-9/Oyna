@@ -8,7 +8,7 @@ from django.utils.timezone import now as business_now
 
 from apps.bookings.models import Booking
 from apps.bookings.services import booker_lock, snapshot, venue_lock
-from apps.community.friends import require_friend
+from apps.community.friends import invitation, require_friend
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.models import ClaimKind, Facility, Slot, SlotClaim
 from apps.facilities.schedule import active_claims, overlaps, validate_interval
@@ -155,8 +155,7 @@ def invite(player, match_id, friend_id):
     friend = require_friend(player.pk, friend_id)
     if friend.pk == match.owner_id or active.filter(player_id=friend.pk).exists():
         raise DomainError(409, "CANNOT_INVITE", "This player cannot be invited to this match.")
-    notify([friend.pk], NoticeKind.MATCH_INVITED, f"invite:{match.pk}:{player.pk}", match.title,
-           f"/matches/{match.pk}", player.display_name)
+    invitation(friend.pk, player.pk, match.pk, match.title, f"/matches/{match.pk}")
 
 
 def set_payment(payment, status, now, reason=""):
