@@ -178,7 +178,8 @@ class CatalogTests(APITestCase):
             self.facility()
         self.assertEqual(self.client.get(CATALOG).json()["count"], 21)
         self.client.get(CATALOG, {"date": local_today()})
-        with self.assertNumQueries(1):
+        # Never cached: one look for automatic schedules to fill, then the count.
+        with self.assertNumQueries(2):
             self.client.get(CATALOG, {"date": local_today()})
 
     def test_pagination_is_stable_and_rejects_nonexistent_pages(self):

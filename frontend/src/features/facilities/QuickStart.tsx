@@ -16,6 +16,8 @@ const matchDay = (match: Match) => almatyDate(new Date(match.starts_at))
 /** The day is optional; tapping a sport is the whole search. */
 export function QuickStart() {
   const sports = useResource<Lookup[]>('/sports/')
+  // Beyond the photo tiles, only sports that have a venue to show are offered.
+  const listed = useResource<Lookup[]>('/sports/?listed=true').result
   const [params, setParams] = useSearchParams()
   const wanted = params.get('date') ?? ''
   const day = /^\d{4}-\d{2}-\d{2}$/.test(wanted) && wanted >= almatyToday() ? wanted : ''
@@ -75,8 +77,8 @@ export function QuickStart() {
         : matches.status === 'ready' && <p className="stage-widget"><span>{t("No open matches")}</span></p>}
       <DayStrip value={day} onChange={choose} label={t("Day")} anyLabel={t("Any day")} note={perDay} />
     </Reveal>
-    {sports.result.status === 'ready' && <nav className="chips" aria-label={t('Other sports')}>
-      {sports.result.data.filter(sport => !order.includes(sport.slug)).map(sport => <Link key={sport.slug} to={link(sport.slug)}>{t(sport.name)}</Link>)}
+    {listed.status === 'ready' && listed.data.some(sport => !order.includes(sport.slug)) && <nav className="chips" aria-label={t('Other sports')}>
+      {listed.data.filter(sport => !order.includes(sport.slug)).map(sport => <Link key={sport.slug} to={link(sport.slug)}>{t(sport.name)}</Link>)}
     </nav>}
   </div>
 }

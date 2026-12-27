@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -73,6 +74,22 @@ def require_free(venue, starts_at, ends_at):
         raise slot_conflict("These days already have bookings. Choose other days.")
 
 
+class SeenRequest(StrictSerializer):
+    """What the owner was looking at, so that a request edited meanwhile is not approved unseen."""
+
+    venue_id = serializers.UUIDField(required=False)
+    sport = serializers.SlugField(required=False)
+    starts_at = serializers.DateTimeField(required=False)
+    ends_at = serializers.DateTimeField(required=False)
+
+
+def require_unchanged(row, seen):
+    current = {"venue_id": row.facility_id, "sport": row.sport.slug, "starts_at": row.starts_at,
+               "ends_at": row.ends_at}
+    if any(current[field] != value for field, value in seen.items()):
+        raise DomainError(409, "REQUEST_CHANGED", "The request has changed. Reload the page and check it again.")
+
+
 def tournament_rows():
     return Tournament.objects.select_related("facility", "sport", "organizer").annotate(entry_count=Count("entries"))
 
@@ -132,18 +149,96 @@ class TournamentDetail(AccountView):
         user = request.user
         if row is None and user.is_authenticated:
             row = tournament_rows().filter(
-                Q(organizer=user) | Q(facility__owner=user), pk=pk
+                Q(organizer=user) | Q(facility__owner=user)
+                | Q(pk__in=Entry.objects.filter(player=user).values("tournament_id")), pk=pk
             ).first()
         if row is None:
             raise DomainError(404, "NOT_FOUND", "This tournament is unavailable.")
-        result = data(row)
+        result = {**data(row), "organizer_name": row.organizer.display_name}
         if user.is_authenticated:
             result["joined"] = row.entries.filter(player=user).exists()
             result["can_manage"] = row.organizer_id == user.pk
             result["can_review"] = user.is_venue_owner and row.facility.owner_id == user.pk
+            result["can_edit"] = result["can_manage"] and editable(row)
             if result["can_manage"]:
                 result["registrants"] = list(row.entries.values_list("player__display_name", flat=True))
         return Response(result)
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        host_only(request.user, verified=True)
+        form = parsed(TournamentInput, request.data)
+        row = get_object_or_404(Tournament.objects.select_for_update(), pk=pk, organizer=request.user)
+        edit(row, request.user, form)
+        row.entry_count = row.entries.count()
+        return Response(data(row))
+
+
+def editable(row):
+    return row.state != TournamentState.CANCELLED and row.starts_at > timezone.now()
+
+
+def request_approval(row, venue):
+    # A fresh key each time, so that a changed request is announced again.
+    notify(
+        [venue.owner_id], NoticeKind.TOURNAMENT_REQUEST, f"tournament-request:{row.pk}:{uuid4().hex[:8]}",
+        row.name, "/tournaments?tab=requests", venue.name,
+    )
+
+
+def announce_change(row):
+    notify(
+        row.entries.values_list("player_id", flat=True), NoticeKind.TOURNAMENT_CHANGED,
+        f"tournament-changed:{row.pk}:{uuid4().hex[:8]}", row.name, f"/tournaments/{row.pk}",
+    )
+
+
+def edit(row, user, form):
+    if not editable(row):
+        raise DomainError(409, "INVALID_STATE", "This tournament can no longer be edited.")
+    if form["capacity"] < row.entries.count():
+        raise DomainError(409, "CAPACITY_BELOW_ENTRIES", "More players than that have already registered.")
+    sport = get_object_or_404(Sport, slug=form["sport"])
+    start = row.starts_at.astimezone(ALMATY)
+    first, last = form["start_date"], form["end_date"]
+    moved = (form["venue_id"], first, last) != (
+        row.facility_id, start.date(), row.ends_at.astimezone(ALMATY).date()
+    )
+    venue = get_object_or_404(host_venues(), pk=form["venue_id"]) if moved else row.facility
+    own = user.is_venue_owner and venue.owner_id == user.pk
+    # Another venue's owner agreed to particular days and a sport, so changing either asks them again.
+    redo = moved or (not own and sport.pk != row.sport_id)
+    retimed = form["start_time"] != start.time()
+    row.name, row.description, row.capacity = form["name"], form["description"], form["capacity"]
+    row.sport = sport
+    if not redo:
+        if retimed:
+            # Without a claim the venue's hours may have changed since the request.
+            if not row.claim_id:
+                _, row.ends_at = whole_days(venue, first, last)
+            row.starts_at = announced_start(venue, first, form["start_time"])
+            if row.starts_at <= timezone.now():
+                raise DomainError(409, "DATES_PASSED", "Choose days that have not started yet.")
+        row.save()
+        if retimed:
+            announce_change(row)
+        return
+    if row.claim_id:
+        SlotClaim.objects.filter(pk=row.claim_id, released_at__isnull=True).update(released_at=timezone.now())
+    if own:
+        venue = facility_lock(owner_lock(user.pk).pk, venue.pk)
+    else:
+        release_expired_holds(venue.pk)
+    held_from, row.ends_at = whole_days(venue, first, last)
+    row.starts_at = announced_start(venue, first, form["start_time"])
+    require_free(venue, held_from, row.ends_at)
+    row.facility, row.claim, row.state = venue, None, TournamentState.PENDING
+    row.save()
+    if own:
+        approve(row, user)
+    else:
+        request_approval(row, venue)
+    announce_change(row)
 
 
 class TournamentVenues(AccountView):
@@ -193,10 +288,7 @@ class OrganizerTournaments(AccountView):
         if request.user.is_venue_owner and venue.owner_id == request.user.pk:
             approve(row, request.user)
         else:
-            notify(
-                [venue.owner_id], NoticeKind.TOURNAMENT_REQUEST, f"tournament-request:{row.pk}",
-                row.name, "/tournaments?tab=requests", venue.name,
-            )
+            request_approval(row, venue)
         row.entry_count = 0
         return Response(data(row), status=201)
 
@@ -230,16 +322,17 @@ def approve(row, user):
     claim = SlotClaim(facility=venue, kind=ClaimKind.TOURNAMENT, starts_at=held_from, ends_at=row.ends_at)
     save_interval(claim)
     row.claim = claim
-    row.state = TournamentState.OPEN
+    row.state = TournamentState.CLOSED if row.registration_closed else TournamentState.OPEN
     row.save(update_fields=["claim", "state", "starts_at", "ends_at"])
 
 
 def change_registration(row, user, join):
     if user.role != Role.PLAYER:
         raise DomainError(403, "FORBIDDEN", "A player account is required to enter a tournament.")
-    if (
-        row.state != TournamentState.OPEN or row.starts_at <= timezone.now()
-        or not public_rows().filter(pk=row.pk).exists()
+    # A player may also leave while a changed tournament waits for the venue again.
+    withdrawing = not join and row.state == TournamentState.PENDING
+    if row.starts_at <= timezone.now() or not (
+        withdrawing or (row.state == TournamentState.OPEN and public_rows().filter(pk=row.pk).exists())
     ):
         raise DomainError(409, "REGISTRATION_CLOSED", "Tournament registration is closed.")
     existing = row.entries.filter(player=user)
@@ -260,12 +353,16 @@ class TournamentAction(AccountView):
         user = request.user
         instant = timezone.now()
         if action == "approve":
+            seen = parsed(SeenRequest, request.data)
+            if row.facility.owner_id == user.pk:
+                require_unchanged(row, seen)
             approve(row, user)
         elif action in {"join", "leave"}:
             change_registration(row, user, action == "join")
         elif action == "close" and row.organizer_id == user.pk and row.state == TournamentState.OPEN:
             row.state = TournamentState.CLOSED
-            row.save(update_fields=["state"])
+            row.registration_closed = True
+            row.save(update_fields=["state", "registration_closed"])
         elif action == "cancel" and (
             row.organizer_id == user.pk or (user.is_venue_owner and row.facility.owner_id == user.pk)
         ) and row.starts_at > instant:

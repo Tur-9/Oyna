@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from .models import Facility, Slot, SlotClaim
@@ -97,6 +97,15 @@ def sync_days(facility_id, days, now=None):
 
 def sync_day(facility_id, day, now=None):
     sync_days(facility_id, [day], now)
+
+
+def sync_listed_day(facilities, day):
+    """Fill one day for a filtered list, so a date search does not wait for the background worker."""
+    automatic = Q(auto_schedule=True)
+    if settings.DEMO_BOOKING:
+        automatic |= Q(owner__isnull=True)
+    for pk in facilities.filter(automatic, bookings_enabled=True).values_list("pk", flat=True):
+        sync_day(pk, day)
 
 
 def resync(facility):
