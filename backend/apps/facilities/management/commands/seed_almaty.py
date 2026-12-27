@@ -158,6 +158,9 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         cities, sports = ensure_taxonomies()
         for listing in LISTINGS:
+            # Managers own these now; importing again must not overwrite what they changed.
+            if Facility.objects.filter(source_slug=listing["slug"], owner__isnull=False).exists():
+                continue
             hours = listing.get("hours")
             latitude, longitude = listing.get("coordinates", (None, None))
             venue, _ = Facility.objects.update_or_create(

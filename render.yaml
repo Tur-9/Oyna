@@ -11,6 +11,8 @@ services:
     envVars:
       - key: OYNA_DEMO_BOOKING
         value: "1"
+      - key: OYNA_MANAGER_PASSWORD
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: DJANGO_SECRET_KEY

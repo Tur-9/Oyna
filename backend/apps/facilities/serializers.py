@@ -52,8 +52,13 @@ class FacilitySerializer(serializers.ModelSerializer):
         demo_listing = settings.DEMO_BOOKING and facility.owner_id is None
         data["demo_booking"] = settings.DEMO_BOOKING
         data["has_operator"] = facility.owner_id is not None
-        data["demo_price"] = demo_listing and facility.hourly_price_kzt is None
-        if data["demo_price"]:
+        # A directory venue keeps the label until its manager sets another price than the placeholder.
+        unpriced = demo_listing and facility.hourly_price_kzt is None
+        data["demo_price"] = unpriced or (
+            settings.DEMO_BOOKING and facility.source_slug is not None
+            and facility.hourly_price_kzt == settings.DEMO_HOURLY_PRICE_KZT
+        )
+        if unpriced:
             data["hourly_price_kzt"] = settings.DEMO_HOURLY_PRICE_KZT
         if demo_listing and "opens_at" in data:
             opens_at, closes_at = working_hours(facility)
@@ -71,7 +76,6 @@ class FacilitySerializer(serializers.ModelSerializer):
             "hourly_price_kzt",
             "cover_photo_url",
             "is_sample",
-            "source_url",
             "online_booking",
             "latitude",
             "longitude",
@@ -187,7 +191,6 @@ class FacilityDetailSerializer(FacilitySerializer):
             "amenities",
             "opens_at",
             "closes_at",
-            "source_note",
         ) + CHARACTERISTICS + BOOKING_SETTINGS
 
 

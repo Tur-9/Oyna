@@ -9,7 +9,6 @@ export type Facility = {
   hourly_price_kzt: number | null
   cover_photo_url: string | null
   is_sample: boolean
-  source_url: string
   online_booking: boolean
   demo_booking: boolean
   has_operator: boolean
@@ -28,7 +27,6 @@ export type Detail = Facility & {
   amenities: string[]
   opens_at: string | null
   closes_at: string | null
-  source_note: string
   field_type: '' | 'OUTDOOR' | 'INDOOR' | 'COVERED'
   surface: '' | 'ARTIFICIAL' | 'NATURAL' | 'PARQUET' | 'RUBBER' | 'HARD' | 'OTHER'
   length_m: number | null

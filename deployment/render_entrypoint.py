@@ -21,6 +21,7 @@ def main():
     subprocess.run([sys.executable, "manage.py", "migrate", "--noinput"], check=True)
     subprocess.run([sys.executable, "manage.py", "retire_sample_venues"], check=True)
     subprocess.run([sys.executable, "manage.py", "seed_almaty"], check=True)
+    subprocess.run([sys.executable, "manage.py", "seed_managers"], check=True)
 
     stopped = Event()
     signal.signal(signal.SIGTERM, lambda *_: stopped.set())

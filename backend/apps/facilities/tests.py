@@ -92,7 +92,7 @@ class CatalogTests(APITestCase):
         call_command("seed_almaty", stdout=StringIO())
         added = self.client.get(CATALOG, {"city": "almaty", "listing": "real"}).json()
         self.assertGreater(added["count"], 0)
-        self.assertTrue(all(row["source_url"].startswith("https://") for row in added["results"]))
+        self.assertFalse(any("source_url" in row for row in added["results"]))
         call_command("seed_almaty", stdout=StringIO())
         self.assertEqual(self.client.get(CATALOG, {"listing": "real"}).json(), added)
         venue = self.client.get(f"{CATALOG}{added['results'][0]['id']}/").json()
