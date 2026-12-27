@@ -8,6 +8,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.accounts.models import Role
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.models import Booking, BookingStatus
@@ -113,19 +114,34 @@ def game_state(row, now, available):
     return "OPEN" if available else "FULL"
 
 
+def next_seat_status(row, confirmed, reserves):
+    if confirmed + 1 < row.capacity:
+        return SeatStatus.CONFIRMED
+    if reserves < row.reserve_capacity:
+        return SeatStatus.RESERVE
+    return None
+
+
 def data(row, user=None):
     claim = row.booking.claim
     now = timezone.now()
     available = max(row.capacity - row.seat_count - 1, 0)
     total = row.booking.total_price_kzt
     amount = total // row.capacity if row.automatic_split else row.player_price_kzt
+    accepting = joining_open(row, now)
+    next_seat = next_seat_status(row, row.seat_count, row.reserve_count)
+    join_action = None
+    if accepting and next_seat == SeatStatus.CONFIRMED:
+        join_action = "REQUEST" if row.require_approval else "JOIN"
+    elif accepting and next_seat == SeatStatus.RESERVE:
+        join_action = "REQUEST_RESERVE" if row.require_approval else "RESERVE"
     result = {
         "id": str(row.pk), "title": row.title, "capacity": row.capacity,
         "player_count": row.seat_count + 1, "free_count": available,
         "starts_at": iso_utc(claim.starts_at), "ends_at": iso_utc(claim.ends_at),
         "duration_minutes": int((claim.ends_at - claim.starts_at).total_seconds() // 60),
         "facility_name": row.booking.venue_snapshot["name"], "facility_id": str(claim.facility_id),
-        "open": joining_open(row, now), "state": game_state(row, now, available),
+        "open": accepting, "state": game_state(row, now, available), "join_action": join_action,
         "game_format": row.game_format, "field_type": row.field_type, "surface": row.surface, "skill": row.skill,
         "competitive": row.competitive, "invite_only": row.invite_only, "require_approval": row.require_approval,
         "reserve_capacity": row.reserve_capacity, "reserve_count": row.reserve_count,
@@ -140,6 +156,8 @@ def data(row, user=None):
         host = row.booking.player_id == user.pk
         result["host"] = host
         status = row.seats.filter(player=user).values_list("status", flat=True).first()
+        if host or user.role != Role.PLAYER or status in ACTIVE_SEATS or status == SeatStatus.REMOVED:
+            result["join_action"] = None
         result["seat_status"] = status
         result["joined"] = status == SeatStatus.CONFIRMED
         result["can_leave"] = (
@@ -148,10 +166,15 @@ def data(row, user=None):
         )
         if host:
             result["can_manage"] = booking_live(row, now) and row.cancelled_at is None
+            result["can_reopen"] = (
+                result["can_manage"] and not accepting
+                and (row.signup_deadline is None or now < row.signup_deadline)
+            )
             result["booking_id"] = str(row.booking_id)
             result["invite_code"] = str(row.invite_code) if row.invite_only else None
             result["roster"] = [
-                {"id": seat.pk, "display_name": seat.player.display_name, "status": seat.status}
+                {"id": seat.pk, "display_name": seat.player.display_name, "status": seat.status,
+                 "can_approve": accepting and next_seat is not None and seat.status == SeatStatus.PENDING}
                 for seat in row.seats.filter(status__in=ACTIVE_SEATS).select_related("player")
                 .order_by("created_at", "pk")
             ]
@@ -247,7 +270,8 @@ class HostedGames(PlayerView):
             )[:100]],
             "bookings": [
                 {"id": str(row.pk), "facility_name": row.venue_snapshot["name"],
-                 "starts_at": iso_utc(row.claim.starts_at), "total_price_kzt": row.total_price_kzt}
+                 "starts_at": iso_utc(row.claim.starts_at), "ends_at": iso_utc(row.claim.ends_at),
+                 "total_price_kzt": row.total_price_kzt}
                 for row in eligible_bookings().filter(
                     player=request.user, player_game__isnull=True, claim__facility__sports__slug="football",
                 ).select_related("claim").order_by("claim__starts_at", "pk")[:100]
@@ -343,7 +367,8 @@ class GameAction(PlayerView):
             return
         if seat and seat.status == SeatStatus.REMOVED:
             raise DomainError(403, "FORBIDDEN", "The host has removed your participation.")
-        status = SeatStatus.PENDING if row.require_approval else self.next_status(row)
+        next_status = self.next_status(row)
+        status = SeatStatus.PENDING if row.require_approval else next_status
         if seat:
             seat.status = status
             seat.created_at = timezone.now()
@@ -352,10 +377,12 @@ class GameAction(PlayerView):
             PlayerSeat.objects.create(game=row, player=player, status=status)
 
     def next_status(self, row):
-        if row.seats.filter(status=SeatStatus.CONFIRMED).count() + 1 < row.capacity:
-            return SeatStatus.CONFIRMED
-        if row.seats.filter(status=SeatStatus.RESERVE).count() < row.reserve_capacity:
-            return SeatStatus.RESERVE
+        status = next_seat_status(
+            row, row.seats.filter(status=SeatStatus.CONFIRMED).count(),
+            row.seats.filter(status=SeatStatus.RESERVE).count(),
+        )
+        if status is not None:
+            return status
         raise DomainError(409, "CAPACITY_FULL", "This player match is full.")
 
     def manage(self, request, row, action, now):

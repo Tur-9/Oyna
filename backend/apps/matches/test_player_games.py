@@ -115,6 +115,47 @@ class FootballGameTests(APITestCase):
         self.assertEqual(mutate(other, "post", path + "join/", {}).json()["seat_status"], "CONFIRMED")
         self.assertEqual(mutate(self.actor, "patch", path, {"payment_method": "CASH"}).status_code, 409)
 
+    def test_participant_actions_and_private_roster_follow_server_state(self):
+        game = self.create(reserve_capacity=1)
+        path = game_path(game)
+        first, second, third = (client_for(user) for user in self.players)
+        public = self.client.get(path).json()
+        self.assertEqual((public["join_action"], public["free_count"]), ("JOIN", 1))
+        self.assertNotIn("roster", public)
+        self.assertNotIn("invite_code", public)
+        self.assertIsNone(self.actor.get(path).json()["join_action"])
+        self.assertIsNone(mutate(first, "post", path + "join/", {}).json()["join_action"])
+        self.assertEqual(second.get(path).json()["join_action"], "RESERVE")
+        self.assertEqual(mutate(second, "post", path + "join/", {}).json()["seat_status"], "RESERVE")
+        self.assertIsNone(third.get(path).json()["join_action"])
+        self.assertNotIn("roster", second.get(path).json())
+        self.assertEqual(mutate(first, "post", path + "leave/", {}).json()["join_action"], "RESERVE")
+        self.assertEqual(second.get(path).json()["seat_status"], "CONFIRMED")
+
+    def test_online_match_payment_is_rejected_without_creating_a_booking(self):
+        response = mutate(self.actor, "post", PATH, {**self.payload, "payment_method": "ONLINE"}, key="online")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Booking.objects.exists())
+
+    def test_full_match_stops_applications_and_distinguishes_reserve_requests(self):
+        game = self.create(require_approval=True, reserve_capacity=1)
+        path = game_path(game)
+        first, second, third = (client_for(user) for user in self.players)
+        self.assertEqual(first.get(path).json()["join_action"], "REQUEST")
+        self.assertEqual(mutate(first, "post", path + "join/", {}).json()["seat_status"], "PENDING")
+        seat = self.actor.get(path).json()["roster"][0]
+        mutate(self.actor, "post", path + "approve/", {"seat_id": seat["id"]})
+        self.assertEqual(second.get(path).json()["join_action"], "REQUEST_RESERVE")
+        self.assertEqual(mutate(second, "post", path + "join/", {}).json()["seat_status"], "PENDING")
+        reserve = next(row for row in self.actor.get(path).json()["roster"] if row["status"] == "PENDING")
+        mutate(self.actor, "post", path + "approve/", {"seat_id": reserve["id"]})
+        self.assertIsNone(third.get(path).json()["join_action"])
+        self.assertEqual(mutate(third, "post", path + "join/", {}).status_code, 409)
+        self.assertEqual(len(self.actor.get(path).json()["roster"]), 2)
+        self.assertEqual(mutate(first, "post", path + "leave/", {}).status_code, 200)
+        self.assertEqual(second.get(path).json()["seat_status"], "CONFIRMED")
+        self.assertEqual(third.get(path).json()["join_action"], "REQUEST_RESERVE")
+
     def test_deadlines_close_signup_and_prevent_leaving_after_cutoff(self):
         deadline = timezone.now() + timedelta(hours=1)
         game = self.create(signup_deadline=deadline.isoformat(), cancellation_deadline=deadline.isoformat())
@@ -123,6 +164,8 @@ class FootballGameTests(APITestCase):
         self.assertEqual(mutate(player, "post", path + "join/", {}).status_code, 200)
         with patch("apps.matches.player_games.timezone.now", return_value=deadline + timedelta(minutes=1)):
             self.assertEqual(self.client.get(path).json()["state"], "CLOSED")
+            self.assertIsNone(self.client.get(path).json()["join_action"])
+            self.assertFalse(self.actor.get(path).json()["can_reopen"])
             self.assertEqual(mutate(player, "post", path + "leave/", {}).status_code, 409)
             self.assertEqual(mutate(self.actor, "post", path + "reopen/", {}).status_code, 409)
 
@@ -161,3 +204,34 @@ class FootballConcurrencyTests(TransactionTestCase):
             self.assertEqual(sorted(executor.map(join, other[:2])), [200, 409])
         row = self.client.get(path).json()
         self.assertEqual((row["state"], row["player_count"], row["free_count"]), ("FULL", 2, 0))
+
+    def test_approval_and_direct_join_compete_for_last_place(self):
+        _, _, slot, host, players = football_fixture()
+        actor = client_for(host)
+        booking = reserve(actor, slot).json()
+        game = mutate(actor, "post", PATH, {
+            "booking_id": booking["id"], "title": "Kaysar QA approval race", "capacity": 2, "require_approval": True,
+        }).json()
+        path = game_path(game)
+        self.assertEqual(mutate(client_for(players[0]), "post", path + "join/", {}).json()["seat_status"], "PENDING")
+        pending = actor.get(path).json()["roster"][0]
+        self.assertTrue(pending["can_approve"])
+        self.assertEqual(mutate(actor, "patch", path, {"require_approval": False}).status_code, 200)
+        barrier = Barrier(2)
+
+        def action(args):
+            user, operation, payload = args
+            try:
+                close_old_connections()
+                client = client_for(user)
+                barrier.wait(timeout=15)
+                return mutate(client, "post", path + operation + "/", payload).status_code
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = executor.map(action, [(host, "approve", {"seat_id": pending["id"]}), (players[1], "join", {})])
+            self.assertEqual(sorted(results), [200, 409])
+        row = actor.get(path).json()
+        self.assertEqual((row["state"], row["player_count"], row["free_count"]), ("FULL", 2, 0))
+        self.assertFalse(any(seat["can_approve"] for seat in row["roster"]))

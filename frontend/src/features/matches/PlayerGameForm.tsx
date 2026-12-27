@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { markSaved } from '../../app/unsaved'
@@ -8,6 +8,7 @@ import { dateTime, t } from '../../shared/i18n'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
 import type { Calendar, Page } from '../facilities/types'
+import { OpsDialog } from '../operations/Controls'
 
 export const formats = ['3x3', '4x4', '5x5', '6x6', '7x7', '11x11']
 export const fieldTypes = { INDOOR: 'Indoor', OUTDOOR: 'Outdoor' }
@@ -16,6 +17,7 @@ export const levels = { ANY: 'Any skill level', BEGINNER: 'Beginner', INTERMEDIA
 export const paymentMethods = { CASH: 'Cash', TRANSFER: 'Bank transfer', ONLINE: 'Online payment' }
 
 export type SeatStatus = 'CONFIRMED' | 'PENDING' | 'RESERVE' | 'REMOVED' | 'LEFT'
+export type JoinAction = 'JOIN' | 'RESERVE' | 'REQUEST' | 'REQUEST_RESERVE'
 export type Game = {
   id: string
   title: string
@@ -28,15 +30,17 @@ export type Game = {
   player_count: number
   free_count: number
   open: boolean
+  join_action: JoinAction | null
   state: 'OPEN' | 'FULL' | 'CLOSED' | 'CANCELLED' | 'IN_PROGRESS' | 'FINISHED'
   joined?: boolean
   host?: boolean
   can_manage?: boolean
   can_leave?: boolean
+  can_reopen?: boolean
   seat_status?: SeatStatus
   booking_id?: string
   invite_code?: string | null
-  roster?: { id: number; display_name: string; status: SeatStatus }[]
+  roster?: { id: number; display_name: string; status: SeatStatus; can_approve: boolean }[]
   game_format: string
   field_type: keyof typeof fieldTypes | ''
   surface: keyof typeof surfaces | ''
@@ -60,14 +64,15 @@ export type ReservationChoice = {
   id: string
   facility_name: string
   starts_at: string
+  ends_at: string
   total_price_kzt: number
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return <fieldset className="surface detail-panel game-form-group">
-    <legend>{t(title)}</legend>
-    {children}
-  </fieldset>
+function Group({ title, children, initiallyOpen }: { title: string; children: ReactNode; initiallyOpen?: boolean }) {
+  return <details className="surface detail-panel game-form-group" open={initiallyOpen}>
+    <summary>{t(title)}</summary>
+    <div className="game-form-fields">{children}</div>
+  </details>
 }
 
 function Choice({ label, name, values, initial }: {
@@ -87,6 +92,58 @@ function formDeadline(raw: FormDataEntryValue | null) {
   return utcFromLocal(day, time)
 }
 
+function matchFields(fields: FormData, capacity: number, automatic: boolean) {
+  return {
+    title: String(fields.get('title') ?? '').trim(), capacity, game_format: String(fields.get('game_format')),
+    field_type: String(fields.get('field_type')), surface: String(fields.get('surface')), skill: String(fields.get('skill')),
+    competitive: fields.get('game_type') === 'competitive', invite_only: fields.get('privacy') === 'invite',
+    require_approval: fields.has('require_approval'), reserve_capacity: Number(fields.get('reserve_capacity')),
+    payment_method: String(fields.get('payment_method')), automatic_split: automatic,
+    player_price_kzt: automatic ? 0 : Number(fields.get('player_price_kzt')),
+    signup_deadline: formDeadline(fields.get('signup_deadline')),
+    cancellation_deadline: formDeadline(fields.get('cancellation_deadline')),
+    comment: String(fields.get('comment') ?? '').trim(),
+  }
+}
+
+type MatchReview = {
+  fields: ReturnType<typeof matchFields>
+  source: { booking_id: string } | { slot_id: string; duration_minutes: number; expected_total_price_kzt: number }
+  venue: string
+  starts: string
+  ends: string
+  total: number
+}
+
+function optionsLabel(options: Record<string, string>, value: string) {
+  return value && options[value] ? t(options[value]) : ''
+}
+
+function ReviewCard({ review }: { review: MatchReview }) {
+  const { fields, total } = review
+  const stake = fields.automatic_split ? Math.floor(total / fields.capacity) : fields.player_price_kzt
+  return <div className="game-review">
+    <h3>{fields.title}</h3>
+    <p>{[fields.game_format, t(fields.competitive ? "Competitive" : "Friendly"), optionsLabel(fieldTypes, fields.field_type),
+      optionsLabel(surfaces, fields.surface), optionsLabel(levels, fields.skill)].filter(Boolean).join(' · ')}</p>
+    <dl className="booking-facts">
+      <div><dt>{t("Venue and time")}</dt><dd>{review.venue} · {dateTime(review.starts)}–{localTime(review.ends)}</dd></div>
+      <div><dt>{t("Free places")}</dt><dd>{fields.capacity - 1} / {fields.capacity}</dd></div>
+      <div><dt>{t("Reserve players")}</dt><dd>{fields.reserve_capacity}</dd></div>
+      <div><dt>{t("Visibility")}</dt><dd>{t(fields.invite_only ? "Invitation link only" : "Public")}</dd></div>
+      <div><dt>{t("Venue cost")}</dt><dd>{money(total)}</dd></div>
+      <div><dt>{t("Per player")}</dt><dd>{money(stake)} · {optionsLabel(paymentMethods, fields.payment_method)}</dd></div>
+      {fields.automatic_split && <div><dt>{t("Host share")}</dt><dd>{money(total - stake * (fields.capacity - 1))}</dd></div>}
+      <div><dt>{t("Signup deadline (Almaty)")}</dt><dd>{fields.signup_deadline ? dateTime(fields.signup_deadline) : t("At kickoff")}</dd></div>
+      <div><dt>{t("Participation cancellation deadline (Almaty)")}</dt><dd>{fields.cancellation_deadline ? dateTime(fields.cancellation_deadline) : t("At kickoff")}</dd></div>
+    </dl>
+    {fields.require_approval && <p>{t("Players need your approval to join.")}</p>}
+    {fields.comment && <p className="preserve-lines">{fields.comment}</p>}
+    <p className="muted">{'slot_id' in review.source ? t("Publishing reserves this time in your name. No online payment is collected.") :
+      t("Your confirmed reservation will be used for this match.")}</p>
+  </div>
+}
+
 export function PlayerGameForm({ game, bookings = [], saved }: {
   game?: Game; bookings?: ReservationChoice[]; saved?: () => void
 }) {
@@ -98,6 +155,8 @@ export function PlayerGameForm({ game, bookings = [], saved }: {
   const [slotId, selectSlot] = useState('')
   const [capacity, setCapacity] = useState(game?.capacity ?? 10)
   const [automatic, setAutomatic] = useState(game?.automatic_split ?? true)
+  const formNode = useRef<HTMLFormElement>(null)
+  const [review, setReview] = useState<MatchReview | null>(null)
   const venues = useResource<Page>(game ? null : '/facilities/?listing=online&sport=football&page_size=100')
   const calendar = useResource<Calendar>(!game && !booking && facility && day ? `/facilities/${facility}/availability/?date=${day}` : null)
   const slots = calendar.result.status === 'ready' ? calendar.result.data.slots.filter(
@@ -105,6 +164,7 @@ export function PlayerGameForm({ game, bookings = [], saved }: {
   ) : []
   const slot = slots.find(item => item.id === slotId)
   const existing = bookings.find(item => item.id === booking)
+  const selectedVenue = venues.result.status === 'ready' ? venues.result.data.results.find(item => item.id === facility) : undefined
   const total = game?.field_cost_kzt ?? existing?.total_price_kzt ?? slot?.total_price_kzt
   const starts = game?.starts_at ?? existing?.starts_at ?? slot?.starts_at
   const share = total !== undefined && capacity >= 2 ? Math.floor(total / capacity) : null
@@ -113,34 +173,36 @@ export function PlayerGameForm({ game, bookings = [], saved }: {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
-    const fields = new FormData(form)
-    const changes = {
-      title: fields.get('title'), capacity, game_format: fields.get('game_format'),
-      field_type: fields.get('field_type'), surface: fields.get('surface'), skill: fields.get('skill'),
-      competitive: fields.get('game_type') === 'competitive', invite_only: fields.get('privacy') === 'invite',
-      require_approval: fields.has('require_approval'), reserve_capacity: Number(fields.get('reserve_capacity')),
-      payment_method: fields.get('payment_method'), automatic_split: automatic,
-      player_price_kzt: automatic ? 0 : Number(fields.get('player_price_kzt')),
-      signup_deadline: formDeadline(fields.get('signup_deadline')),
-      cancellation_deadline: formDeadline(fields.get('cancellation_deadline')),
-      comment: fields.get('comment'),
-    }
-    if (!game && !existing && !slot) return
-    const source = game ? {} : existing ? { booking_id: existing.id } :
-      { slot_id: slot?.id, duration_minutes: duration, expected_total_price_kzt: slot?.total_price_kzt }
-    const route = game ? `/player-games/${game.id}/` : '/me/player-games/'
-    const response = await mutation.submit<Game>(route, { ...source, ...changes }, {
-      method: game ? 'PATCH' : 'POST', idempotent: !game && !existing,
-    })
-    if (response) {
-      markSaved(form)
-      if (game) saved?.()
-      else navigate(`/player-games/${response.data.id}`)
+    const fields = matchFields(new FormData(form), capacity, automatic)
+    if (game) {
+      if (await mutation.submit<Game>(`/player-games/${game.id}/`, fields, { method: 'PATCH' })) {
+        markSaved(form)
+        saved?.()
+      }
+    } else if (existing) {
+      setReview({ fields, source: { booking_id: existing.id }, venue: existing.facility_name,
+        starts: existing.starts_at, ends: existing.ends_at, total: existing.total_price_kzt })
+    } else if (slot && selectedVenue) {
+      setReview({ fields, source: { slot_id: slot.id, duration_minutes: duration, expected_total_price_kzt: slot.total_price_kzt },
+        venue: selectedVenue.name, starts: slot.starts_at, ends: slot.ends_at, total: slot.total_price_kzt })
     }
   }
 
-  return <form className="game-form" data-unsaved onSubmit={event => void submit(event)}>
-    <Group title="Match details">
+  async function publish() {
+    if (!review) return
+    const response = await mutation.submit<Game>('/me/player-games/', { ...review.source, ...review.fields }, {
+      idempotent: 'slot_id' in review.source,
+    })
+    if (!response) return
+    if (formNode.current) markSaved(formNode.current)
+    navigate(`/player-games/${response.data.id}`)
+  }
+
+  return <><form ref={formNode} className="game-form" data-unsaved onSubmit={event => void submit(event)} onInvalidCapture={event => {
+    const group = (event.target as HTMLElement).closest('details')
+    if (group) group.open = true
+  }}>
+    <Group title="Match details" initiallyOpen>
       <Field label={t("Match title")}>{id => <input id={id} name="title" required maxLength={100} defaultValue={game?.title} />}</Field>
       <div className="game-form-grid">
         <Field label={t("Football format")}>{id => <select id={id} name="game_format" defaultValue={game?.game_format ?? '5x5'}>
@@ -155,7 +217,7 @@ export function PlayerGameForm({ game, bookings = [], saved }: {
       </div>
       <Field label={t("Comment")}>{id => <textarea id={id} name="comment" maxLength={1500} defaultValue={game?.comment} />}</Field>
     </Group>
-    <Group title="Venue and time">
+    <Group title="Venue and time" initiallyOpen>
       {game ? <p>{game.facility_name} · {dateTime(game.starts_at)} · {game.duration_minutes} {t("minutes")}</p> : <>
         {bookings.length > 0 && <Field label={t("Confirmed reservation")}>{id => <select id={id} value={booking}
           onChange={event => { selectBooking(event.currentTarget.value); selectSlot('') }}>
@@ -220,15 +282,26 @@ export function PlayerGameForm({ game, bookings = [], saved }: {
       {automatic && share !== null && total !== undefined &&
         <p>{t("Per player")} <strong>{money(share)}</strong> · {t("Host share")} <strong>{money(total - share * (capacity - 1))}</strong></p>}
       <p className="muted">{t("Cash and transfers are arranged with the host. Oyna does not collect them.")}</p>
-      <p className="muted">{t("Signup closes automatically at the deadline or at kickoff.")}</p>
+      <p className="muted">{t("Paying for a place online is not available yet.")}</p>
+      <p className="muted">{t("Registration closes when all places are filled, at the deadline, or at kickoff.")}</p>
     </Group>
-    <RequestError error={mutation.error} />
-    {slot && !game && <p className="muted">{t("Publishing reserves this time in your name. No online payment is collected.")}</p>}
+    {!review && <RequestError error={mutation.error} />}
     <div className="action-row">
       <button type="submit" className="button button-primary" disabled={mutation.busy || (!game && !existing && !slot)}>
-        {t(game ? "Save match" : "Publish player match")}
+        {t(game ? "Save match" : "Preview match")}
       </button>
       {mutation.error && !game && !booking && <button type="button" className="button button-outline" onClick={() => { selectSlot(''); calendar.retry() }}>{t("Refresh available times")}</button>}
     </div>
   </form>
+    {review && <OpsDialog title={t("Match preview")} close={() => setReview(null)} pending={mutation.busy}>
+      <ReviewCard review={review} />
+      <RequestError error={mutation.error} />
+      <div className="action-row game-review-actions">
+        <button type="button" className="button button-outline" data-dialog-initial disabled={mutation.busy}
+          onClick={() => setReview(null)}>{t("Back to editing")}</button>
+        <button type="button" className="button button-primary" disabled={mutation.busy}
+          onClick={() => void publish()}>{t("Publish player match")}</button>
+      </div>
+    </OpsDialog>}
+  </>
 }

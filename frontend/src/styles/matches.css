@@ -129,7 +129,7 @@
   .match-pitch .match-place:nth-child(9) { left: 32%; top: 61%; }
   .match-pitch .match-place:nth-child(10) { left: 68%; top: 61%; }
 }
-.game-workspace, .game-form, .game-form-group, .game-details {
+.game-workspace, .game-form, .game-form-fields, .game-details, .game-review {
   display: grid;
   gap: var(--space-4);
 }
@@ -137,7 +137,10 @@
 .game-form-group { min-inline-size: 0; }
 .game-workspace > .text-link, .game-details > .pill, .game-details > .text-link, .game-card > .pill { justify-self: start; }
 .game-invite input { width: 100%; min-width: 0; text-overflow: ellipsis; }
-.game-form-group legend { float: left; width: 100%; font-size: var(--step-1); font-weight: 650; }
+.game-form-group > summary { cursor: pointer; font-size: var(--step-1); font-weight: 650; }
+.game-form-group[open] > summary { margin-bottom: var(--space-4); }
+.game-review h3 { margin: 0; overflow-wrap: anywhere; }
+.game-review-actions { margin-top: var(--space-4); }
 .game-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .game-checkbox, .game-invite, .game-roster li { display: flex; align-items: center; gap: var(--space-3); }
 .game-invite, .game-roster li { flex-wrap: wrap; justify-content: space-between; }

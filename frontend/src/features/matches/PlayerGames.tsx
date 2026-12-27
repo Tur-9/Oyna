@@ -9,7 +9,7 @@ import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
 import { fieldTypes, levels, paymentMethods, PlayerGameForm, surfaces } from './PlayerGameForm'
-import type { Game, ReservationChoice, SeatStatus } from './PlayerGameForm'
+import type { Game, JoinAction, ReservationChoice, SeatStatus } from './PlayerGameForm'
 
 const gameStates: Record<Game['state'], string> = {
   OPEN: 'Registration open', FULL: 'Full', CLOSED: 'Registration closed', CANCELLED: 'Cancelled',
@@ -17,6 +17,9 @@ const gameStates: Record<Game['state'], string> = {
 }
 const seatStates: Record<SeatStatus, string> = {
   CONFIRMED: 'Confirmed', PENDING: 'Pending approval', RESERVE: 'Reserve player', REMOVED: 'Removed by host', LEFT: 'Left',
+}
+const joinLabels: Record<JoinAction, string> = {
+  JOIN: 'Join match', RESERVE: 'Join reserve list', REQUEST: 'Request to join', REQUEST_RESERVE: 'Request a reserve place',
 }
 
 function GameCards({ games }: { games: Game[] }) {
@@ -31,7 +34,7 @@ function GameCards({ games }: { games: Game[] }) {
 
 export function PlayerGamesPage() {
   const { session } = useSession()
-  const { result, retry } = useResource<Game[]>('/player-games/')
+  const { result, retry } = useResource<Game[]>('/player-games/', 15000)
   return <section>
     <div className="section-heading">
       <h1>{t("Player matches")}</h1>
@@ -81,17 +84,18 @@ function MatchManagement({ game, act, busy }: {
         <span><strong>{seat.display_name}</strong> <span className="muted">{t(seatStates[seat.status])}</span></span>
         {game.can_manage && <div className="action-row">
           {seat.status === 'PENDING' &&
-            <button type="button" className="button button-outline" disabled={busy || !game.open}
+            <button type="button" className="button button-outline" disabled={busy || !seat.can_approve}
               onClick={() => void act('approve', { seat_id: seat.id })}>{t("Approve player")}</button>}
           <button type="button" className="button button-outline" disabled={busy}
             onClick={() => void act('remove', { seat_id: seat.id })}>{t("Remove player")}</button>
         </div>}
       </li>)}</ul> : <p className="muted">{t("No players have requested a place yet.")}</p>}
     {game.can_manage && <div className="action-row">
-      <button type="button" className="button button-outline" disabled={busy}
+      <button type="button" className="button button-outline" disabled={busy || (!game.open && !game.can_reopen)}
         onClick={() => void act(game.open ? 'close' : 'reopen')}>{t(game.open ? "Close registration" : "Reopen registration")}</button>
       <button type="button" className="button button-outline" disabled={busy} onClick={() => setConfirm(!confirm)}>{t("Cancel player match")}</button>
     </div>}
+    {game.can_manage && !game.open && !game.can_reopen && <p className="muted">{t("Edit the signup deadline before reopening registration.")}</p>}
     {confirm && game.can_manage && <div className="message">
       <p>{t("Cancel the match for participants? You can manage the venue reservation separately.")}</p>
       <button type="button" className="button button-danger" disabled={busy} onClick={() => void act('cancel')}>{t("Confirm match cancellation")}</button>
@@ -117,9 +121,9 @@ export function PlayerGameDetailPage() {
   const query = invite ? '?' + new URLSearchParams({ invite }) : ''
   const { session } = useSession()
   const endpoint = `/player-games/${id}/`
-  const { result, retry } = useResource<Game>(endpoint + query)
-  const mutation = useMutation()
   const [editing, setEditing] = useState(false)
+  const { result, retry } = useResource<Game>(endpoint + query, editing ? 0 : 8000)
+  const mutation = useMutation()
   async function act(action: string, body = {}) {
     if (await mutation.submit(endpoint + action + '/' + query, body)) retry()
   }
@@ -128,7 +132,7 @@ export function PlayerGameDetailPage() {
     <RequestError error={result.error} /><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   const game = result.data
-  const canJoin = game.open && (game.free_count > 0 || game.reserve_count < game.reserve_capacity || game.require_approval)
+  const joinLabel = game.join_action ? joinLabels[game.join_action] : null
   const seat = game.seat_status
   const hasSeat = seat === 'CONFIRMED' || seat === 'RESERVE' || seat === 'PENDING'
   return <section className="booking-shell game-workspace">
@@ -150,14 +154,18 @@ export function PlayerGameDetailPage() {
       </dl>
       {game.host_share_kzt !== null && game.host && <p>{t("Host share")} {money(game.host_share_kzt)}</p>}
       {game.comment && <p className="preserve-lines">{game.comment}</p>}
+      {game.state === 'FULL' && <p className="muted">{t(
+        game.reserve_count < game.reserve_capacity ? "Regular places are full. Reserve places are available." :
+          "Registration is closed because all places are filled.",
+      )}</p>}
       {game.open && <p className="muted">{t("Cash and transfers are arranged with the host. Oyna does not collect them.")}</p>}
       {seat && seat !== 'LEFT' && <p role="status">{t(seatStates[seat])}</p>}
-      {canJoin && session.status === 'anonymous' && <Link className="button button-outline" to="/login" state={{ returnTo: `/player-games/${id}${query}` }}>{t("Sign in")}</Link>}
+      {joinLabel && session.status === 'anonymous' && <Link className="button button-outline" to="/login" state={{ returnTo: `/player-games/${id}${query}` }}>{t("Sign in")}</Link>}
       {session.status === 'authenticated' && session.user.role === 'PLAYER' && !game.host &&
-        (hasSeat || (canJoin && seat !== 'REMOVED')) && (
+        (hasSeat || joinLabel) && (
           <button type="button" className="button button-primary" disabled={mutation.busy || (hasSeat && !game.can_leave)}
             onClick={() => void act(hasSeat ? 'leave' : 'join')}>
-            {t(hasSeat ? "Leave match" : game.require_approval ? "Request to join" : game.free_count ? "Join match" : "Join reserve list")}
+            {hasSeat ? t("Leave match") : joinLabel && t(joinLabel)}
           </button>
         )}
       {game.host && <MatchManagement game={game} act={act} busy={mutation.busy} />}
