@@ -1,5 +1,6 @@
 // English source phrases map to Russian and Kazakh translations.
 export const translations: Record<string, readonly [string, string]> = {
+  "The name cannot be changed after verification.": ["После проверки имя изменить нельзя.", "Тексеруден кейін атты өзгертуге болмайды."],
   "This email is reserved.": ["Этот адрес зарезервирован.", "Бұл мекенжай сақтаулы."],
   "This account is not active.": ["Аккаунт отключён.", "Аккаунт өшірулі."],
   "This is your venue": ["Это ваша площадка", "Бұл сіздің алаңыңыз"],

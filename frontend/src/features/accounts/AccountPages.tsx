@@ -168,6 +168,7 @@ function AccountEditor({ user, close }: { user: User; close: () => void }) {
   const { setUser } = useSession()
   const details = useMutation()
   const password = useMutation()
+  const verified = [user.owner_status, user.organizer_status].includes('APPROVED')
 
   async function saveDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -195,7 +196,7 @@ function AccountEditor({ user, close }: { user: User; close: () => void }) {
     {details.notice && <p className="message" role="status">{details.notice}</p>}
     <form data-unsaved="" onSubmit={saveDetails}>
       <fieldset disabled={details.busy} className="editor-grid" aria-label={t("Account details")}>
-        <AuthField label={t("Display name")} name="display_name" autoComplete="nickname" required maxLength={80} defaultValue={user.display_name} />
+        <AuthField label={t("Display name")} name="display_name" autoComplete="nickname" required maxLength={80} defaultValue={user.display_name} readOnly={verified} hint={verified ? 'The name cannot be changed after verification.' : undefined} />
         <AuthField label={t("Email address")} name="email" type="email" autoComplete="email" spellCheck={false} required maxLength={254} defaultValue={user.email} />
         <div className="span-all"><AuthField label={t("Current password")} name="current_password" type="password" autoComplete="current-password" maxLength={128} hint="Needed only to change the email." /></div>
         <div className="span-all action-row">

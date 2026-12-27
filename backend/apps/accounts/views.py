@@ -119,6 +119,9 @@ class MeView(AccountView):
         password = data.pop("current_password", "")
         with unique_email():
             user = locked_account(request.user.pk)
+            # Others see this name next to the "Verified" mark, so it stays as it was when approved.
+            if user.is_verified and data.get("display_name", user.display_name) != user.display_name:
+                raise ValidationError({"display_name": ["The name cannot be changed after verification."]})
             if data.get("email", user.email) != user.email:
                 # Startup seeding finds the demo manager accounts by these addresses.
                 if {user.email, data["email"]} & set(MANAGER_EMAILS):
