@@ -13,6 +13,7 @@ from apps.accounts.models import OwnerStatus, Role, User
 from apps.facilities.models import City, Facility, FacilitySport, Slot, SlotClaim, Sport, VerificationStatus
 from apps.facilities.schedule import ALMATY, local_today
 from apps.payments.models import DemoCheckout, PaymentAttempt
+from apps.tournaments.models import Tournament
 
 from .models import Booking
 
@@ -262,6 +263,19 @@ class DemoBookingTests(TransactionTestCase):
         listed = client_for(self.owner).get(API + "owner/facilities/").json()[0]
         self.assertEqual(listed["upcoming_bookings"], 3)
 
+    def test_settings_change_survives_a_tournament_request_on_a_slot(self):
+        venue = self.owner_venue()
+        self.calendar(venue)
+        slot = Slot.objects.filter(facility=venue).order_by("starts_at").first()
+        Tournament.objects.create(
+            organizer=self.player, slot=slot, sport=self.sport, starts_at=slot.starts_at,
+            ends_at=slot.ends_at, name="Cup", capacity=8,
+        )
+        url = f"{API}owner/facilities/{venue.pk}/"
+        changed = client_for(self.owner).patch(url, {"bookings_enabled": False}, format="json")
+        self.assertEqual(changed.status_code, 200, changed.content)
+        self.assertFalse(Slot.objects.get(pk=slot.pk).is_published)
+
     def test_photo_upload_checks_content_and_can_be_deleted(self):
         venue = self.owner_venue()
         owner = client_for(self.owner)
@@ -269,6 +283,8 @@ class DemoBookingTests(TransactionTestCase):
         bad = owner.post(url, {"file": SimpleUploadedFile("a.png", b"<svg/>")}, format="multipart")
         self.assertEqual(bad.status_code, 400)
         data = b"\x89PNG\r\n\x1a\nxxxxIEND"
+        fake = SimpleUploadedFile("a.webp", b"RIFF0000WEBP<html>")
+        self.assertEqual(owner.post(url, {"file": fake}, format="multipart").status_code, 400)
         good = owner.post(url, {"file": SimpleUploadedFile("a.png", data)}, format="multipart")
         self.assertEqual(good.status_code, 201, good.content)
         photo = good.json()["images"][0]
@@ -287,7 +303,7 @@ class DemoOffTests(TransactionTestCase):
 
 @override_settings(DEMO_BOOKING=True)
 class DemoReviewTests(DemoBookingTests.__base__):
-    def test_demo_booking_at_an_unclaimed_listing_cannot_be_reviewed(self):
+    def test_demo_booking_cannot_be_reviewed(self):
         from apps.operations.reviews import eligible
 
         DemoBookingTests.setUp(self)

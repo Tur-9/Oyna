@@ -17,7 +17,6 @@ from apps.facilities.schedule import ALMATY, day_bounds, local_today
 from apps.facilities.scheduling_service import approved_owner, facility_lock, owner_lock, save_interval
 from apps.facilities.serializers import WriteDateTime
 from apps.operations.notifications import audit
-from apps.payments.holds import release_expired_holds
 from config.errors import DomainError
 
 from .models import Booking, BookingSource, BookingStatus
@@ -71,7 +70,6 @@ def create_manual(owner_id, facility_id, data, key):
     if cached := replay(lookup, digest):
         return cached
     check_times(data["starts_at"], data["ends_at"])
-    release_expired_holds(venue.pk)
     claim = SlotClaim(
         facility=venue, kind=ClaimKind.MANUAL, starts_at=data["starts_at"], ends_at=data["ends_at"]
     )
@@ -106,7 +104,6 @@ def change_manual(owner_id, booking_id, data):
     ends_at = data.get("ends_at", claim.ends_at)
     if (starts_at, ends_at) != (claim.starts_at, claim.ends_at):
         check_times(starts_at, ends_at)
-        release_expired_holds(claim.facility_id)
         previous = f"{claim.starts_at.astimezone(ALMATY):%Y-%m-%d %H:%M}"
         claim.starts_at, claim.ends_at = starts_at, ends_at
         save_interval(claim)

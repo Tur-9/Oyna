@@ -103,23 +103,25 @@ class Facility(models.Model):
         default=VerificationStatus.PENDING,
     )
     is_sample = models.BooleanField(default=False)
-    field_type = models.CharField(max_length=8, choices=FieldType, blank=True)
-    surface = models.CharField(max_length=10, choices=Surface, blank=True)
+    field_type = models.CharField(max_length=8, choices=FieldType, blank=True, db_default="")
+    surface = models.CharField(max_length=10, choices=Surface, blank=True, db_default="")
     length_m = models.PositiveSmallIntegerField(null=True, blank=True)
     width_m = models.PositiveSmallIntegerField(null=True, blank=True)
-    game_formats = models.JSONField(default=list, blank=True)
+    game_formats = models.JSONField(default=list, blank=True, db_default=models.Value([], models.JSONField()))
     max_players = models.PositiveSmallIntegerField(null=True, blank=True)
-    has_changing_rooms = models.BooleanField(default=False)
-    has_showers = models.BooleanField(default=False)
-    has_lighting = models.BooleanField(default=False)
-    has_parking = models.BooleanField(default=False)
+    has_changing_rooms = models.BooleanField(default=False, db_default=False)
+    has_showers = models.BooleanField(default=False, db_default=False)
+    has_lighting = models.BooleanField(default=False, db_default=False)
+    has_parking = models.BooleanField(default=False, db_default=False)
     # Booking settings. Days are Monday=0 to Sunday=6, closed dates are ISO strings.
-    slot_minutes = models.PositiveSmallIntegerField(default=60)
-    working_days = models.JSONField(default=every_day)
-    closed_dates = models.JSONField(default=list, blank=True)
-    bookings_enabled = models.BooleanField(default=True)
+    slot_minutes = models.PositiveSmallIntegerField(default=60, db_default=60)
+    working_days = models.JSONField(
+        default=every_day, db_default=models.Value([0, 1, 2, 3, 4, 5, 6], models.JSONField())
+    )
+    closed_dates = models.JSONField(default=list, blank=True, db_default=models.Value([], models.JSONField()))
+    bookings_enabled = models.BooleanField(default=True, db_default=True)
     # Slots follow the working hours instead of being published one by one.
-    auto_schedule = models.BooleanField(default=False)
+    auto_schedule = models.BooleanField(default=False, db_default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -229,7 +231,7 @@ class Slot(Interval):
     price_override_kzt = models.PositiveIntegerField(null=True, blank=True)
     is_published = models.BooleanField(default=True)
     # Created from the working hours. An unpublished generated slot is retired, not withdrawn.
-    generated = models.BooleanField(default=False)
+    generated = models.BooleanField(default=False, db_default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

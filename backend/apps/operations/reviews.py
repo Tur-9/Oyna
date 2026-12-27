@@ -68,8 +68,8 @@ def eligible(user_id, now):
         claim__ends_at__lte=now,
         claim__released_at__isnull=True,
     ).exclude(claim__facility__owner_id=user_id).exclude(
-        # A test booking at a venue nobody runs on Oyna is not evidence of a visit.
-        claim__facility__owner__isnull=True
+        # A simulated payment is not evidence that anyone visited.
+        is_demo=True
     )
 
 

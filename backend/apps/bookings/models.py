@@ -26,15 +26,15 @@ class Booking(models.Model):
     status = models.CharField(max_length=9, choices=BookingStatus, default=BookingStatus.CONFIRMED)
     total_price_kzt = models.PositiveBigIntegerField()
     venue_snapshot = models.JSONField()
-    source = models.CharField(max_length=7, choices=BookingSource, default=BookingSource.ONLINE)
-    is_demo = models.BooleanField(default=False)
+    source = models.CharField(max_length=7, choices=BookingSource, default=BookingSource.ONLINE, db_default=BookingSource.ONLINE)
+    is_demo = models.BooleanField(default=False, db_default=False)
     # Set only for entries an owner adds by hand. Those have no player account.
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
     )
-    customer_name = models.CharField(max_length=80, blank=True)
-    customer_phone = models.CharField(max_length=32, blank=True)
-    comment = models.CharField(max_length=500, blank=True)
+    customer_name = models.CharField(max_length=80, blank=True, db_default="")
+    customer_phone = models.CharField(max_length=32, blank=True, db_default="")
+    comment = models.CharField(max_length=500, blank=True, db_default="")
     created_at = models.DateTimeField(auto_now_add=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
 

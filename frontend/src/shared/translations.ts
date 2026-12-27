@@ -1515,4 +1515,5 @@ export const translations: Record<string, readonly [string, string]> = {
   "A cancelled booking cannot be changed.": ["Отменённую бронь нельзя изменить.", "Жойылған брондауды өзгертуге болмайды."],
   "A confirmed group match cannot be cancelled here.": ["Подтверждённый групповой матч здесь отменить нельзя.", "Расталған топтық матчты бұл жерде жоюға болмайды."],
   "A completed booking stays in the history.": ["Завершённая бронь остаётся в истории.", "Аяқталған брондау тарихта қалады."],
+  "An account can store up to 60 photos.": ["В аккаунте можно хранить не больше 60 фото.", "Аккаунтта 60 фотодан артық сақтауға болмайды."],
 }

@@ -159,6 +159,7 @@ export function FacilityDetailPage() {
             ? <ul className="amenities">{venue.amenities.map((amenity, index) => <li key={index}>{amenity}</li>)}</ul>
             : <p className="muted">{t("Amenities have not been listed.")}</p>}
           {venue.source_note && <p className="muted">{venue.source_note}</p>}
+          {!venue.online_booking && venue.source_url && <a className="text-link" href={venue.source_url} target="_blank" rel="noopener noreferrer">{t("Venue website (new tab)")}</a>}
         </section>
         <Location detail={venue} />
         {venue.has_operator && <FacilityReviewLink id={venue.id} />}

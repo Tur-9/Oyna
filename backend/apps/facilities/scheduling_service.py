@@ -4,6 +4,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import OwnerStatus, User
+from apps.payments.holds import release_expired_holds
 from config.errors import DomainError
 
 from .idempotency import fingerprint, remember, replay, request_key
@@ -33,7 +34,9 @@ def owner_lock(owner_id):
 
 
 def facility_lock(owner_id, pk):
-    return get_object_or_404(Facility.objects.select_for_update(), pk=pk, owner_id=owner_id)
+    venue = get_object_or_404(Facility.objects.select_for_update(), pk=pk, owner_id=owner_id)
+    release_expired_holds(venue.pk)
+    return venue
 
 
 def save_interval(record):
