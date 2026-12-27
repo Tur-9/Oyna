@@ -221,7 +221,7 @@ Rule inputs are `label`, `weekday` (0–6, Monday first), `start_minute` (0–14
 | GET `/owner/analytics/`, `/owner/analytics/export/` | Approved owner. Optional `start`, `end`, `facility`. Inclusive Almaty dates, up to 92 days. Returns aggregated JSON or authorized CSV. |
 | GET `/admin/analytics/`, `/admin/analytics/export/` | Staff Admin. Same filters with platform-wide access. |
 | GET `/facilities/{id}/reviews/` | Public listing, optional `sort=newest\|highest\|lowest`, pagination, visible reviews, summary and rating distribution. |
-| GET `/reviews/?facility={id}` | Player's own eligible bookings and review summaries at the venue. Paginated. |
+| GET `/reviews/?facility={id}` | Player's own eligible bookings and review summaries at the venue. Eligible means confirmed and ended. Demo bookings count only while demo booking is on, and their reviews are marked `is_sample`. Paginated. |
 | POST `/reviews/` | Player. `booking_id`, integer `rating` 1–5, optional `text` up to 1,000 characters. 201 or 409 `REVIEW_EXISTS`. |
 | PATCH, DELETE `/reviews/{id}/` | Author. PATCH replaces rating and text. DELETE marks removed. Removed reviews are terminal. |
 | PUT `/reviews/{id}/reply/` | Approved owner of the venue. Visible review, `text` up to 1,000 characters. |

@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time, timedelta
 from threading import Barrier
+from unittest.mock import patch
 from uuid import uuid4
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -332,12 +333,24 @@ class DemoOffTests(TransactionTestCase):
 
 @override_settings(DEMO_BOOKING=True)
 class DemoReviewTests(DemoBookingTests.__base__):
-    def test_demo_booking_cannot_be_reviewed(self):
-        from apps.operations.reviews import eligible
-
+    def test_finished_demo_booking_can_be_reviewed_as_a_demo_review(self):
         DemoBookingTests.setUp(self)
         slot = DemoBookingTests.calendar(self, self.listing)[0]
         held = DemoBookingTests.checkout(self, self.player, slot["id"]).json()
         DemoBookingTests.pay(self, self.player, held["id"])
+        booking = Booking.objects.get()
+        client = client_for(self.player)
+        body = {"booking_id": str(booking.pk), "rating": 4}
+        self.assertEqual(post(client, "reviews/", body).status_code, 404)
+
         later = timezone.now() + timedelta(days=3)
-        self.assertFalse(eligible(self.player.pk, later).exists())
+        with patch("apps.operations.reviews.timezone.now", return_value=later):
+            with override_settings(DEMO_BOOKING=False):
+                self.assertEqual(post(client, "reviews/", body).status_code, 404)
+            created = post(client, "reviews/", body)
+        self.assertEqual(created.status_code, 201, created.content)
+        self.assertTrue(created.json()["is_sample"])
+
+        # A directory listing has no operator, yet its demo reviews are public.
+        listed = client.get(f"{API}facilities/{self.listing.pk}/reviews/").json()
+        self.assertEqual(listed["summary"]["count"], 1)

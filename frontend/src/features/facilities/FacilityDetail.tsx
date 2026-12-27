@@ -196,7 +196,7 @@ export function FacilityDetailPage() {
             : <p className="muted">{t("Amenities have not been listed.")}</p>}
         </section>
         <Location detail={venue} />
-        {venue.has_operator && <FacilityReviewLink id={venue.id} />}
+        {(venue.has_operator || venue.demo_booking) && <FacilityReviewLink id={venue.id} reportable={venue.has_operator} />}
         {venue.has_operator && venue.sports.some(sport => sport.slug === 'football') && <MatchPreview facilityId={venue.id} />}
       </div>
     </div>

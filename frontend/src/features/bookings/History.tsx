@@ -46,6 +46,14 @@ export function PlayerAccess({ children }: { children: ReactNode }) {
   return children
 }
 
+// Only players write reviews, and only once the booked time has ended.
+function ReviewLink({ booking }: { booking: Booking }) {
+  const { session } = useSession()
+  if (session.status !== 'authenticated' || session.user.role !== 'PLAYER' || booking.status !== 'CONFIRMED') return null
+  if (booking.period !== 'completed') return <p className="muted">{t("You can write a review once this time has ended.")}</p>
+  return <Link className="button button-primary" to={`/facilities/${booking.facility_id}/reviews`}>{t("Write a review")}</Link>
+}
+
 function BookingCard({ booking }: { booking: Booking }) {
   return <article className="surface booking-card">
     <BookingPhoto className="booking-card-image" url={booking.facility.is_sample ? null : booking.facility.cover_photo_url} />
@@ -63,6 +71,7 @@ function BookingCard({ booking }: { booking: Booking }) {
     <div className="booking-card-action">
       <strong>{money(booking.total_price_kzt)}</strong>
       <Link className="button button-outline" to={`/bookings/${booking.id}`}>{t("View reservation")}</Link>
+      {booking.period === 'completed' && <ReviewLink booking={booking} />}
     </div>
   </article>
 }
@@ -180,6 +189,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
         {booking.period === 'upcoming' && booking.type === 'PRIVATE' && <p className="muted">
           {eligible && booking.cancel_until ? <>{t("Cancel until")} <CancellationDeadline timestamp={booking.cancel_until} />.</> : t("The two-hour cancellation deadline has passed.")}
         </p>}
+        <ReviewLink booking={booking} />
         {booking.cancelled_at && <p className="muted">{t("Cancelled on")} <CancellationDeadline timestamp={booking.cancelled_at} />.</p>}
         {eligible && <button type="button" className="button button-danger-outline" onClick={() => {
           setFailure(null)
