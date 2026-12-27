@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PaidMatchLink } from './MatchLink'
 import type { FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { money } from '../../shared/almaty'
@@ -123,6 +124,7 @@ function Panel({ initial, reload }: { initial: DemoCheckout; reload: () => void 
         {checkout.attempts.map(attempt => <p className="muted" key={attempt.id}>
           {dateTime(attempt.created_at)} · {t(methodNames[attempt.method] ?? attempt.method)} · {t(attempt.status === 'SUCCEEDED' ? 'Successful payment' : 'Declined payment')} · {attempt.reference}
         </p>)}
+        {checkout.booking_id && <PaidMatchLink id={checkout.booking_id} />}
         {checkout.booking_id && <Link className="button button-primary" to={`/bookings/${checkout.booking_id}`}>{t("View reservation")}</Link>}
         {!held && <Link className="button button-outline" to={`/facilities/${checkout.facility_id}`}>{t("Back to venue")}</Link>}
         <Link className="text-link checkout-back" to="/bookings">{t("My bookings")}</Link>

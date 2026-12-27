@@ -89,7 +89,7 @@ class PlacesAndInvitesTests(Fixtures):
 
     def game(self, **changes):
         response = mutate(self.a, "post", HOSTED, {
-            "slot_id": str(make_slot(self.venue, date_at(hour=next(self.hours))).pk), "duration_minutes": 60, "expected_total_price_kzt": 9999,
+            "slot_id": str(make_slot(self.venue, date_at(hour=next(self.hours))).pk), "expected_total_price_kzt": 9999,
             "title": "With friends", "capacity": 4, **changes,
         }, key=str(uuid4()))
         self.assertEqual(response.status_code, 201, response.json())
@@ -164,7 +164,7 @@ class PlacesAndInvitesTests(Fixtures):
 
     def test_a_private_match_needs_the_password_unless_the_host_invited(self):
         refused = mutate(self.a, "post", HOSTED, {
-            "slot_id": str(make_slot(self.venue, date_at(hour=19)).pk), "duration_minutes": 60,
+            "slot_id": str(make_slot(self.venue, date_at(hour=19)).pk),
             "expected_total_price_kzt": 9999, "title": "No password", "capacity": 4, "is_private": True,
         }, key="no-password")
         self.assertEqual(refused.json()["error"]["code"], "PASSWORD_NEEDED", refused.json())

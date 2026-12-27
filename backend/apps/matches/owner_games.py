@@ -22,6 +22,7 @@ from .player_games import access_fields, data, game_rows
 
 class OwnerGameInput(StrictSerializer):
     slot_id = serializers.UUIDField()
+    slot_count = serializers.IntegerField(min_value=1, max_value=12, required=False)
     expected_total_price_kzt = serializers.IntegerField(min_value=0)
     title = serializers.CharField(max_length=100)
     capacity = serializers.IntegerField(min_value=2, max_value=30)

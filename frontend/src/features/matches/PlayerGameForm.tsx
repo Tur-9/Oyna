@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { markSaved } from '../../app/unsaved'
 import { almatyDate, almatyToday, localTime, money, utcFromLocal } from '../../shared/almaty'
 import { Field, RequestError } from '../../shared/Form'
@@ -9,6 +9,7 @@ import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
 import type { Calendar, Page } from '../facilities/types'
 import { OpsDialog } from '../operations/Controls'
+import { HourPicker, pickedRun } from '../facilities/HourPicker'
 
 import type { LineupPlayer } from './types'
 
@@ -131,7 +132,7 @@ function matchFields(fields: FormData, capacity: number) {
 
 type MatchReview = {
   fields: ReturnType<typeof matchFields>
-  source: { booking_id: string } | { slot_id: string; duration_minutes: number; expected_total_price_kzt: number }
+  source: { booking_id: string } | { slot_id: string; slot_count: number; expected_total_price_kzt: number }
   venue: string
   starts: string
   ends: string
@@ -170,11 +171,12 @@ export function PlayerGameForm({ game, bookings = [], saved, demoBooking = false
   game?: Game; bookings?: ReservationChoice[]; saved?: () => void; demoBooking?: boolean
 }) {
   const navigate = useNavigate()
-  const [booking, selectBooking] = useState('')
+  // Arriving from a reservation, it is chosen already.
+  const [params] = useSearchParams()
+  const [booking, selectBooking] = useState(() => bookings.find(item => item.id === params.get('booking'))?.id ?? '')
   const [facility, selectFacility] = useState('')
   const [day, setDay] = useState(almatyToday)
-  const [duration, setDuration] = useState(60)
-  const [slotId, selectSlot] = useState('')
+  const [picked, pick] = useState<string[]>([])
   const [capacity, setCapacity] = useState(game?.capacity ?? 10)
   // Nothing was paid for the owner's own field, so there is no cost to split.
   const ownVenue = game?.own_venue ?? false
@@ -182,14 +184,12 @@ export function PlayerGameForm({ game, bookings = [], saved, demoBooking = false
   const [review, setReview] = useState<MatchReview | null>(null)
   const venues = useResource<Page>(game ? null : '/facilities/?listing=online&sport=football&page_size=100')
   const calendar = useResource<Calendar>(!game && !booking && facility && day ? `/facilities/${facility}/availability/?date=${day}` : null)
-  const slots = calendar.result.status === 'ready' ? calendar.result.data.slots.filter(
-    slot => slot.bookable && slot.duration_minutes === duration,
-  ) : []
-  const slot = slots.find(item => item.id === slotId)
+  const slots = calendar.result.status === 'ready' ? calendar.result.data.slots : []
+  const chosen = pickedRun(slots, picked)
   const existing = bookings.find(item => item.id === booking)
   const selectedVenue = venues.result.status === 'ready' ? venues.result.data.results.find(item => item.id === facility) : undefined
-  const total = game?.field_cost_kzt ?? existing?.total_price_kzt ?? slot?.total_price_kzt
-  const starts = game?.starts_at ?? existing?.starts_at ?? slot?.starts_at
+  const total = game?.field_cost_kzt ?? existing?.total_price_kzt ?? chosen?.total_price_kzt
+  const starts = game?.starts_at ?? existing?.starts_at ?? chosen?.starts_at
   const mutation = useMutation()
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -204,9 +204,9 @@ export function PlayerGameForm({ game, bookings = [], saved, demoBooking = false
     } else if (existing) {
       setReview({ fields, source: { booking_id: existing.id }, venue: existing.facility_name,
         starts: existing.starts_at, ends: existing.ends_at, total: existing.total_price_kzt })
-    } else if (slot && selectedVenue) {
-      setReview({ fields, source: { slot_id: slot.id, duration_minutes: duration, expected_total_price_kzt: slot.total_price_kzt },
-        venue: selectedVenue.name, starts: slot.starts_at, ends: slot.ends_at, total: slot.total_price_kzt })
+    } else if (chosen && selectedVenue) {
+      setReview({ fields, source: { slot_id: chosen.slot_id, slot_count: chosen.run.length, expected_total_price_kzt: chosen.total_price_kzt },
+        venue: selectedVenue.name, starts: chosen.starts_at, ends: chosen.ends_at, total: chosen.total_price_kzt })
     }
   }
 
@@ -242,13 +242,13 @@ export function PlayerGameForm({ game, bookings = [], saved, demoBooking = false
     <Group title="Venue and time" initiallyOpen>
       {game ? <p>{game.facility_name} · {dateTime(game.starts_at)} · {game.duration_minutes} {t("minutes")}</p> : <>
         {bookings.length > 0 && <Field label={t("Confirmed reservation")}>{id => <select id={id} value={booking}
-          onChange={event => { selectBooking(event.currentTarget.value); selectSlot('') }}>
+          onChange={event => { selectBooking(event.currentTarget.value); pick([]) }}>
           <option value="">{t("Reserve a new time")}</option>
-          {bookings.map(item => <option key={item.id} value={item.id}>{item.facility_name} · {dateTime(item.starts_at)}</option>)}
+          {bookings.map(item => <option key={item.id} value={item.id}>{item.facility_name} · {dateTime(item.starts_at)}–{localTime(item.ends_at)}</option>)}
         </select>}</Field>}
         {!booking && <>
           <Field label={t("Football venue")}>{id => <select id={id} value={facility} required
-            onChange={event => { selectFacility(event.currentTarget.value); selectSlot('') }}>
+            onChange={event => { selectFacility(event.currentTarget.value); pick([]) }}>
             <option value="">{t("Choose a venue")}</option>
             {venues.result.status === 'ready' && venues.result.data.results.map(venue =>
               <option key={venue.id} value={venue.id}>{venue.name} · {venue.address}</option>)}
@@ -256,19 +256,10 @@ export function PlayerGameForm({ game, bookings = [], saved, demoBooking = false
           {venues.result.status === 'ready' && !venues.result.data.results.length &&
             <p className="muted">{t("No verified football venues offer online booking yet.")} <Link className="text-link" to="/facilities?sport=football">{t("Browse venues")}</Link></p>}
           {venues.result.status === 'error' && <RequestError error={venues.result.error} />}
-          <div className="game-form-grid">
-            <Field label={t("Date (Almaty)")}>{id => <input id={id} type="date" value={day} min={almatyToday()} required
-              onChange={event => { setDay(event.currentTarget.value); selectSlot('') }} />}</Field>
-            <Field label={t("Duration")}>{id => <select id={id} value={duration}
-              onChange={event => { setDuration(Number(event.currentTarget.value)); selectSlot('') }}>
-              {[60, 90, 120].map(minutes => <option key={minutes} value={minutes}>{minutes} {t("minutes")}</option>)}
-            </select>}</Field>
-          </div>
-          <Field label={t("Available start time")}>{id => <select id={id} value={slotId} onChange={event => selectSlot(event.currentTarget.value)} required disabled={!slots.length}>
-            <option value="">{t("Choose a time")}</option>
-            {slots.map(item => <option key={item.id} value={item.id}>{localTime(item.starts_at)}–{localTime(item.ends_at)} · {money(item.total_price_kzt)}</option>)}
-          </select>}</Field>
-          {facility && calendar.result.status === 'ready' && !slots.length && <p className="muted">{t("No published times match this date and duration.")}</p>}
+          <Field label={t("Date (Almaty)")}>{id => <input id={id} type="date" value={day} min={almatyToday()} required
+            onChange={event => { setDay(event.currentTarget.value); pick([]) }} />}</Field>
+          {slots.length > 0 && <HourPicker slots={slots} picked={picked} pick={pick} />}
+          {facility && calendar.result.status === 'ready' && !slots.length && <p className="muted">{t("No published times for this date. Try another day.")}</p>}
           {calendar.result.status === 'error' && <RequestError error={calendar.result.error} />}
         </>}
       </>}
@@ -296,10 +287,10 @@ export function PlayerGameForm({ game, bookings = [], saved, demoBooking = false
     </Group>
     {!review && <RequestError error={mutation.error} />}
     <div className="action-row">
-      <button type="submit" className="button button-primary" disabled={mutation.busy || (!game && !existing && !slot)}>
+      <button type="submit" className="button button-primary" disabled={mutation.busy || (!game && !existing && !chosen)}>
         {t(game ? "Save match" : "Preview match")}
       </button>
-      {mutation.error && !game && !booking && <button type="button" className="button button-outline" onClick={() => { selectSlot(''); calendar.retry() }}>{t("Refresh available times")}</button>}
+      {mutation.error && !game && !booking && <button type="button" className="button button-outline" onClick={() => { pick([]); calendar.retry() }}>{t("Refresh available times")}</button>}
     </div>
   </form>
     {review && <OpsDialog title={t("Match preview")} close={() => setReview(null)} pending={mutation.busy}>

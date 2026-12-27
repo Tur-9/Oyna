@@ -13,6 +13,18 @@ def booking_period(booking, now):
     return "completed" if booking.claim.ends_at <= now else "upcoming"
 
 
+def match_link(booking, now):
+    """The player match on this reservation, or whether one can still be opened on it."""
+    from apps.matches.player_games import eligible_bookings
+
+    game = getattr(booking, "player_game", None)
+    open_now = (
+        game is None and booking.status == BookingStatus.CONFIRMED and booking.claim.starts_at > now
+        and eligible_bookings().filter(pk=booking.pk, claim__facility__sports__slug="football").exists()
+    )
+    return {"player_game_id": str(game.pk) if game else None, "can_open_match": open_now}
+
+
 def booking_data(booking, now, *, owner_view=False):
     claim = booking.claim
     deadline = claim.starts_at - CANCELLATION_WINDOW
@@ -38,6 +50,8 @@ def booking_data(booking, now, *, owner_view=False):
         and now <= deadline,
         "facility": booking.venue_snapshot,
     }
+    if not owner_view and not booking.match_id and not booking.created_by_id:
+        data.update(match_link(booking, now))
     if owner_view:
         data["player_display_name"] = booking.player.display_name if booking.player_id else None
         own = booking.player_id is not None and booking.player_id == claim.facility.owner_id

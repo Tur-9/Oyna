@@ -13,8 +13,8 @@ import { VenueRate, VenueRating } from './Facilities'
 import { coverFor, isIllustrative, VenueImage } from '../../shared/VenueImage'
 import { DemoNotice } from '../bookings/DemoNotice'
 import { amenityFlags, fieldTypes, surfaces } from './types'
-import { MAX_SLOTS, slotRun } from './slots'
-import type { Slot, Calendar, Detail, Sport } from './types'
+import { slotRun, toggleRun } from './slots'
+import type { Calendar, Detail, Sport } from './types'
 import { useOwnVenue } from './useOwnVenue'
 import { RoleNotice } from '../accounts/RoleNotice'
 import { useSession } from '../accounts/Session'
@@ -85,18 +85,6 @@ function Characteristics({ venue }: { venue: Detail }) {
   </>
 }
 
-// Tapping next to the run extends it, tapping either end shrinks it, anything else starts over.
-function toggle(chosen: Slot[], slot: Slot): string[] {
-  const ids = chosen.map(item => item.id)
-  if (ids[0] === slot.id) return ids.slice(1)
-  if (ids[ids.length - 1] === slot.id) return ids.slice(0, -1)
-  if (chosen.length && chosen.length < MAX_SLOTS) {
-    if (chosen[chosen.length - 1].ends_at === slot.starts_at) return [...ids, slot.id]
-    if (slot.ends_at === chosen[0].starts_at) return [slot.id, ...ids]
-  }
-  return [slot.id]
-}
-
 function Schedule({ id, date }: { id: string; date: string }) {
   const { session } = useSession()
   // Organizers and admins may look at the times but not take them.
@@ -120,7 +108,7 @@ function Schedule({ id, date }: { id: string; date: string }) {
   return <>
     {viewOnly ? <RoleNotice /> : <p className="muted">{t("For several hours, tap neighbouring times one after another.")}</p>}
     <div className="slot-grid" aria-label={t("Published times")}>
-      {slots.map(slot => <button key={slot.id} type="button" className="slot-choice" disabled={viewOnly || !slot.bookable} aria-pressed={chosen.includes(slot)} onClick={() => select(toggle(chosen, slot))}>
+      {slots.map(slot => <button key={slot.id} type="button" className="slot-choice" disabled={viewOnly || !slot.bookable} aria-pressed={chosen.includes(slot)} onClick={() => select(toggleRun(chosen, slot))}>
         <strong><SlotTime slot={slot} /></strong><SlotStatus state={slot.availability} />
       </button>)}
     </div>
