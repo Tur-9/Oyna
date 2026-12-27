@@ -40,10 +40,6 @@ const OwnerTournamentsPage = lazyPage(() => import('../features/tournaments/Tour
 const DemoCheckoutPage = lazyPage(() => import('../features/bookings/DemoCheckout').then(module => module.DemoCheckoutPage))
 const HalykPaymentPage = lazyPage(() => import('../features/bookings/HalykPayment').then(module => module.default))
 const PricingPage = lazyPage(() => import('../features/pricing/Pricing').then(module => module.PricingPage))
-const ConfigureSplitPage = lazyPage(() => import('../features/splits/Splits').then(module => module.ConfigureSplitPage))
-const SplitDetailPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitDetailPage))
-const SplitJoinPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitJoinPage))
-const SplitsPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitsPage))
 const OwnerMatchPage = lazyPage(() => import('../features/business/OwnerMatch').then(module => module.OwnerMatchPage))
 const PlayerProfilePage = lazyPage(() => import('../features/community/Details').then(module => module.PlayerProfilePage))
 const TeamDetailsPage = lazyPage(() => import('../features/community/Details').then(module => module.TeamDetailsPage))
@@ -118,7 +114,6 @@ const titles: Record<string, string> = {
   '/community/teams/new': 'Create a team',
   '/community/profile': 'My player profile',
   '/community/requests': 'Invitations and applications',
-  '/splits': 'My booking splits',
   '/owner/pricing': 'Facility pricing',
   '/owner/matches': 'Open match management',
   '/participations': 'My matches',
@@ -131,7 +126,6 @@ const titles: Record<string, string> = {
   '/admin/reports': 'Complaints and reports',
   '/admin/bookings': 'Booking inspection',
   '/admin/match-payments': 'Match mock payments',
-  '/admin/split-payments': 'Split mock payments',
   '/admin/audit': 'Audit log',
   '/admin/player-matches': 'Player matches',
   '/admin/tournaments': 'Tournament moderation',
@@ -145,9 +139,6 @@ const routeTitles: [RegExp, string][] = [
   [/^\/community\/players\/[^/]+$/, 'Player profile'],
   [/^\/community\/teams\/[^/]+\/edit$/, 'Edit team'],
   [/^\/community\/teams\/[^/]+$/, 'Team profile'],
-  [/^\/splits\/join\/[^/]+$/, 'Invitation to split a booking'],
-  [/^\/splits\/[^/]+$/, 'Booking split'],
-  [/^\/bookings\/[^/]+\/split$/, 'Split this booking'],
   [/^\/bookings\/[^/]+$/, 'Reservation details'],
   [/^\/matches\/[^/]+$/, 'Match details'],
   [/^\/player-games\/[^/]+$/, 'Match details'],
@@ -283,10 +274,6 @@ export function App() {
             <Route path="/bookings" element={<BookingsPage />} />
             <Route path="/demo-checkout/:id" element={<DemoCheckoutPage />} />
             <Route path="/booking-payment/:id" element={<HalykPaymentPage />} />
-            <Route path="/bookings/:id/split" element={<ConfigureSplitPage />} />
-            <Route path="/splits" element={<SplitsPage />} />
-            <Route path="/splits/join/:code" element={<SplitJoinPage />} />
-            <Route path="/splits/:id" element={<SplitDetailPage />} />
             <Route path="/community" element={<Navigate to="/community/players" replace />} />
             <Route path="/community/players" element={<CommunityPage kind="players" />} />
             <Route path="/community/players/:id" element={<PlayerProfilePage />} />

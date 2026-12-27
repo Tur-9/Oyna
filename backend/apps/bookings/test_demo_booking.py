@@ -114,6 +114,9 @@ class DemoBookingTests(TransactionTestCase):
         held = self.checkout(self.player, slot["id"])
         self.assertEqual((held.status_code, held.json()["state"]), (201, "HELD"))
         self.assertEqual(self.calendar(self.listing)[0]["availability"], "PAYMENT_HOLD")
+        # A held time is not a booking until it is paid for.
+        self.assertEqual(client_for(self.player).get(API + "bookings/?period=upcoming").json()["count"], 0)
+        self.assertFalse(Booking.objects.exists())
         self.assertEqual(self.checkout(self.other, slot["id"]).status_code, 409)
         self.assertEqual(self.pay(self.other, held.json()["id"]).status_code, 404)
         paid = self.pay(self.player, held.json()["id"], key="pay-1")

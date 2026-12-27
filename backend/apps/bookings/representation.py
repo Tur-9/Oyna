@@ -1,7 +1,5 @@
 from datetime import timedelta
 
-from django.conf import settings
-
 from apps.facilities.schedule import iso_utc
 
 from .models import BookingStatus
@@ -38,9 +36,6 @@ def booking_data(booking, now, *, owner_view=False):
         and not booking.match_id
         and booking.status == BookingStatus.CONFIRMED
         and now <= deadline,
-        "split_payment_enabled": (
-            not owner_view and (settings.DEMO_BOOKING or settings.MOCK_PAYMENTS) and not booking.match_id
-        ),
         "facility": booking.venue_snapshot,
     }
     if owner_view:

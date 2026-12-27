@@ -163,7 +163,7 @@ Join response includes participation_id, participation_status PENDING_PAYMENT, p
 - Display all dates in Almaty time; store UTC; no floating-point price multiplication in UI. For mock payment show "No real money will be charged".
 - Backend tests assert response codes, persisted state and side-effect count; frontend integration tests assert rendering and handling of error codes. Update contract through reviewed change record before altering an endpoint.
 
-## Sprint 5 — Community, private reservation splits and tariffs
+## Sprint 5 — Community and tariffs
 
 All paths below are relative to `/api/v1`. Session authentication, CSRF, pagination and the error envelope follow the existing contract. Lists marked paginated use `count`, `next`, `previous` and `results`.
 
@@ -186,21 +186,6 @@ All paths below are relative to `/api/v1`. Session authentication, CSRF, paginat
 | GET `/community/teams/{id}/recommendations/` | Captain | Paginated ranked candidates with `player`, `score`, `breakdown`, `weights` and category-level `reasons`. Supports directory filters. |
 
 Profile input uses `display_name`, `city` (slug or null), `sports` (slugs), `about`, `avatar` (empty, `mint`, `sky`, `violet`), `is_public` and `show_details`. Teams use `name`, `description`, `city`, `sport` and `recruiting`. Both inputs support `level` (empty, `BEGINNER`, `INTERMEDIATE`, `ADVANCED`), `positions` (`goalkeeper`, `defender`, `midfielder`, `forward`, `flexible`), and `availability` (distinct options such as `5-evening`, where Monday is 0 and each day has `morning`, `afternoon`, `evening`). Profile creation starts private. A repeat identical pending request returns the existing request. Relevant 409 codes are `REQUEST_PENDING`, `ALREADY_MEMBER`, `RECRUITMENT_CLOSED`, `PUBLIC_PROFILE_REQUIRED`, `INVALID_TRANSITION`, `PLAYER_UNAVAILABLE` and `CAPTAIN_CANNOT_LEAVE`. Captain-only edits return `CAPTAIN_REQUIRED` for another Player.
-
-### Private split payments
-
-| Method and path | Actor | Request / result |
-|---|---|---|
-| GET `/bookings/{id}/split/` | Private booking organizer | Returns `{group: …}` with null before setup. |
-| POST `/bookings/{id}/split/` | Private booking organizer | `mode`, `invitees`, optional `shares`. Returns 201 with split ID. |
-| GET `/splits/` | Player | Paginated groups of which the Player is organizer or an invitee. |
-| GET `/splits/{id}/` | Organizer or invitee | Booking display summary, visible allocation and amounts by state, caller's events. |
-| POST `/splits/shares/{id}/decision/` | Share payer | `action` is `accept` or `decline`. |
-| POST `/splits/shares/{id}/simulate/` | Share payer, mock mode | `action` is `start`, `success` or `failure`, with current integer `attempt`. Returns `receipt` and current authorized `group`. |
-
-POST operations require an `Idempotency-Key`. Setup modes are `EQUAL` and `CUSTOM`. `invitees` contains one to twenty-nine distinct published player IDs. The organizer is added by the server. Custom `shares` contains one `{player_id, amount_kzt}` per payer, including the organizer. Equal mode derives all amounts. The server rejects totals, payer identities or settlement state supplied by the client. The amount and payer assigned by the reservation and share are immutable.
-
-Group summaries report `OUTSTANDING`, `PENDING`, `PAID`, `FAILED`, `REFUNDED`, `VOID` totals within the caller's visibility. An invitee gets only their own share and no private booking ID; other payment intent IDs and events are withheld even from the organizer. Simulation closes when a reservation starts or is cancelled. Repeat requests with the same operation and key replay the recorded receipt. Inconsistent key reuse returns `IDEMPOTENCY_CONFLICT`. Other errors include `SPLIT_EXISTS`, `SPLIT_CLOSED`, `INVITATION_REQUIRED`, `PAYMENT_ATTEMPT_CHANGED`, `INVALID_TRANSITION`, and `MOCK_PAYMENTS_DISABLED`. Payment simulation has no card fields or facility settlement.
 
 ### Flexible pricing
 
@@ -230,7 +215,7 @@ Rule inputs are `label`, `weekday` (0–6, Monday first), `start_minute` (0–14
 | PATCH `/notifications/{id}/`, POST `/notifications/read-all/` | Authenticated recipient only. PATCH takes `read` boolean. Bulk operation takes an empty object. |
 | GET, PUT `/notifications/preferences/` | Read available event kinds and replace own `disabled_kinds` list. |
 | GET `/admin/overview/`, `/admin/users/` | Staff Admin. Real platform counts and paginated user directory. User directory filters by `q`, `role` and `state=active\|suspended`. |
-| GET `/admin/records/{resource}/` | Staff Admin. Resources are owners, facilities, bookings, reviews, reports, match-payments, split-payments and audit. Supports pagination and applicable `q` and `state` filters. Reviews may also filter `target` by UUID. Split payment inspection caps each recent ledger preview at 20 events. |
+| GET `/admin/records/{resource}/` | Staff Admin. Resources are owners, facilities, bookings, reviews, reports, match-payments and audit. Supports pagination and applicable `q` and `state` filters. Reviews may also filter `target` by UUID. |
 | POST `/admin/users/{id}/state/` | Staff Admin. `active`, `confirmed: true` and `reason`. Admin targets return 403. |
 | POST `/admin/reviews/{id}/decision/` | Staff Admin. `state=VISIBLE\|HIDDEN\|REMOVED`, `confirmed: true` and `reason`. |
 | POST `/admin/reports/{id}/decision/` | Staff Admin. `state=RESOLVED\|DISMISSED`, `confirmed: true` and `reason`. |
@@ -243,7 +228,7 @@ Public facility review rows return a nullable `author` display name. A null valu
 
 Authenticated complaint submissions are limited to 12 new cases per account per 15-minute window across both facility and review targets. An existing open case still returns `200` on retry. Requests over the limit return `429 RATE_LIMITED` with `Retry-After`. The proxy can reject request payloads above 32 KiB with HTTP 413 before parsing. The production proxy also imposes an IP request budget.
 
-In production, mock settlement requires both isolated demo flags. A recognized split simulation receipt still returns `403 MOCK_PAYMENTS_DISABLED` after settlement is disabled. Mock histories and non-settlement transitions continue respecting their original permissions.
+In production, mock settlement requires both isolated demo flags. Mock histories and non-settlement transitions continue respecting their original permissions.
 
 ## In-platform booking and owner management
 

@@ -108,7 +108,7 @@ class OwnerGameTests(APITestCase):
         self.assertEqual(self.action(self.player_client, game, "join").status_code, 200)
         self.assertEqual(mutate(self.owner_client, "patch", url, {"capacity": 3}).status_code, 409)
 
-    def test_own_match_is_not_split_or_listed_with_paid_bookings(self):
+    def test_own_match_is_not_listed_with_paid_bookings(self):
         owner = User.objects.create_user("both@example.test", owner_status=OwnerStatus.APPROVED)
         venue = venue_fixture(owner, self.city, self.sport, "Second own field")
         client = client_for(owner)
@@ -117,9 +117,6 @@ class OwnerGameTests(APITestCase):
         self.assertEqual(client.get("/api/v1/bookings/").json()["results"], [])
         row = client.get("/api/v1/owner/bookings/").json()["results"][0]
         self.assertEqual((row["own_match"], row["player_game_id"]), (True, response.json()["id"]))
-        split = mutate(client, "post", f"/api/v1/bookings/{row['id']}/split/",
-                       {"mode": "EQUAL", "invitees": [str(self.player.pk)], "shares": []}, key="s-1")
-        self.assertEqual(split.json()["error"]["code"], "OWN_VENUE", split.json())
 
     def test_organizer_account_can_manage_what_it_hosts(self):
         organizer = User.objects.create_user("org@example.test", role=Role.ORGANIZER)

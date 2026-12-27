@@ -1,7 +1,7 @@
 from uuid import uuid4
 
 from django.db import transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers
@@ -17,7 +17,6 @@ from apps.facilities.models import Facility, SlotClaim, VerificationStatus
 from apps.matches import notices
 from apps.matches.models import MockPayment, OpenMatch, PaymentStatus, PlayerGame
 from apps.matches.player_games import booking_live, cancel_game
-from apps.splits.models import PaymentState, SplitEvent, SplitPayment
 from apps.tournaments.models import TeamEntry, Tournament, TournamentState
 from config.errors import DomainError
 
@@ -323,19 +322,6 @@ class AdminTable(AdminView):
             if q:
                 rows = rows.filter(reason__icontains=q)
             return paginated(request, filtered(rows, "state", status, ReportState.values), complaint_record)
-        if resource == "split-payments":
-            rows = SplitPayment.objects.select_related(
-                "share__group__booking__claim__facility", "share__player"
-            )
-            rows = rows.prefetch_related(
-                Prefetch("events", queryset=SplitEvent.objects.order_by("-happened_at", "-pk")[:20])
-            ).order_by("-id")
-            if q:
-                rows = rows.filter(
-                    Q(share__group__booking__claim__facility__name__icontains=q)
-                    | Q(share__player__display_name__icontains=q)
-                )
-            return paginated(request, filtered(rows, "status", status, PaymentState.values), split_record)
         if resource == "match-payments":
             rows = MockPayment.objects.select_related(
                 "participation__player", "participation__match__claim__facility"
@@ -387,17 +373,6 @@ def complaint_record(row):
         "facility": row.facility.name if row.facility_id else row.review.booking.claim.facility.name,
         "created_at": row.created_at,
         "resolved_at": row.resolved_at,
-    }
-
-
-def split_record(row):
-    return {
-        "id": row.pk,
-        "status": row.status,
-        "amount_kzt": row.share.amount_kzt,
-        "facility": row.share.group.booking.claim.facility.name,
-        "player": row.share.player.display_name,
-        "events": [{"kind": event.kind, "at": event.happened_at} for event in row.events.all()],
     }
 
 

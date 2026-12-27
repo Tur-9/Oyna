@@ -18,7 +18,7 @@ const names: Record<string, string> = {
   BOOKING_CONFIRMED: 'Booking confirmed', BOOKING_CANCELLED: 'Booking cancelled', BOOKING_REMINDER: 'Upcoming reservation',
   MATCH_CONFIRMED: 'Open match confirmed', MATCH_EXPIRED: 'Open match expired', MOCK_SUCCESS: 'Mock payment successful',
   MOCK_FAILED: 'Mock payment failed', MOCK_REFUND: 'Mock refund recorded', TEAM_INVITED: 'Team invitation',
-  APPLICATION_DECIDED: 'Team application decision', SPLIT_INVITED: 'Split payment invitation', OWNER_DECIDED: 'Owner approval decision',
+  APPLICATION_DECIDED: 'Team application decision', OWNER_DECIDED: 'Owner approval decision',
   FACILITY_DECIDED: 'Facility approval decision', REVIEW_MODERATED: 'Review moderation',
   ORGANIZER_DECIDED: 'Organizer approval decision', TOURNAMENT_REQUEST: 'Tournament request', TOURNAMENT_CHANGED: 'Tournament changed', TOURNAMENT_TEAM: 'Team tournament entry',
   PLAYER_GAME_JOINED: 'Player joined your match', PLAYER_GAME_REQUEST: 'Request to join your match',
@@ -63,7 +63,7 @@ function NoticeRows({ data, refresh }: { data: Inbox; refresh: () => void }) {
     <RequestError error={mutation.error} />
     {!data.results.length ? <p className="ops-empty">{t('No notifications to show.')}</p> :
       <ul className="notice-list">{data.results.map(row => <li className={row.read_at ? 'notice-row' : 'notice-row notice-unread'} key={row.id}>
-        <div><p className="eyebrow">{t(names[row.kind] ?? row.kind)}</p><h3>{row.kind === 'OWNER_DECIDED' || row.kind === 'ORGANIZER_DECIDED' || (row.kind.startsWith('MOCK_') && row.location.startsWith('/splits/')) ? t(row.title) : row.title}</h3>
+        <div><p className="eyebrow">{t(names[row.kind] ?? row.kind)}</p><h3>{row.kind === 'OWNER_DECIDED' || row.kind === 'ORGANIZER_DECIDED' ? t(row.title) : row.title}</h3>
           <p className="muted"><time dateTime={row.created_at}>{dateTime(row.created_at)}</time>{row.detail ? ` · ${writtenDetail.test(row.kind) ? row.detail : statusName(row.detail)}` : ''}</p></div>
         <div className="action-row">
           <Link className="button button-outline" to={row.location} onClick={() => { if (!row.read_at) void mark(`/notifications/${row.id}/`, { read: true }, 'PATCH') }}>

@@ -84,7 +84,7 @@ function HistoryContent() {
   const { result, retry } = useResource<BookingPage>(`/bookings/?${query}`)
   return <section className="booking-shell">
     <div className="booking-heading">
-      <div className="booking-history-link action-row"><Link className="text-link" to="/participations">{t("My matches")}</Link><Link className="text-link" to="/splits">{t("My booking splits")}</Link></div>
+      <div className="booking-history-link action-row"><Link className="text-link" to="/participations">{t("My matches")}</Link></div>
       <h1>{t("My bookings")}</h1>
       <p className="muted">{t("Review your private and group reservations.")}</p>
     </div>
@@ -111,9 +111,6 @@ export function BookingsPage() {
 }
 
 function ReservationDetails({ initial, confirmed }: { initial: Booking; confirmed: boolean }) {
-  const { session } = useSession()
-  // Splits are a player feature, even though any account can hold a demo booking.
-  const isPlayer = session.status === 'authenticated' && session.user.role === 'PLAYER'
   const [booking, setBooking] = useState(initial)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<ApiError | null>(null)
@@ -197,7 +194,6 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
         }}>{t("Cancel reservation")}</button>}
         {booking.match_id && <><p className="muted">{t("Individual cancellation is unavailable for confirmed group bookings.")}</p>
           <Link className="button button-primary" to={`/matches/${booking.match_id}`}>{t("View match")}</Link></>}
-        {booking.split_payment_enabled && isPlayer && <Link className="button button-outline" to={`/bookings/${booking.id}/split`}>{t("Split payment")}</Link>}
         <Link className="button button-outline" to="/bookings">{t("My bookings")}</Link>
       </section>
     </div>
@@ -205,7 +201,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
       if (pending) event.preventDefault()
     }}>
       <h2 id={titleId}>{t("Cancel this reservation?")}</h2>
-      <p id={bodyId} className="muted">{t("Your time at")} {booking.facility.name} {t("will be released. The cancelled reservation will stay in your history. Paid mock shares will be refunded.")}</p>
+      <p id={bodyId} className="muted">{t("Your time at")} {booking.facility.name} {t("will be released. The cancelled reservation will stay in your history.")}</p>
       {failure && !deadlinePassed && <p className="message message-error" role="alert">{failure.message}</p>}
       <div className="action-row dialog-actions">
         <button type="button" className="button button-outline" autoFocus onClick={() => dialog.current?.close()} disabled={pending}>{t("Keep reservation")}</button>
