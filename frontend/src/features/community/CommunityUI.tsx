@@ -7,7 +7,7 @@ import { Photo } from '../../shared/Photo'
 import type { PhotoName } from '../../shared/Photo'
 import { RequestError } from '../../shared/Form'
 import { useResource } from '../../shared/useResource'
-import { useSession } from '../accounts/Session'
+import { useSession, isPlayerRole } from '../accounts/Session'
 import type { Sport } from '../facilities/types'
 import { days, human, periods, positionsFor, taxonomy } from './types'
 import type { Preferences, Profile, PlayerStub, Team } from './types'
@@ -19,7 +19,7 @@ export function useTaxonomy() {
 
 export function CommunityNav() {
   const { session } = useSession()
-  const player = session.status === 'authenticated' && session.user.role === 'PLAYER' && (session.user.can_play || session.user.has_history)
+  const player = session.status === 'authenticated' && isPlayerRole(session.user.role) && (session.user.can_play || session.user.has_history)
   const { pathname } = useLocation()
   const tabs = useRef<HTMLElement>(null)
   useEffect(() => {

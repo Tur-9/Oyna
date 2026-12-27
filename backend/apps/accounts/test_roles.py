@@ -2,10 +2,20 @@ from datetime import datetime, time, timedelta
 from uuid import uuid4
 
 from django.test import TransactionTestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.facilities.models import City, Facility, FacilitySport, Sport, VerificationStatus
+from apps.facilities.models import (
+    City,
+    ClaimKind,
+    Facility,
+    FacilitySport,
+    SlotClaim,
+    Sport,
+    VerificationStatus,
+)
 from apps.facilities.schedule import ALMATY, local_today
+from apps.tournaments.models import Tournament, TournamentState
 
 from .capabilities import can_play, playing_q
 from .models import OwnerStatus, Role, User
@@ -124,6 +134,43 @@ class RoleRightsTests(TransactionTestCase):
         account("boss", role=Role.ADMIN, is_staff=True)
         self.assertEqual(
             set(User.objects.filter(playing_q())), {user for user in User.objects.all() if can_play(user)}
+        )
+
+    def test_every_owner_plays_like_a_player(self):
+        for index, status in enumerate((OwnerStatus.APPROVED, OwnerStatus.PENDING)):
+            owner = account(f"owner{index}", role=Role.OWNER, owner_status=status)
+            team = post(owner, "community/teams/create/", {"name": f"Team {index}", "sport": "football"})
+            self.assertEqual(team.status_code, 201, team.content)
+            profile = client_for(owner).put(API + "community/players/me/", {
+                "display_name": owner.display_name, "is_public": True, "sports": [], "avatar": "",
+            }, format="json")
+            self.assertEqual(profile.status_code, 200, profile.content)
+
+            tournament = self.tournament()
+            entered = post(owner, f"tournaments/{tournament.pk}/join/")
+            self.assertEqual(entered.status_code, 200, entered.content)
+        with override_settings(DEMO_BOOKING=False):
+            self.assertTrue(self.me(owner)["can_book"])
+
+    def tournament(self):
+        host = User.objects.filter(email="host@example.test").first() or account(
+            "host", role=Role.OWNER, owner_status=OwnerStatus.APPROVED
+        )
+        venue, _ = Facility.objects.get_or_create(
+            name="Host pitch", owner=host,
+            defaults={"city": self.venue.city, "address": "Street 2", "hourly_price_kzt": 5000,
+                      "verification_status": VerificationStatus.APPROVED},
+        )
+        FacilitySport.objects.get_or_create(facility=venue, sport=Sport.objects.get(slug="football"))
+        starts = timezone.now() + timedelta(days=3)
+        claim = SlotClaim.objects.create(
+            facility=venue, kind=ClaimKind.TOURNAMENT, starts_at=starts, ends_at=starts + timedelta(hours=3),
+        ) if not Tournament.objects.exists() else None
+        if claim is None:
+            return Tournament.objects.get()
+        return Tournament.objects.create(
+            claim=claim, organizer=host, facility=venue, sport=Sport.objects.get(slug="football"), name="Cup", capacity=8,
+            starts_at=starts, ends_at=starts + timedelta(hours=3), state=TournamentState.OPEN,
         )
 
     def test_players_and_admins_cannot_host_tournaments(self):

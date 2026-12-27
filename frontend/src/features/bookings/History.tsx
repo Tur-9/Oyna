@@ -7,7 +7,7 @@ import { money } from '../../shared/almaty'
 import { api, ApiError } from '../../shared/api'
 import { Feedback, LocationPin } from '../../shared/Feedback'
 import { useResource } from '../../shared/useResource'
-import { useSession } from '../accounts/Session'
+import { useSession, isPlayerRole } from '../accounts/Session'
 import { BookingPhoto, BookingSkeleton, BookingStatus, BookingTime, CancellationDeadline, periodLabels } from './BookingUI'
 import { DemoNotice } from './DemoNotice'
 import type { Booking, BookingPage, Period } from './types'
@@ -52,7 +52,7 @@ export function PlayerAccess({ children, history = false }: { children: ReactNod
 // Only players write reviews, and only once the booked time has ended.
 function ReviewLink({ booking }: { booking: Booking }) {
   const { session } = useSession()
-  if (session.status !== 'authenticated' || session.user.role !== 'PLAYER' || booking.status !== 'CONFIRMED') return null
+  if (session.status !== 'authenticated' || !isPlayerRole(session.user.role) || booking.status !== 'CONFIRMED') return null
   if (booking.period !== 'completed') return <p className="muted">{t("You can write a review once this time has ended.")}</p>
   return <Link className="button button-primary" to={`/facilities/${booking.facility_id}/reviews`}>{t("Write a review")}</Link>
 }

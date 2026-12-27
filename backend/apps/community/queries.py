@@ -1,11 +1,10 @@
-from apps.accounts.capabilities import playing_q
-from apps.accounts.models import Role
+from apps.accounts.capabilities import PLAYER_ROLES, playing_q
 
 from .models import Profile
 
 
 def public_profiles():
-    return Profile.objects.filter(is_public=True, player__is_active=True, player__role=Role.PLAYER)
+    return Profile.objects.filter(is_public=True, player__is_active=True, player__role__in=PLAYER_ROLES)
 
 
 def invitable_profiles():

@@ -8,7 +8,7 @@ import { dateTime, t, tf } from '../../shared/i18n'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
 import { coverFor, isIllustrative, VenueImage } from '../../shared/VenueImage'
-import { useSession } from '../accounts/Session'
+import { useSession, isPlayerRole } from '../accounts/Session'
 import { BusinessLayout } from '../business/Business'
 import { Gallery } from '../facilities/FacilityDetail'
 import { amenityFlags, fieldTypes, surfaces } from '../facilities/types'
@@ -321,7 +321,7 @@ export function TournamentDetailPage() {
         </dl>
         <div className="action-row">
           {row.state === 'OPEN' && upcoming && session.status === 'anonymous' && <Link className="button button-primary" to="/login" state={{ returnTo: location.pathname }}>{t("Sign in")}</Link>}
-          {row.state === 'OPEN' && upcoming && !row.by_teams && session.status === 'authenticated' && session.user.role === 'PLAYER' && (session.user.can_play || row.joined) &&
+          {row.state === 'OPEN' && upcoming && !row.by_teams && session.status === 'authenticated' && isPlayerRole(session.user.role) && (session.user.can_play || row.joined) &&
             <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act(row.joined ? 'leave' : 'join')}>{t(row.joined ? "Withdraw entry" : "Enter tournament")}</button>}
           {!row.by_teams && row.joined && row.state === 'PENDING' && upcoming && <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void act('leave')}>{t("Withdraw entry")}</button>}
           {upcoming && row.my_teams?.filter(team => team.registered ? row.state === 'OPEN' || row.state === 'PENDING' : mayPlay && row.state === 'OPEN' && !row.joined).map(team =>
@@ -331,7 +331,7 @@ export function TournamentDetailPage() {
             <button key={team.id} type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act('join-team', team.id)}>
               {tf("Update roster of {0}", team.name)}</button>)}
           {row.by_teams && upcoming && row.joined && <p className="muted">{t("You are entered with your team.")}</p>}
-          {row.by_teams && upcoming && row.state === 'OPEN' && !row.joined && row.my_teams?.length === 0 && mayPlay && session.status === 'authenticated' && session.user.role === 'PLAYER' &&
+          {row.by_teams && upcoming && row.state === 'OPEN' && !row.joined && row.my_teams?.length === 0 && mayPlay && session.status === 'authenticated' && isPlayerRole(session.user.role) &&
             <Link className="button button-outline" to="/community/teams/new">{t("Create a team")}</Link>}
           {row.can_review && row.state === 'PENDING' && upcoming && <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act('approve')}>{t("Approve and reserve days")}</button>}
           {row.can_edit && <button type="button" className="button button-outline" aria-expanded={editing} onClick={() => setEditing(open => !open)}>{t(editing ? "Close editing" : "Edit tournament")}</button>}

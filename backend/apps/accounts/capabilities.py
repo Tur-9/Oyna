@@ -2,7 +2,7 @@
 
 - Player: books and plays.
 - Organizer (approved): runs tournaments only, does not book or play.
-- Owner (approved): runs venues, tournaments and matches, and plays elsewhere like a player.
+- Owner: runs venues, tournaments and matches once approved, and plays elsewhere like a player.
   An account approved as both organizer and owner counts as an owner.
 - Admin: moderates, does not book or play.
 
@@ -15,6 +15,9 @@ from django.db.models import Q
 from config.errors import DomainError
 
 from .models import OwnerStatus, Role
+
+# Accounts that use the player features. An owner plays like anyone else away from their own venue.
+PLAYER_ROLES = (Role.PLAYER, Role.OWNER)
 
 
 def organizer_only(user):
@@ -36,7 +39,7 @@ def playing_q(prefix=""):
 
 def can_book(user):
     """Demo mode opens booking to every account that plays. Otherwise it stays with players."""
-    return can_play(user) and (settings.DEMO_BOOKING or user.role == Role.PLAYER)
+    return can_play(user) and (settings.DEMO_BOOKING or user.role in PLAYER_ROLES)
 
 
 def require_play(user):

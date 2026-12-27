@@ -6,7 +6,8 @@ from rest_framework import serializers
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
-from apps.accounts.models import OwnerStatus, Role
+from apps.accounts.capabilities import PLAYER_ROLES
+from apps.accounts.models import OwnerStatus
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.facilities.management_api import OwnerOnly, parsed
@@ -22,7 +23,7 @@ from .services import can_book, cancel, has_records, reserve
 
 class PlayerOnly(BasePermission):
     def has_permission(self, request, view):
-        return request.user.is_authenticated and request.user.role == Role.PLAYER
+        return request.user.is_authenticated and request.user.role in PLAYER_ROLES
 
 
 class ReservationInput(StrictSerializer):
