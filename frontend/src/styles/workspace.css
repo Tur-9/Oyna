@@ -153,6 +153,7 @@
   .analytics-filters .field:nth-child(3) { grid-column: 1 / -1; }
   .workspace-panel, .ops-panel { margin-inline: calc(-1 * var(--gutter)); border-radius: 0; border-inline: 0; padding-inline: var(--gutter); }
   .workspace-panel .workspace-panel, .booking-shell .ops-panel .ops-panel { margin-inline: 0; }
+  .review-list > .review-card { margin-inline: 0; }
   .pricing-venue, .pricing-day { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .pricing-day h3 { padding-top: var(--space-1); }
   .review-summary { grid-template-columns: minmax(0, 1fr); }
