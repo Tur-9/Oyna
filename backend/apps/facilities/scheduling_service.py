@@ -4,6 +4,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.accounts.models import OwnerStatus, User
+from apps.payments.holds import release_expired_holds
 from config.errors import DomainError
 
 from .idempotency import fingerprint, remember, replay, request_key
@@ -33,7 +34,9 @@ def owner_lock(owner_id):
 
 
 def facility_lock(owner_id, pk):
-    return get_object_or_404(Facility.objects.select_for_update(), pk=pk, owner_id=owner_id)
+    venue = get_object_or_404(Facility.objects.select_for_update(), pk=pk, owner_id=owner_id)
+    release_expired_holds(venue.pk)
+    return venue
 
 
 def save_interval(record):
@@ -49,7 +52,11 @@ def save_interval(record):
 
 def validate_slot_change(slot):
     validate_interval(slot.facility, slot.starts_at, slot.ends_at)
-    siblings = Slot.objects.filter(facility_id=slot.facility_id).exclude(pk=slot.pk)
+    siblings = (
+        Slot.objects.filter(facility_id=slot.facility_id)
+        .exclude(pk=slot.pk)
+        .exclude(generated=True, is_published=False)
+    )
     if overlaps(siblings, slot.starts_at, slot.ends_at).exists():
         raise slot_conflict()
     if overlaps(active_claims(slot.facility_id), slot.starts_at, slot.ends_at).exists():
@@ -84,6 +91,8 @@ def change_slot(owner_id, slot_id, data):
             raise slot_conflict("This slot is protected by an active claim.")
         for field, value in data.items():
             setattr(slot, field, value)
+        # Once the owner edits a generated slot, the working hours no longer overwrite it.
+        slot.generated = False
         validate_slot_change(slot)
         save_interval(slot)
     return slot_details(slot, list(overlaps(claims, slot.starts_at, slot.ends_at)))

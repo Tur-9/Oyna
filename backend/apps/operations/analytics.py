@@ -30,7 +30,9 @@ venues AS (
       AND (%(facility)s::uuid IS NULL OR id = %(facility)s)
 ),
 booked AS (
-    SELECT b.id, b.status, b.player_id, b.match_id, b.total_price_kzt AS value,
+    SELECT b.id, b.status, b.player_id, b.match_id,
+           -- Demo checkouts are counted as bookings but never as money.
+           CASE WHEN b.is_demo THEN 0 ELSE b.total_price_kzt END AS value,
            c.facility_id, (c.starts_at AT TIME ZONE 'Asia/Almaty')::date AS day,
            c.ends_at <= p.observed AND b.status = 'CONFIRMED' AS completed
     FROM bookings_booking b JOIN facilities_slotclaim c ON c.id = b.claim_id

@@ -45,3 +45,9 @@
 @media (max-width: 600px) {
   .checkout-image { aspect-ratio: 16 / 9; }
 }
+
+.photo-editor { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-3); margin-block: var(--space-3); }
+.photo-editor img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-photo); }
+.photo-editor figcaption { margin-top: var(--space-2); }
+.demo-notice { margin-bottom: var(--space-4); }
+.stats-grid .metric strong { font-size: var(--step-3); }

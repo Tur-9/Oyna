@@ -29,7 +29,7 @@ class PaymentOptions(AccountView):
     authentication_classes = []
 
     def get(self, request):
-        return Response({"halyk_sandbox": settings.HALYK_SANDBOX})
+        return Response({"halyk_sandbox": settings.HALYK_SANDBOX, "demo_booking": settings.DEMO_BOOKING})
 
 
 class BookingPayments(PlayerView):

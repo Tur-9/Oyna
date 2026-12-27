@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -10,9 +11,15 @@ from .models import OwnerStatus, Role, User
 
 
 class UserSerializer(serializers.ModelSerializer):
+    can_book = serializers.SerializerMethodField()
+
+    def get_can_book(self, user):
+        # Demo mode opens booking to every user account.
+        return user.role == Role.PLAYER or (settings.DEMO_BOOKING and user.role != Role.ADMIN)
+
     class Meta:
         model = User
-        fields = ("id", "email", "display_name", "role", "owner_status", "organizer_status")
+        fields = ("id", "email", "display_name", "role", "owner_status", "organizer_status", "can_book")
 
 
 class StrictSerializer(serializers.Serializer):

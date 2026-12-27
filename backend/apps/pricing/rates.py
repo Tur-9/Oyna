@@ -1,3 +1,6 @@
+from django.conf import settings
+
+
 def effective_rate(facility, local_start, rules=None):
     minute = local_start.hour * 60 + local_start.minute
     day = local_start.date()
@@ -14,4 +17,6 @@ def effective_rate(facility, local_start, rules=None):
         key=lambda row: row.priority,
         default=None,
     )
-    return (rule.hourly_price_kzt, rule) if rule else (facility.hourly_price_kzt, None)
+    if rule:
+        return rule.hourly_price_kzt, rule
+    return facility.hourly_price_kzt or settings.DEMO_HOURLY_PRICE_KZT, None

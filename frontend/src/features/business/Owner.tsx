@@ -14,14 +14,22 @@ import type { BookingPage } from '../bookings/types'
 import { useSession } from '../accounts/Session'
 import { DateControl, SlotStatus, SlotTime } from '../facilities/Calendar'
 import type { Lookup, OwnedFacility, OwnerCalendar, OwnerSlot } from '../facilities/types'
+import { VenueImage } from '../../shared/VenueImage'
+import { fieldTypes } from '../facilities/types'
 import { BusinessLayout, ReviewStatus } from './Business'
+import { FieldSettings, fieldSettingsFrom } from './FieldSettings'
+import { PhotoEditor, uploadPhoto } from './PhotoEditor'
+import { Statistics } from './Statistics'
 
 const ownerPath = '/owner/facilities/'
 function messageError(error: unknown) {
   return error instanceof ApiError ? error : new ApiError(0, { code: 'ACTION_FAILED', message: 'Check your input and try again.' })
 }
 
-function FacilityForm({ venue, done, cancel }: { venue: OwnedFacility | null; done: (message: string) => void; cancel: () => void }) {
+function FacilityForm({ venue, done, cancel, changed }: {
+  venue: OwnedFacility | null; done: (message: string) => void; cancel: () => void; changed: () => void
+}) {
+  const options = useResource<{ demo_booking: boolean }>('/booking-payments/options/')
   const cities = useResource<Lookup[]>('/cities/')
   const sports = useResource<Lookup[]>('/sports/')
   const [busy, setBusy] = useState(false)
@@ -34,7 +42,7 @@ function FacilityForm({ venue, done, cancel }: { venue: OwnedFacility | null; do
     setBusy(true)
     setFailure(null)
     try {
-      await api(venue ? ownerPath + venue.id + '/' : ownerPath, {
+      const saved = await api<OwnedFacility>(venue ? ownerPath + venue.id + '/' : ownerPath, {
         method: venue ? 'PATCH' : 'POST',
         body: {
           name: value('name'), address: value('address'), description: value('description'),
@@ -43,10 +51,18 @@ function FacilityForm({ venue, done, cancel }: { venue: OwnedFacility | null; do
           opens_at: value('opens'), closes_at: value('closes'),
           amenities: value('amenities').split(',').map(item => item.trim()).filter(Boolean),
           latitude: value('lat') || null, longitude: value('lng') || null,
-          is_active: form.has('active'),
+          is_active: form.has('active'), ...fieldSettingsFrom(form),
         },
       })
-      done(venue ? 'Facility details saved.' : 'Facility draft created for review.')
+      const files = form.getAll('photo').filter((file): file is File => file instanceof File && file.size > 0)
+      let refused = false
+      for (const file of files) {
+        // The field is already saved, so a refused photo must not lead to creating it twice.
+        try { await uploadPhoto(saved.id, file) } catch { refused = true }
+      }
+      done(refused ? 'Field saved, but a photo was not accepted. Open Edit to add it.'
+        : venue ? 'Facility details saved.'
+          : saved.verification_status === 'APPROVED' ? 'Field added to the catalog.' : 'Facility draft created for review.')
     } catch (error) {
       setFailure(messageError(error))
     } finally {
@@ -56,7 +72,8 @@ function FacilityForm({ venue, done, cancel }: { venue: OwnedFacility | null; do
   const lookupError = cities.result.status === 'error' || sports.result.status === 'error'
   const cityOptions = cities.result.status === 'ready' ? cities.result.data : null
   const sportOptions = sports.result.status === 'ready' ? sports.result.data : null
-  const ready = cityOptions !== null && sportOptions !== null
+  const ready = cityOptions !== null && sportOptions !== null && options.result.status !== 'loading'
+  const demo = options.result.status === 'ready' && options.result.data.demo_booking
   return <section className="surface workspace-panel form-panel" aria-labelledby="facility-form-title">
     <h2 id="facility-form-title">{venue ? tf("Edit {0}", venue.name) : t("New facility")}</h2>
     <p className="muted">{t("New venues and changes to approved listings go through verification.")}</p>
@@ -84,6 +101,9 @@ function FacilityForm({ venue, done, cancel }: { venue: OwnedFacility | null; do
         <div className="span-all"><Field label={t("Amenities")} help={t("Separate amenities with commas.")}>{id => <input id={id} name="amenities" maxLength={600} defaultValue={venue?.amenities.join(', ')} />}</Field></div>
         <Field label={t("Latitude (optional)")}>{id => <input id={id} name="lat" type="number" step="0.000001" min="-90" max="90" defaultValue={venue?.latitude ?? ''} />}</Field>
         <Field label={t("Longitude (optional)")}>{id => <input id={id} name="lng" type="number" step="0.000001" min="-180" max="180" defaultValue={venue?.longitude ?? ''} />}</Field>
+        <FieldSettings venue={venue} autoByDefault={demo} />
+        {venue ? <PhotoEditor venue={venue} changed={changed} />
+          : <div className="span-all"><Field label={t("Photos")} help={t("JPG, PNG or WebP up to 2 MB.")}>{id => <input id={id} name="photo" type="file" multiple accept="image/jpeg,image/png,image/webp" />}</Field></div>}
         <label className="span-all check-control"><input name="active" type="checkbox" defaultChecked={venue?.is_active ?? true} /> {t("Active facility")}</label>
         <div className="span-all action-row">
           <button className="button button-primary" type="submit">{busy ? t("Saving…") : t("Save facility")}</button>
@@ -94,22 +114,28 @@ function FacilityForm({ venue, done, cancel }: { venue: OwnedFacility | null; do
   </section>
 }
 
-function VenueTable({ venues, edit }: { venues: OwnedFacility[]; edit: (venue: OwnedFacility) => void }) {
+function FieldCards({ venues, edit }: { venues: OwnedFacility[]; edit: (venue: OwnedFacility) => void }) {
   if (!venues.length) return <p className="schedule-notice muted">{t("You haven’t added any facilities yet.")}</p>
-  return <div className="table-region" role="region" aria-label={t("Your facilities table")} tabIndex={0}>
-    <table>
-      <thead><tr><th scope="col">{t("Venue")}</th><th scope="col">{t("Hourly rate")}</th><th scope="col">{t("Verification")}</th><th scope="col">{t("Actions")}</th></tr></thead>
-      <tbody>{venues.map(venue => <tr key={venue.id}>
-        <th scope="row"><strong>{venue.name}</strong><small>{t(venue.city.name)} · {venue.is_sample ? t("Sample venue") : venue.address}</small></th>
-        <td>{money(venue.hourly_price_kzt)}</td>
-        <td><ReviewStatus status={venue.verification_status} />{!venue.is_active && <small>{t("Inactive")}</small>}{venue.review_reason && <small>{venue.review_reason}</small>}</td>
-        <td><div className="action-row nowrap">
-          <button className="button button-outline" type="button" aria-label={tf("Edit {0}", venue.name)} onClick={() => edit(venue)}>{t("Edit")}</button>
-          <Link className="text-link table-link" to={`/owner/calendar?facility=${venue.id}`} aria-label={tf("Schedule for {0}", venue.name)}>{t("Schedule")}</Link>
-        </div></td>
-      </tr>)}</tbody>
-    </table>
-  </div>
+  return <div className="booking-list">{venues.map(venue => <article className="booking-card" key={venue.id}>
+    <VenueImage className="booking-card-image" url={venue.cover_photo_url} />
+    <div className="booking-card-main">
+      <div className="flex flex-wrap gap-2">
+        <ReviewStatus status={venue.verification_status} />
+        <span className={`pill ${venue.is_active ? '' : 'pill-rejected'}`}>{t(venue.is_active ? "Active" : "Inactive")}</span>
+        {!venue.bookings_enabled && <span className="pill pill-pending">{t("Bookings paused")}</span>}
+      </div>
+      <h3>{venue.name}</h3>
+      <p className="muted">{t(venue.city.name)} · {venue.is_sample ? t("Sample venue") : venue.address}</p>
+      <p>{money(venue.hourly_price_kzt)} {t("base / hour")} · {venue.field_type ? t(fieldTypes[venue.field_type]) : venue.sports.map(sport => t(sport.name)).join(', ')}</p>
+      <p>{t("Upcoming bookings:")} <strong>{venue.upcoming_bookings}</strong></p>
+      {venue.review_reason && <p className="muted">{venue.review_reason}</p>}
+    </div>
+    <div className="booking-card-action">
+      <button className="button button-outline" type="button" aria-label={tf("Edit {0}", venue.name)} onClick={() => edit(venue)}>{t("Edit")}</button>
+      <Link className="button button-outline" to={`/owner/bookings?facility_id=${venue.id}`} aria-label={tf("Manage bookings for {0}", venue.name)}>{t("Manage bookings")}</Link>
+      <Link className="text-link table-link" to={`/owner/calendar?facility=${venue.id}`} aria-label={tf("Schedule for {0}", venue.name)}>{t("Schedule")}</Link>
+    </div>
+  </article>)}</div>
 }
 
 function SlotEditor({ venue, date, entry, done, close }: {
@@ -265,12 +291,15 @@ function OwnerContent() {
   const { session, retry: refreshSession } = useSession()
   const { pathname } = useLocation()
   const { result, retry } = useResource<OwnedFacility[]>(ownerPath)
+  // Photo changes keep the editor open, so they reload the cards only when it closes.
+  const stale = useRef(false)
+  const refresh = () => { stale.current = true }
   const [editing, setEditing] = useState<OwnedFacility | 'new' | null>(null)
   const [notice, setNotice] = useState('')
   const approved = session.status === 'authenticated' && session.user.owner_status === 'APPROVED'
   const isCalendar = pathname === '/owner/calendar'
   const isFacilities = pathname === '/owner/facilities'
-  const title = isCalendar ? 'Calendar' : isFacilities ? 'Facilities' : 'Overview'
+  const title = isCalendar ? 'Calendar' : isFacilities ? 'My fields' : 'Overview'
   const overview = approved && !isCalendar && !isFacilities
   const reservations = useResource<BookingPage>(overview ? '/owner/bookings/?period=upcoming&page_size=1' : null)
   const openMatches = useResource<ResultPage<Match>>(overview ? '/owner/matches/?status=OPEN&page_size=1' : null)
@@ -307,12 +336,13 @@ function OwnerContent() {
         </Link>}
       </div>}
       <section className="surface workspace-panel">
-        <div className="section-heading"><h2>{t("Your facilities")}</h2><button className="button button-primary" onClick={() => leaveSafely(() => { setNotice(''); setEditing('new') })}>{t("New facility")}</button></div>
-        {editing && <FacilityForm key={editing === 'new' ? 'new' : editing.id} venue={editing === 'new' ? null : editing} cancel={() => setEditing(null)} done={message => {
+        <div className="section-heading"><h2>{t("My fields")}</h2><button className="button button-primary" onClick={() => leaveSafely(() => { setNotice(''); setEditing('new') })}>{t("Add field")}</button></div>
+        {editing && <FacilityForm key={editing === 'new' ? 'new' : editing.id} venue={editing === 'new' ? null : editing} cancel={() => { setEditing(null); if (stale.current) { stale.current = false; retry() } }} changed={refresh} done={message => {
           setNotice(message); setEditing(null); retry()
         }} />}
-        <VenueTable venues={result.data} edit={venue => leaveSafely(() => setEditing(venue))} />
+        <FieldCards venues={result.data} edit={venue => leaveSafely(() => setEditing(venue))} />
       </section>
+      {!isFacilities && approved && <Statistics />}
     </>)}
   </>
 }

@@ -38,6 +38,7 @@ const TournamentsPage = lazyPage(() => import('../features/tournaments/Tournamen
 const TournamentDetailPage = lazyPage(() => import('../features/tournaments/Tournaments').then(module => module.TournamentDetailPage))
 const OrganizerTournamentsPage = lazyPage(() => import('../features/tournaments/Tournaments').then(module => module.OrganizerTournamentsPage))
 const OwnerTournamentsPage = lazyPage(() => import('../features/tournaments/Tournaments').then(module => module.OwnerTournamentsPage))
+const DemoCheckoutPage = lazyPage(() => import('../features/bookings/DemoCheckout').then(module => module.DemoCheckoutPage))
 const HalykPaymentPage = lazyPage(() => import('../features/bookings/HalykPayment').then(module => module.default))
 const PricingPage = lazyPage(() => import('../features/pricing/Pricing').then(module => module.PricingPage))
 const ConfigureSplitPage = lazyPage(() => import('../features/splits/Splits').then(module => module.ConfigureSplitPage))
@@ -145,6 +146,7 @@ const routeTitles: [RegExp, string][] = [
   [/^\/matches\/[^/]+$/, 'Match details'],
   [/^\/player-games\/[^/]+$/, 'Match details'],
   [/^\/tournaments\/[^/]+$/, 'Tournament details'],
+  [/^\/demo-checkout\/[^/]+$/, 'Demo payment'],
   [/^\/booking-payment\/[^/]+$/, 'Halyk sandbox checkout'],
   [/^\/payments\/[^/]+$/, 'Mock payment'],
   [/^\/facilities\/[^/]+\/reserve$/, 'Review reservation'],
@@ -237,7 +239,7 @@ export function App() {
             <NavItem to="/matches" icon="matches" label={t("Open matches")} short={t("Matches")} />
             <NavItem to="/tournaments" icon="tournaments" label={t("Tournaments")} short={t("Tournaments")} />
             <NavItem to="/community" icon="community" label={t("Community")} short={t("Teams")} />
-            {user?.role === 'PLAYER' && <NavItem to="/bookings" icon="bookings" label={t("My bookings")} short={t("Bookings")} />}
+            {user?.can_book && <NavItem to="/bookings" icon="bookings" label={t("My bookings")} short={t("Bookings")} />}
             {user?.owner_status && <NavItem to="/owner" icon="workspace" label={t("Workspace")} short={t("Panel")} />}
             {user?.organizer_status && !user.owner_status && <NavItem to="/organizer/tournaments" icon="workspace" label={t("Manage tournaments")} short={t("Panel")} />}
             {user?.role === 'ADMIN' && <NavItem to="/admin" icon="workspace" label={t("Admin")} short={t("Panel")} />}
@@ -273,6 +275,7 @@ export function App() {
             <Route path="/admin/analytics" element={<AnalyticsPage admin />} />
             <Route path="/admin/:segment" element={<AdminRecordsPage />} />
             <Route path="/bookings" element={<BookingsPage />} />
+            <Route path="/demo-checkout/:id" element={<DemoCheckoutPage />} />
             <Route path="/booking-payment/:id" element={<HalykPaymentPage />} />
             <Route path="/bookings/:id/split" element={<ConfigureSplitPage />} />
             <Route path="/splits" element={<SplitsPage />} />

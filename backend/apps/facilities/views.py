@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db.models import Exists, F, OuterRef, Q
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -6,6 +7,9 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.payments.holds import release_expired_holds
+
+from .autoslots import sync_day
 from .catalog_cache import CATALOG_TTL, LOOKUP_TTL, cached_list
 from .models import City, Facility, Sport
 from .schedule import calendar_data, eligible_slots, free_slots
@@ -85,12 +89,10 @@ class FacilityList(PublicList):
         if sport := filters.get("sport"):
             query = query.filter(sports__slug=sport)
         if listing := filters.get("listing"):
+            # In demo mode every listing takes test bookings, so "online" no longer narrows.
+            online = {} if settings.DEMO_BOOKING else {"owner__isnull": False}
             query = query.filter(
-                **{
-                    "real": {"is_sample": False},
-                    "sample": {"is_sample": True},
-                    "online": {"owner__isnull": False},
-                }[listing]
+                **{"real": {"is_sample": False}, "sample": {"is_sample": True}, "online": online}[listing]
             )
         if filters.get("located"):
             query = query.filter(is_sample=False, latitude__isnull=False, longitude__isnull=False)
@@ -100,7 +102,9 @@ class FacilityList(PublicList):
             query = query.filter(hourly_price_kzt__lte=filters["max_price_kzt"])
         if day := filters.get("date"):
             slots = eligible_slots(OuterRef("pk"), day, timezone.now())
-            query = query.filter(Exists(slots), owner__isnull=False)
+            query = query.filter(Exists(slots), bookings_enabled=True)
+            if not settings.DEMO_BOOKING:
+                query = query.filter(owner__isnull=False)
             if "available" in filters:
                 is_free = Exists(free_slots(slots))
                 query = query.filter(is_free if filters["available"] == "true" else ~is_free)
@@ -128,10 +132,12 @@ class FacilityAvailability(FacilityDetail):
     queryset = Facility.objects.select_related("city")
 
     def get_queryset(self):
-        return self.queryset.public()
+        return self.queryset.bookable()
 
     def get(self, request, *args, **kwargs):
         facility = self.get_object()
         form = CalendarQuery(data=request.query_params.dict())
         form.is_valid(raise_exception=True)
+        release_expired_holds(facility.pk)
+        sync_day(facility.pk, form.validated_data["date"])
         return Response(calendar_data(facility, form.validated_data["date"]))

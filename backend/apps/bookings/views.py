@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.timezone import now as business_now
@@ -16,7 +17,7 @@ from config.errors import DomainError
 
 from .models import Booking, BookingStatus
 from .representation import booking_data
-from .services import cancel, reserve
+from .services import can_book, cancel, reserve
 
 
 class PlayerOnly(BasePermission):
@@ -86,8 +87,19 @@ def player_history(player_id):
     return Booking.objects.filter(Q(player_id=player_id) | Q(match_id__in=matches)).select_related("claim")
 
 
-class PlayerBookings(PlayerView):
+class Booker(BasePermission):
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and can_book(request.user)
+
+
+class BookerView(AccountView):
+    permission_classes = [Booker]
+
+
+class PlayerBookings(BookerView):
     def post(self, request):
+        if settings.DEMO_BOOKING:
+            raise DomainError(409, "PAYMENT_REQUIRED", "Reserve through the demo checkout.")
         data = parsed(ReservationInput, request.data)
         body, status = reserve(request.user.pk, data, request.headers.get("Idempotency-Key", ""))
         return Response(body, status=status)
@@ -98,13 +110,13 @@ class PlayerBookings(PlayerView):
         return booking_list(request, query, filters)
 
 
-class PlayerBooking(PlayerView):
+class PlayerBooking(BookerView):
     def get(self, request, pk):
         booking = get_object_or_404(player_history(request.user.pk), pk=pk)
         return Response(booking_data(booking, business_now()))
 
 
-class PlayerCancellation(PlayerView):
+class PlayerCancellation(BookerView):
     def post(self, request, pk):
         parsed(CancellationInput, request.data)
         booking = get_object_or_404(player_history(request.user.pk), pk=pk)

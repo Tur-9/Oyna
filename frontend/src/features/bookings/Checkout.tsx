@@ -1,4 +1,5 @@
 import { BookingSteps } from './BookingSteps'
+import { DemoNotice } from './DemoNotice'
 import { t } from '../../shared/i18n'
 import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -24,6 +25,9 @@ function Review({ venue, slot, back, refresh, loading }: { venue: Detail; slot: 
   const total = updatedPrice ?? slot?.total_price_kzt ?? 0
   const returnTo = location.pathname + location.search
 
+  const demo = venue.demo_booking
+  const canBook = session.status === 'authenticated' && session.user.can_book
+
   async function reserve(sandbox = false) {
     if (!slot?.bookable || pendingRef.current) return
     pendingRef.current = true
@@ -31,12 +35,12 @@ function Review({ venue, slot, back, refresh, loading }: { venue: Detail; slot: 
     setFailure(null)
     if (key.current?.price !== total) key.current = { price: total, key: crypto.randomUUID() }
     try {
-      const booking = await api<Booking>(sandbox ? '/booking-payments/' : '/bookings/', {
+      const path = sandbox ? '/booking-payments/' : demo ? '/demo-checkouts/' : '/bookings/'
+      const booking = await api<Booking>(path, {
         body: { slot_id: slot.id, expected_total_price_kzt: total }, idempotencyKey: key.current.key,
       })
-      navigate(sandbox ? `/booking-payment/${booking.id}` : `/bookings/${booking.id}`, {
-        replace: true, state: { confirmed: !sandbox },
-      })
+      const next = sandbox ? '/booking-payment/' : demo ? '/demo-checkout/' : '/bookings/'
+      navigate(next + booking.id, { replace: true, state: { confirmed: !sandbox && !demo } })
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       setFailure(error)
@@ -57,7 +61,7 @@ function Review({ venue, slot, back, refresh, loading }: { venue: Detail; slot: 
   if (!slot?.bookable) return <Feedback title={t("This time is unavailable")} error>
     <p>{failure?.message ?? t("Choose another time from the current facility calendar.")}</p>
     <Link className="button button-primary" to={back}>{t("See updated availability")}</Link>
-    {session.status === 'authenticated' && session.user.role === 'PLAYER' && <Link className="button button-outline" to="/bookings">{t("My bookings")}</Link>}
+    {canBook && <Link className="button button-outline" to="/bookings">{t("My bookings")}</Link>}
   </Feedback>
 
   return <div className="checkout-grid">
@@ -81,23 +85,23 @@ function Review({ venue, slot, back, refresh, loading }: { venue: Detail; slot: 
       <h2 id="summary-title">{t("Booking summary")}</h2>
       <div className="checkout-line"><span>{slot.duration_minutes}{t("-minute venue reservation")}</span><strong>{money(total)}</strong></div>
       <div className="checkout-total"><span>{t("Total")}</span><strong>{money(total)}</strong></div>
-      <p className="muted">{t("No online payment is collected. Cancel at least two hours before the start.")}</p>
+      {demo ? <DemoNotice /> : <p className="muted">{t("No online payment is collected. Cancel at least two hours before the start.")}</p>}
       {updatedPrice !== null && <p className="muted">{t("Previous quote")} {money(slot.total_price_kzt)}</p>}
       {failure && <p role="alert" className={`message ${failure.code === 'PRICE_CHANGED' ? '' : 'message-error'}`}>{failure.message}</p>}
       {session.status === 'anonymous' && <div className="action-row">
         <Link to="/login" state={{ returnTo }} className="button button-primary">{t("Sign in to reserve")}</Link>
         <Link to="/register" state={{ returnTo }} className="button button-outline">{t("Create an account")}</Link>
       </div>}
-      {session.status === 'authenticated' && session.user.role === 'PLAYER' && <>
+      {canBook && <>
         <button type="button" className="button button-primary" disabled={pending} onClick={() => void reserve()}>
-          {pending ? t("Confirming…") : updatedPrice !== null ? t("Confirm updated price") : t("Confirm reservation")}
+          {pending ? t("Confirming…") : updatedPrice !== null ? t("Confirm updated price") : demo ? t("Proceed to demo payment") : t("Confirm reservation")}
         </button>
         {!venue.is_sample && paymentOptions.status === 'ready' && paymentOptions.data.halyk_sandbox &&
           <button type="button" className="button button-outline" disabled={pending} onClick={() => void reserve(true)}>
             {t("Pay in the Halyk sandbox")}
           </button>}
       </>}
-      {session.status === 'authenticated' && session.user.role !== 'PLAYER' && <p className="message">{t("A Player account is required to reserve a venue.")}</p>}
+      {session.status === 'authenticated' && !session.user.can_book && <p className="message">{t("A Player account is required to reserve a venue.")}</p>}
       {session.status === 'loading' && <p role="status" className="muted">{t("Checking your session…")}</p>}
       {session.status === 'error' && <Link to="/login" state={{ returnTo }} className="button button-outline">{t("Open sign-in")}</Link>}
       <Link className="text-link checkout-back" to={back}>{t("Choose another time")}</Link>
@@ -107,7 +111,7 @@ function Review({ venue, slot, back, refresh, loading }: { venue: Detail; slot: 
 
 function CheckoutForSlot({ id, date, slotId }: { id: string; date: string; slotId: string }) {
   const venue = useResource<Detail>(`/facilities/${encodeURIComponent(id)}/`)
-  const availability = useResource<Calendar>(`/facilities/${encodeURIComponent(id)}/availability/?date=${date}`)
+  const availability = useResource<Calendar>(`/facilities/${encodeURIComponent(id)}/availability/?date=${date}`, 5000)
   const back = `/facilities/${encodeURIComponent(id)}?date=${date}`
   const unavailable = venue.result.status === 'error' || availability.result.status === 'error'
   const facility = venue.result.status === 'ready' ? venue.result.data : null

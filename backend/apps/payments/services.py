@@ -147,7 +147,9 @@ def settle(payment_id, state, remote_id):
         else:
             claim.kind = ClaimKind.PRIVATE
             claim.save(update_fields=["kind"])
-            payment.booking = confirm_booking(claim, payment.player_id, payment.amount_kzt, claim.facility)
+            payment.booking = confirm_booking(
+                claim, payment.player_id, payment.amount_kzt, claim.facility, is_demo=True
+            )
             payment.state = PaymentState.PAID
         payment.save(update_fields=["transaction_id", "booking", "state"])
     elif instant >= payment.held_until and state in TERMINAL_FAILURES and expiry_confirmed(payment, instant, state):

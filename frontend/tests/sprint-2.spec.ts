@@ -119,7 +119,7 @@ test('US-09 pending owner creates a facility, admin reviews in order, owner publ
   await signIn(page, email, secret)
   await page.getByRole('link', { name: 'Open Oyna Business' }).click()
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
-  await page.getByRole('button', { name: 'New facility' }).click()
+  await page.getByRole('button', { name: 'Add field' }).click()
   await page.getByLabel('Venue name').fill(venue)
   await page.getByLabel('Address').fill('Fictional browser QA address')
   await page.getByLabel('Hourly price (₸)').fill('7500')
@@ -195,7 +195,7 @@ test('US-09 pending owner creates a facility, admin reviews in order, owner publ
   const foreign = await page.request.get(`/api/v1/owner/facilities/${arena}/schedule/?date=${tomorrow()}`)
   expect(foreign.status()).toBe(404)
 
-  await page.getByRole('navigation', { name: 'Business workspace' }).getByRole('link', { name: 'Facilities' }).click()
+  await page.getByRole('navigation', { name: 'Business workspace' }).getByRole('link', { name: 'My fields' }).click()
   await page.getByRole('button', { name: `Edit ${venue}` }).click()
   await page.getByLabel('Description').fill('Updated fictional browser QA facility')
   await page.getByRole('button', { name: 'Save facility' }).click()
@@ -240,7 +240,7 @@ test('Sprint 2 public visual and accessibility checks at 390, 768, 1024 and 1440
 test('Sprint 2 verifies Business schedule and admin layouts in both themes', async ({ page }) => {
   await signIn(page, 'owner@demo.example.test')
   await page.goto('/owner')
-  await expect(page.getByRole('heading', { name: 'Your facilities' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'My fields', level: 2 })).toBeVisible()
   await expect(page.getByText('Total facilities')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit Arena 01', exact: true })).toBeVisible()
   await screenshot(page, 'owner-overview')

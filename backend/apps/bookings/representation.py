@@ -20,12 +20,13 @@ def booking_data(booking, now, *, owner_view=False):
     deadline = claim.starts_at - CANCELLATION_WINDOW
     data = {
         "id": str(booking.pk),
-        "type": "GROUP" if booking.match_id else "PRIVATE",
+        "type": "GROUP" if booking.match_id else "MANUAL" if booking.created_by_id else "PRIVATE",
+        "is_demo": booking.is_demo,
         "match_id": str(booking.match_id) if booking.match_id else None,
         "status": booking.status,
         "period": booking_period(booking, now),
         "facility_id": str(claim.facility_id),
-        "slot_id": str(claim.slot_id),
+        "slot_id": str(claim.slot_id) if claim.slot_id else None,
         "starts_at": iso_utc(claim.starts_at),
         "ends_at": iso_utc(claim.ends_at),
         "duration_minutes": int((claim.ends_at - claim.starts_at).total_seconds() // 60),
@@ -42,4 +43,15 @@ def booking_data(booking, now, *, owner_view=False):
     }
     if owner_view:
         data["player_display_name"] = booking.player.display_name if booking.player_id else None
+        data.update(
+            source=booking.source,
+            customer_name=booking.customer_name,
+            customer_phone=booking.customer_phone,
+            comment=booking.comment,
+            can_edit=bool(booking.created_by_id) and booking.status == BookingStatus.CONFIRMED,
+            # Entries added by hand can be removed at any time. A customer's booking only before it ends.
+            can_owner_cancel=not booking.match_id
+            and booking.status == BookingStatus.CONFIRMED
+            and (bool(booking.created_by_id) or claim.ends_at > now),
+        )
     return data
