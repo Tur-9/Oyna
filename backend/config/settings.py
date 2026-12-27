@@ -113,6 +113,8 @@ MOCK_PAYMENTS = os.environ.get("OYNA_MOCK_PAYMENTS") == "1"
 # Open testing mode: any account can book with a simulated payment. No money moves and no
 # venue operator confirms anything.
 DEMO_BOOKING = os.environ.get("OYNA_DEMO_BOOKING") == "1"
+# Creates the accounts that run directory venues. Empty means none are created.
+MANAGER_PASSWORD = os.environ.get("OYNA_MANAGER_PASSWORD", "")
 DEMO_HOURLY_PRICE_KZT = 10000
 DEMO_HOLD_MINUTES = 10
 BOOKING_HORIZON_DAYS = 60

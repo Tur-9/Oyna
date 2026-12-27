@@ -23,7 +23,7 @@ export function VenueRate({ venue }: { venue: Facility }) {
   return <p className="venue-price">
     {venue.hourly_price_kzt === null
       ? <span>{t("Ask the venue for prices")}</span>
-      : <>{money(venue.hourly_price_kzt)} <span>{t(venue.source_url && !venue.demo_price ? "listed / hour" : "base / hour")}</span></>}
+      : <>{money(venue.hourly_price_kzt)} <span>{t("base / hour")}</span></>}
   </p>
 }
 

@@ -141,7 +141,7 @@ class Facility(models.Model):
             models.CheckConstraint(
                 condition=(
                     models.Q(
-                        owner__isnull=False, source_slug__isnull=True, source_url="", source_note="",
+                        owner__isnull=False, source_url="", source_note="",
                         opens_at__isnull=False, closes_at__isnull=False, hourly_price_kzt__isnull=False,
                     )
                     | (
