@@ -1,0 +1,122 @@
+"""Friends, and asking a friend into a match one is already on."""
+
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework.response import Response
+
+from apps.accounts.models import Role
+from apps.bookings.views import PlayerView
+from apps.facilities.management_api import parsed
+from apps.operations.models import NoticeKind
+from apps.operations.notifications import notify
+from config.errors import DomainError
+
+from .models import Friendship
+from .queries import public_profiles
+from .serializers import EmptyInput
+from .views import abbreviated_player
+
+PAGE = "/community/friends"
+
+
+def between(first, second):
+    return Friendship.objects.filter(
+        Q(sender_id=first, recipient_id=second) | Q(sender_id=second, recipient_id=first)
+    )
+
+
+def friend_ids(player_id):
+    rows = Friendship.objects.filter(
+        Q(sender_id=player_id) | Q(recipient_id=player_id), accepted_at__isnull=False
+    ).values_list("sender_id", "recipient_id")
+    return {recipient if sender == player_id else sender for sender, recipient in rows}
+
+
+def require_friend(player_id, friend_id):
+    """The friend's account, if the two are friends and the friend can still play."""
+    row = between(player_id, friend_id).filter(accepted_at__isnull=False).select_related(
+        "sender", "recipient"
+    ).first()
+    friend = None if row is None else row.recipient if row.sender_id == player_id else row.sender
+    if friend is None or not friend.is_active or friend.role != Role.PLAYER:
+        raise DomainError(404, "NOT_FRIENDS", "Only a friend can be invited.")
+    return friend
+
+
+def state(row, actor):
+    if row is None:
+        return None
+    status = "FRIENDS" if row.accepted_at else "OUTGOING" if row.sender_id == actor else "INCOMING"
+    return {"id": str(row.pk), "status": status}
+
+
+class FriendList(PlayerView):
+    def get(self, request):
+        actor = request.user.pk
+        rows = list(Friendship.objects.filter(Q(sender_id=actor) | Q(recipient_id=actor))[:200])
+        others = [row.recipient_id if row.sender_id == actor else row.sender_id for row in rows]
+        profiles = public_profiles().in_bulk(others)
+        return Response([
+            {**state(row, actor), "player": abbreviated_player(other, profiles)}
+            for row, other in zip(rows, others, strict=True)
+        ])
+
+
+class PlayerFriendship(PlayerView):
+    """Where the signed-in player stands with a published profile, and asking to be friends."""
+
+    def get(self, request, pk):
+        return Response({"friendship": state(between(request.user.pk, pk).first(), request.user.pk)})
+
+    @transaction.atomic
+    def post(self, request, pk):
+        parsed(EmptyInput, request.data)
+        actor = request.user.pk
+        if pk == actor:
+            raise DomainError(409, "OWN_PROFILE", "This is your own profile.")
+        get_object_or_404(public_profiles(), pk=pk)
+        profiles = public_profiles().in_bulk([actor])
+        if actor not in profiles:
+            raise DomainError(409, "PUBLIC_PROFILE_REQUIRED", "Publish your profile before adding friends.")
+        row = between(actor, pk).select_for_update().first()
+        created = row is None
+        if created:
+            try:
+                with transaction.atomic():
+                    row = Friendship.objects.create(sender_id=actor, recipient_id=pk)
+            except IntegrityError:  # The other player asked at the same moment.
+                row, created = between(actor, pk).select_for_update().get(), False
+        if created:
+            notify([pk], NoticeKind.FRIEND_REQUEST, f"friend:{row.pk}", profiles[actor].display_name, PAGE)
+        elif not row.accepted_at and row.recipient_id == actor:
+            accept(row, profiles[actor].display_name)
+        return Response({"friendship": state(row, actor)}, status=201 if created else 200)
+
+
+def accept(row, name):
+    row.accepted_at = timezone.now()
+    row.save(update_fields=["accepted_at"])
+    notify([row.sender_id], NoticeKind.FRIEND_ACCEPTED, f"friend-accepted:{row.pk}", name, PAGE)
+
+
+class FriendshipAction(PlayerView):
+    @transaction.atomic
+    def post(self, request, pk, action):
+        parsed(EmptyInput, request.data)
+        actor = request.user.pk
+        row = get_object_or_404(
+            Friendship.objects.select_for_update().filter(Q(sender_id=actor) | Q(recipient_id=actor)), pk=pk
+        )
+        if action == "accept":
+            if row.recipient_id != actor:
+                raise DomainError(403, "FORBIDDEN", "This action belongs to the other party.")
+            if not row.accepted_at:
+                accept(row, request.user.display_name)
+            return Response({"friendship": state(row, actor)})
+        if action == "remove":
+            # Declining a request, withdrawing one and ending a friendship all leave the two unconnected.
+            row.delete()
+            return Response({"friendship": None})
+        raise DomainError(404, "NOT_FOUND", "This friend action is unavailable.")

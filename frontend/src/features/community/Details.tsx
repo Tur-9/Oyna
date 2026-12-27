@@ -8,6 +8,7 @@ import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
+import { FriendButton } from './Friends'
 import { Avatar, CommunityShell, MutationFeedback, PreferenceSummary } from './CommunityUI'
 import { DirectoryFilters, DirectoryPagination, queryKeys } from './Discovery'
 import { human, taxonomy } from './types'
@@ -23,7 +24,8 @@ export function PlayerProfilePage() {
         <Avatar player={player} large />
         <div><h1>{player.display_name}</h1>
           {player.verified && <span className="pill">✓ {t("Verified")}</span>}
-          {player.is_sample && <span className="pill pill-pending">{t("Demo profile")}</span>}</div>
+          {player.is_sample && <span className="pill pill-pending">{t("Demo profile")}</span>}
+          <FriendButton id={player.id} /></div>
       </header>
       <div className="community-columns">
         <section className="surface community-section"><h2>{t("Playing preferences")}</h2>

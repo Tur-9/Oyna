@@ -8,6 +8,7 @@ from django.utils.timezone import now as business_now
 
 from apps.bookings.models import Booking
 from apps.bookings.services import booker_lock, snapshot, venue_lock
+from apps.community.friends import require_friend
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.models import ClaimKind, Facility, Slot, SlotClaim
 from apps.facilities.schedule import active_claims, overlaps, validate_interval
@@ -98,8 +99,9 @@ def publish(owner_id, data, key):
 
 
 @transaction.atomic
-def join(player_id, match_id, key):
-    lookup, digest = receipt(player_id, "join_match", key, {"match_id": match_id})
+def join(player_id, match_id, key, place=None):
+    payload = {"match_id": match_id} | ({"seat": place} if place else {})
+    lookup, digest = receipt(player_id, "join_match", key, payload)
     booker_lock(player_id)
     if cached := replay(lookup, digest):
         return cached
@@ -117,9 +119,44 @@ def join(player_id, match_id, key):
     seat = next((n for n in range(1, CAPACITY + 1) if n not in used), None)
     if seat is None:
         raise DomainError(409, "CAPACITY_FULL", "All ten places are currently held.")
+    if place in used:
+        raise DomainError(409, "PLACE_TAKEN", "Somebody already stands there. Choose another place.")
+    seat = place or seat
     participant = Participation.objects.create(match=match, player_id=player_id, seat=seat)
     MockPayment.objects.create(participation=participant, amount_kzt=match.price_per_player_kzt)
     return remember(lookup, digest, participation_data(participant, now), 201)
+
+
+@transaction.atomic
+def move(player_id, match_id, place):
+    booker_lock(player_id)
+    match = match_lock(match_id)
+    require_open(match, business_now())
+    active = match.participations.filter(released_at__isnull=True)
+    own = active.filter(player_id=player_id).first()
+    if own is None:
+        raise DomainError(404, "NOT_FOUND", "No participation was found for this account.")
+    if active.exclude(pk=own.pk).filter(seat=place).exists():
+        raise DomainError(409, "PLACE_TAKEN", "Somebody already stands there. Choose another place.")
+    own.seat = place
+    own.save(update_fields=["seat"])
+
+
+@transaction.atomic
+def invite(player, match_id, friend_id):
+    booker_lock(player.pk)
+    match = match_lock(match_id)
+    require_open(match, business_now())
+    active = match.participations.filter(released_at__isnull=True)
+    if not active.filter(player_id=player.pk).exists():
+        raise DomainError(403, "FORBIDDEN", "Only players of this match can invite to it.")
+    if active.count() >= CAPACITY:
+        raise DomainError(409, "CAPACITY_FULL", "All ten places are currently held.")
+    friend = require_friend(player.pk, friend_id)
+    if friend.pk == match.owner_id or active.filter(player_id=friend.pk).exists():
+        raise DomainError(409, "CANNOT_INVITE", "This player cannot be invited to this match.")
+    notify([friend.pk], NoticeKind.MATCH_INVITED, f"invite:{match.pk}:{player.pk}", match.title,
+           f"/matches/{match.pk}", player.display_name)
 
 
 def set_payment(payment, status, now, reason=""):

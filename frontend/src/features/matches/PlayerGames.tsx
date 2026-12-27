@@ -11,6 +11,7 @@ import { Countdown, MatchCutoff, SandboxNotice, useMatchClock } from './MatchUI'
 import { useSession } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
 import { PitchPlaces } from './PitchPlaces'
+import { InviteFriends } from '../community/Friends'
 import { PlayerDots } from './PlayerDots'
 import { fieldTypes, levels, paymentMethods, PlayerGameForm, surfaces } from './PlayerGameForm'
 import type { Game, JoinAction, ReservationChoice, SeatStatus } from './PlayerGameForm'
@@ -121,6 +122,8 @@ export function PlayerGameDetailPage() {
   const { result, retry } = useResource<Game>(endpoint + query, editing ? 0 : 8000)
   const mutation = useMutation()
   const [paying, setPaying] = useState(false)
+  // The spot chosen on the pitch, kept while the place is being paid for.
+  const [place, setPlace] = useState<number>()
   const now = useMatchClock(undefined)
   async function act(action: string, body = {}) {
     if (await mutation.submit(endpoint + action + '/' + query, body)) {
@@ -138,6 +141,13 @@ export function PlayerGameDetailPage() {
   const hasSeat = seat === 'CONFIRMED' || seat === 'RESERVE' || seat === 'PENDING'
   const paidOnline = game.payment_method === 'ONLINE' && game.player_price_kzt > 0
   const cutoff = game.signup_deadline ?? game.starts_at
+  const canJoinHere = session.status === 'authenticated' && session.user.can_book && !game.host && !hasSeat && game.join_action === 'JOIN'
+  const pick = game.can_move ? { label: t("Move here"), busy: mutation.busy, run: (spot: number) => void act('place', { place: spot }) }
+    : canJoinHere ? { label: t("Join here"), busy: mutation.busy, run: (spot: number) => {
+      if (!paidOnline) return void act('join', { place: spot })
+      setPlace(spot)
+      setPaying(true)
+    } } : undefined
   return <section className="booking-shell game-workspace">
     <Link className="text-link back-link" to="/matches">{t("All open matches")}</Link>
     <div className="booking-heading">
@@ -151,10 +161,12 @@ export function PlayerGameDetailPage() {
     <div className="checkout-grid match-detail-grid">
       <section className="surface detail-panel match-pitch-panel">
         <div className="section-heading"><h2>{t("Player places")}</h2><span className="pill">{tf("{0}-player match", game.capacity)}</span></div>
-        <PitchPlaces label={tf("{0} of {1} players", game.players.length, game.capacity)}
-          places={Array.from({ length: game.capacity }, (_, index) => game.players[index]
-            ? { ...game.players[index], state: 'joined', host: game.host_plays && index === 0 } : null)} />
-        <ul className="match-legend"><li><span className="legend-paid">✓</span> {t("Joined")}</li><li><span className="legend-free">+</span> {t("Unallocated")}</li></ul>
+        <PitchPlaces label={tf("{0} of {1} players", game.players.length, game.capacity)} pick={pick}
+          places={Array.from({ length: game.capacity }, (_, index) => {
+            const found = game.players.find(item => item.place === index + 1)
+            return found ? { ...found, state: 'joined' } : null
+          })} />
+        <ul className="match-legend"><li><span className="legend-paid" /> {t("Joined")}</li><li><span className="legend-free">+</span> {t("Unallocated")}</li></ul>
         <div className="match-card-line"><strong>{tf("{0} of {1} players", game.players.length, game.capacity)}</strong><span className="muted">{counted(game.free_count, 'places left', 'places left')}</span></div>
         <progress className="match-progress" aria-label={tf("{0} of {1} players", game.players.length, game.capacity)} max={game.capacity} value={game.players.length} />
         <Link className="text-link table-link" to={`/facilities/${game.facility_id}`}>{game.facility_name}</Link>
@@ -180,6 +192,7 @@ export function PlayerGameDetailPage() {
           (hasSeat || joinLabel) && (
             <button type="button" className={`button ${hasSeat ? 'button-outline' : 'button-primary'}`} disabled={mutation.busy || (hasSeat && !game.can_leave)}
               onClick={() => {
+                setPlace(undefined)
                 if (!hasSeat && paidOnline) setPaying(true)
                 else void act(hasSeat ? 'leave' : 'join')
               }}>
@@ -189,6 +202,7 @@ export function PlayerGameDetailPage() {
         {!paying && <RequestError error={mutation.error} />}
       </section>
     </div>
+    {game.can_invite && <InviteFriends endpoint={`${endpoint}invite/`} playing={game.players.map(item => item.profile_id)} />}
     <div className="surface detail-panel game-details">
       <dl className="booking-facts">
         <div><dt>{t("Reserve players")}</dt><dd>{game.reserve_count} / {game.reserve_capacity}</dd></div>
@@ -207,9 +221,9 @@ export function PlayerGameDetailPage() {
       <RequestError error={mutation.error} />
       <div className="action-row game-review-actions">
         <button type="button" className="button button-primary" data-dialog-initial disabled={mutation.busy}
-          onClick={() => void act('join', { outcome: 'success', amount_kzt: game.player_price_kzt })}>{tf("Pay {0}", money(game.player_price_kzt))}</button>
+          onClick={() => void act('join', { outcome: 'success', amount_kzt: game.player_price_kzt, place })}>{tf("Pay {0}", money(game.player_price_kzt))}</button>
         <button type="button" className="button button-outline" disabled={mutation.busy}
-          onClick={() => void act('join', { outcome: 'failure', amount_kzt: game.player_price_kzt })}>{t("Simulate failure")}</button>
+          onClick={() => void act('join', { outcome: 'failure', amount_kzt: game.player_price_kzt, place })}>{t("Simulate failure")}</button>
         <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => setPaying(false)}>{t("Cancel")}</button>
       </div>
     </OpsDialog>}
