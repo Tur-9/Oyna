@@ -126,13 +126,11 @@ Response (server snapshots exact times/price; UI does not supply status/user):
 | GET `/matches/<id>/` | Public if open and visible; participants/owner can see own closed match | — | 200 match state |
 | POST `/owner/matches/` | Own approved owner | slot_id, cutoff_at, total_price_kzt, optional title | 201 OPEN + exclusive hold; idempotency required |
 | GET `/owner/matches/` | Approved owner | status, page, page_size | 200 own matches and aggregate counts |
-| POST `/matches/<id>/join/` | Player | — | 201 participation + mock intent; existing join returns 200; idempotency required |
+| POST `/matches/<id>/join/` | Player | — | 201 participation, free of charge; existing join returns 200; idempotency required |
 | POST `/matches/<id>/leave/` | Own participant | — | 200 RELEASED; idempotency required |
 | GET `/me/participations/` | Player | status, match_id, page, page_size | 200 own participations |
-| GET `/payments/<id>/` | Paying player | — | 200 own mock intent/status |
-| POST `/payments/<id>/simulate/` | Paying player, mock mode enabled | outcome SUCCESS or FAILED, event_key | 200 payment/participation/match state; idempotency required; never accept amount from client |
 
-Expiry and settlement are internal transactional services (called by last payment and scheduled `expire_matches` command), not public mutation endpoints. No external payment callbacks or card fields. Use test-only simulation environment flag; show a persistent mock banner.
+Expiry and settlement are internal transactional services (called by the tenth join and the scheduled `expire_matches` command), not public mutation endpoints. Players pay nothing for a place.
 
 Publish request:
 
@@ -143,19 +141,18 @@ Publish request:
 Public match response example:
 
 ```json
-{"id":"66666666-6666-4666-8666-666666666666","facility_id":"22222222-2222-4222-8222-222222222222","starts_at":"2026-12-15T13:00:00Z","ends_at":"2026-12-15T14:00:00Z","cutoff_at":"2026-12-15T12:30:00Z","status":"OPEN","capacity":10,"minimum_players":10,"held_count":8,"paid_count":7,"price_per_player_kzt":1000,"total_price_kzt":10000,"payment_mode":"MOCK"}
+{"id":"66666666-6666-4666-8666-666666666666","facility_id":"22222222-2222-4222-8222-222222222222","starts_at":"2026-12-15T13:00:00Z","ends_at":"2026-12-15T14:00:00Z","cutoff_at":"2026-12-15T12:30:00Z","status":"OPEN","capacity":10,"minimum_players":10,"player_count":8,"total_price_kzt":10000}
 ```
 
-Join response includes participation_id, participation_status PENDING_PAYMENT, payment_id, amount_kzt, payment_status PENDING, updated counts and match status. Payment simulation success returns payment_status SUCCESS (or REFUNDED for late success), participation_status and match_status, optional booking_id when confirmed. On expired match or released participation, never resurrect the reservation; apply late-event rules from architecture. Repeated event key must produce no additional ledger event; reject inconsistent key reuse. No client-set capacity, paid count, payer id or status. Match becomes CONFIRMED atomically with exactly one group booking when 10 active paid before cutoff. Incomplete match expires and releases hold; refund successful mock events once.
+Join response includes participation_id, participation_status PAID (the place is taken), player_count and match status, plus booking_id when the join confirms the match. Places bought before joining became free also report payment_status and amount_kzt, and are refunded on leave or expiry. No client-set capacity, player id or status. Match becomes CONFIRMED atomically with exactly one group booking when 10 players have joined before cutoff. An incomplete match expires and releases its hold.
 
 ### Sprint 4 implementation details
 
 - Match lists, owner lists and personal participation history use the standard pagination envelope. Discovery lists approved, visible facilities' OPEN matches with a future cutoff and may filter by facility UUID, city slug and Almaty kickoff date. A closed detail is available to its owner and past or current participants. Public responses contain aggregate counts and no player identities.
 - Match detail adds venue name and city, a sample flag, optional owner review flag on the owner list, server time, remaining places and whether cutoff allows joins. A full OPEN match still allows its own participants to view or release their places. The player view reads personal history separately.
-- Publication is limited to published 60-minute football slots. The positive total must divide into ten integer shares and the cutoff must be timezone-aware, in the future and strictly before kickoff. The API stores the total and its ten equal shares.
-- Join, leave, publication and payment simulation require CSRF and an `Idempotency-Key`. Retrying a successful key returns its stored status and response. An active rejoin with a new key returns 200 and the existing intent while registration is open. Creation and new joins return 201.
-- The payer must own the requested intent. User event keys use up to 128 letters, digits, periods, underscores or hyphens. Reusing a key with a different intent or outcome returns 409 `IDEMPOTENCY_CONFLICT`. Identical event replays create no new ledger rows and can return current state with a new request key. A pending intent at expiry becomes FAILED with reason EXPIRED. A late success for that intent records success followed by one refund, with the participation remaining released. A simulated failure is terminal.
-- Simulation is gated by `OYNA_MOCK_PAYMENTS=1`; otherwise simulation returns 403 `MOCK_DISABLED`. The checkout uses mock outcomes and collects no card details. A confirmed group booking has type GROUP, ties to the match and has `can_cancel: false`.
+- Publication is limited to published 60-minute football slots. The field price must be positive and the cutoff must be timezone-aware, in the future and strictly before kickoff. The API stores the field price; players pay no share of it.
+- Join, leave and publication require CSRF and an `Idempotency-Key`. Retrying a successful key returns its stored status and response. An active rejoin with a new key returns 200 and the existing participation while registration is open. Creation and new joins return 201.
+- Places in venue matches are free: there is no payment intent, checkout or simulation endpoint. A confirmed group booking has type GROUP, ties to the match and has `can_cancel: false`.
 
 ## Contract testing and frontend behavior
 - API client is centralized; types mirror response schemas; no direct browser DB access. CSRF refresh after login, session bootstrap with `/auth/me/`; logout clears cached private data.
@@ -163,7 +160,7 @@ Join response includes participation_id, participation_status PENDING_PAYMENT, p
 - Display all dates in Almaty time; store UTC; no floating-point price multiplication in UI. For mock payment show "No real money will be charged".
 - Backend tests assert response codes, persisted state and side-effect count; frontend integration tests assert rendering and handling of error codes. Update contract through reviewed change record before altering an endpoint.
 
-## Sprint 5 — Community, private reservation splits and tariffs
+## Sprint 5 — Community and tariffs
 
 All paths below are relative to `/api/v1`. Session authentication, CSRF, pagination and the error envelope follow the existing contract. Lists marked paginated use `count`, `next`, `previous` and `results`.
 
@@ -187,21 +184,6 @@ All paths below are relative to `/api/v1`. Session authentication, CSRF, paginat
 
 Profile input uses `display_name`, `city` (slug or null), `sports` (slugs), `about`, `avatar` (empty, `mint`, `sky`, `violet`), `is_public` and `show_details`. Teams use `name`, `description`, `city`, `sport` and `recruiting`. Both inputs support `level` (empty, `BEGINNER`, `INTERMEDIATE`, `ADVANCED`), `positions` (`goalkeeper`, `defender`, `midfielder`, `forward`, `flexible`), and `availability` (distinct options such as `5-evening`, where Monday is 0 and each day has `morning`, `afternoon`, `evening`). Profile creation starts private. A repeat identical pending request returns the existing request. Relevant 409 codes are `REQUEST_PENDING`, `ALREADY_MEMBER`, `RECRUITMENT_CLOSED`, `PUBLIC_PROFILE_REQUIRED`, `INVALID_TRANSITION`, `PLAYER_UNAVAILABLE` and `CAPTAIN_CANNOT_LEAVE`. Captain-only edits return `CAPTAIN_REQUIRED` for another Player.
 
-### Private split payments
-
-| Method and path | Actor | Request / result |
-|---|---|---|
-| GET `/bookings/{id}/split/` | Private booking organizer | Returns `{group: …}` with null before setup. |
-| POST `/bookings/{id}/split/` | Private booking organizer | `mode`, `invitees`, optional `shares`. Returns 201 with split ID. |
-| GET `/splits/` | Player | Paginated groups of which the Player is organizer or an invitee. |
-| GET `/splits/{id}/` | Organizer or invitee | Booking display summary, visible allocation and amounts by state, caller's events. |
-| POST `/splits/shares/{id}/decision/` | Share payer | `action` is `accept` or `decline`. |
-| POST `/splits/shares/{id}/simulate/` | Share payer, mock mode | `action` is `start`, `success` or `failure`, with current integer `attempt`. Returns `receipt` and current authorized `group`. |
-
-POST operations require an `Idempotency-Key`. Setup modes are `EQUAL` and `CUSTOM`. `invitees` contains one to twenty-nine distinct published player IDs. The organizer is added by the server. Custom `shares` contains one `{player_id, amount_kzt}` per payer, including the organizer. Equal mode derives all amounts. The server rejects totals, payer identities or settlement state supplied by the client. The amount and payer assigned by the reservation and share are immutable.
-
-Group summaries report `OUTSTANDING`, `PENDING`, `PAID`, `FAILED`, `REFUNDED`, `VOID` totals within the caller's visibility. An invitee gets only their own share and no private booking ID; other payment intent IDs and events are withheld even from the organizer. Simulation closes when a reservation starts or is cancelled. Repeat requests with the same operation and key replay the recorded receipt. Inconsistent key reuse returns `IDEMPOTENCY_CONFLICT`. Other errors include `SPLIT_EXISTS`, `SPLIT_CLOSED`, `INVITATION_REQUIRED`, `PAYMENT_ATTEMPT_CHANGED`, `INVALID_TRANSITION`, and `MOCK_PAYMENTS_DISABLED`. Payment simulation has no card fields or facility settlement.
-
 ### Flexible pricing
 
 | Method and path | Actor | Request / result |
@@ -221,7 +203,7 @@ Rule inputs are `label`, `weekday` (0–6, Monday first), `start_minute` (0–14
 | GET `/owner/analytics/`, `/owner/analytics/export/` | Approved owner. Optional `start`, `end`, `facility`. Inclusive Almaty dates, up to 92 days. Returns aggregated JSON or authorized CSV. |
 | GET `/admin/analytics/`, `/admin/analytics/export/` | Staff Admin. Same filters with platform-wide access. |
 | GET `/facilities/{id}/reviews/` | Public listing, optional `sort=newest\|highest\|lowest`, pagination, visible reviews, summary and rating distribution. |
-| GET `/reviews/?facility={id}` | Player's own eligible bookings and review summaries at the venue. Paginated. |
+| GET `/reviews/?facility={id}` | Player's own eligible bookings and review summaries at the venue. Eligible means confirmed and ended. Demo bookings count only while demo booking is on, and their reviews are marked `is_sample`. Paginated. |
 | POST `/reviews/` | Player. `booking_id`, integer `rating` 1–5, optional `text` up to 1,000 characters. 201 or 409 `REVIEW_EXISTS`. |
 | PATCH, DELETE `/reviews/{id}/` | Author. PATCH replaces rating and text. DELETE marks removed. Removed reviews are terminal. |
 | PUT `/reviews/{id}/reply/` | Approved owner of the venue. Visible review, `text` up to 1,000 characters. |
@@ -230,7 +212,7 @@ Rule inputs are `label`, `weekday` (0–6, Monday first), `start_minute` (0–14
 | PATCH `/notifications/{id}/`, POST `/notifications/read-all/` | Authenticated recipient only. PATCH takes `read` boolean. Bulk operation takes an empty object. |
 | GET, PUT `/notifications/preferences/` | Read available event kinds and replace own `disabled_kinds` list. |
 | GET `/admin/overview/`, `/admin/users/` | Staff Admin. Real platform counts and paginated user directory. User directory filters by `q`, `role` and `state=active\|suspended`. |
-| GET `/admin/records/{resource}/` | Staff Admin. Resources are owners, facilities, bookings, reviews, reports, match-payments, split-payments and audit. Supports pagination and applicable `q` and `state` filters. Reviews may also filter `target` by UUID. Split payment inspection caps each recent ledger preview at 20 events. |
+| GET `/admin/records/{resource}/` | Staff Admin. Resources are owners, facilities, bookings, reviews, reports, match-payments and audit. Supports pagination and applicable `q` and `state` filters. Reviews may also filter `target` by UUID. |
 | POST `/admin/users/{id}/state/` | Staff Admin. `active`, `confirmed: true` and `reason`. Admin targets return 403. |
 | POST `/admin/reviews/{id}/decision/` | Staff Admin. `state=VISIBLE\|HIDDEN\|REMOVED`, `confirmed: true` and `reason`. |
 | POST `/admin/reports/{id}/decision/` | Staff Admin. `state=RESOLVED\|DISMISSED`, `confirmed: true` and `reason`. |
@@ -243,7 +225,7 @@ Public facility review rows return a nullable `author` display name. A null valu
 
 Authenticated complaint submissions are limited to 12 new cases per account per 15-minute window across both facility and review targets. An existing open case still returns `200` on retry. Requests over the limit return `429 RATE_LIMITED` with `Retry-After`. The proxy can reject request payloads above 32 KiB with HTTP 413 before parsing. The production proxy also imposes an IP request budget.
 
-In production, mock settlement requires both isolated demo flags. A recognized split simulation receipt still returns `403 MOCK_PAYMENTS_DISABLED` after settlement is disabled. Mock histories and non-settlement transitions continue respecting their original permissions.
+In production, mock settlement requires both isolated demo flags. Mock histories and non-settlement transitions continue respecting their original permissions.
 
 ## In-platform booking and owner management
 

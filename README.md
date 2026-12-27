@@ -10,15 +10,30 @@ Oyna is an academic sports venue and community platform for Kazakhstan. Players 
 - **Find players and teams** with profiles, invitations, applications and explainable compatibility scores.
 - **Manage facilities** with schedules, flexible tariffs, analytics and CSV export.
 - **Review completed bookings** and track booking, payment and community activity in the notification center.
-- **Use the platform in English, Russian or Kazakh**, with light and dark themes.
+- **Use the platform in English, Russian or Kazakh**, on a dark interface.
 
 ## Demo booking mode
 
-Add `OYNA_DEMO_BOOKING=1` to your `.env` to open testing. Any user account can then book any published venue, including directory listings that no operator runs on Oyna. A booking holds the time for ten minutes, takes a simulated payment and is marked as a demo. No money moves and no venue operator confirms anything. Listings without a published price or hours use 10 000 ₸ per hour and 09:00–22:00. An approved owner's new fields and edits go live without a second review.
+Add `OYNA_DEMO_BOOKING=1` to your `.env` to open testing. Any user account can then book any published venue, including directory listings that no operator runs on Oyna. A booking holds the time for ten minutes, takes a simulated payment and is marked as a demo. No money moves and no venue operator confirms anything. A player can review a demo booking once its time has ended; the review is labeled as a demo review.
+
+The demo site also gives every venue published at startup 20 to 30 made-up reviews marked 3 to 5, shown as demo ones next to every rating. `python manage.py seed_demo_reviews` adds them at startup and is safe to repeat; player reviews are never touched. Set `OYNA_DEMO_REVIEWS=0` to remove them at the next start, or run it with `--delete` to remove them until then. Listings without a published price or hours use 10 000 ₸ per hour and 09:00–22:00. An approved owner's new fields and edits go live without a second review.
 
 With demo booking on, setting `OYNA_MANAGER_PASSWORD` creates `manager1@oyna.example`, `manager2@oyna.example` and `manager3@oyna.example` at startup and splits the directory venues between them. The password applies only when an account is first created.
 
 The mode is off by default locally and in CI, and on in `render.yaml`.
+
+## Email codes
+
+With `OYNA_MAIL_URL` and `OYNA_MAIL_KEY` set, a new account is created only after the six digit code sent to its email is entered, and a forgotten password can be reset the same way. Accounts that already exist are not affected. With neither set, registration is immediate and password reset is unavailable.
+
+Free Render services block SMTP, so mail goes through a Google Apps Script that sends from the Gmail account that deploys it.
+
+1. Create a project at [script.google.com](https://script.google.com) and paste [deployment/mail_script.gs](deployment/mail_script.gs).
+2. In Project Settings, add the script property `OYNA_MAIL_KEY` with a random string of at least 32 characters.
+3. Run `authorize` once, then deploy as a Web app: execute as **Me**, access **Anyone**.
+4. On Render, set `OYNA_MAIL_URL` to the web app URL (ending in `/exec`) and `OYNA_MAIL_KEY` to the same string.
+
+To try it locally, set `OYNA_DEV_MODE=1` and `OYNA_MAIL_CONSOLE=1`, then read the code in `docker compose logs backend`.
 
 ## Architecture
 
@@ -76,7 +91,7 @@ Run `qa exec -T backend python manage.py demo_matches --run`. The command prints
 
 ### Demonstrate Sprint 5
 
-Run `qa exec -T backend python manage.py seed_sprint5`. Open **Community → Teams → Demo City Rovers** and sign in as the synthetic captain to inspect compatibility recommendations. Use the links printed by the seed command to inspect the split-payment workflow as an invited payer and the effective tariff preview as an owner. The [Sprint 5 report](docs/reports/SPRINT_5_REPORT.md) documents the fixture.
+Run `qa exec -T backend python manage.py seed_sprint5`. Open **Community → Teams → Demo City Rovers** and sign in as the synthetic captain to inspect compatibility recommendations. Use the links printed by the seed command to inspect the effective tariff preview as an owner. The [Sprint 5 report](docs/reports/SPRINT_5_REPORT.md) documents the fixture.
 
 ## Final release verification
 

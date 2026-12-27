@@ -6,7 +6,7 @@ import { almatyToday, money } from '../../shared/almaty'
 import { Field } from '../../shared/Form'
 import { useResource } from '../../shared/useResource'
 import { gameFormats } from './types'
-import type { Lookup } from './types'
+import type { Sport } from './types'
 
 export const searchKeys = ['q', 'game_format', 'sport', 'listing', 'min_price_kzt', 'max_price_kzt', 'date', 'available', 'sort'] as const
 
@@ -16,7 +16,7 @@ export const phone = () => window.matchMedia('(max-width: 768px)').matches
 
 export function Search({ params, sports, expanded, setExpanded }: {
   params: URLSearchParams
-  sports: ReturnType<typeof useResource<Lookup[]>>
+  sports: ReturnType<typeof useResource<Sport[]>>
   expanded: boolean
   setExpanded: (value: boolean) => void
 }) {
@@ -29,7 +29,7 @@ export function Search({ params, sports, expanded, setExpanded }: {
   const [availability, setAvailability] = useState(params.get('available') ?? '')
   const [sport, setSport] = useState(params.get('sport') ?? '')
   // Formats such as 5v5 describe football pitches only.
-  const footballFormats = ['', 'football', 'futsal'].includes(sport)
+  const footballFormats = !sport || sports.result.status !== 'ready' || sports.result.data.some(item => item.slug === sport && item.has_formats)
   const activeCount = searchKeys.filter(key => key !== 'q' && params.get(key)).length
   const defaults = (name: string) => params.get(name) ?? ''
 

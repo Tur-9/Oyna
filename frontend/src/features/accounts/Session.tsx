@@ -11,8 +11,14 @@ export type User = {
   owner_status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVISION_REQUIRED' | null
   organizer_status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVISION_REQUIRED' | null
   can_book: boolean
+  /** False for an organizer or admin: no booking, matches or teams. */
+  can_play: boolean
+  /** Set when an account that can no longer book still has earlier records. */
+  has_history: boolean
   avatar_url: string
 }
+/** Accounts that use the player features. An owner plays like anyone else away from their own venue. */
+export const isPlayerRole = (role: Role | undefined) => role === 'PLAYER' || role === 'OWNER'
 export const roleLabels: Record<Role, string> = {
   PLAYER: 'Player', OWNER: 'Owner', ORGANIZER: 'Organizer', ADMIN: 'Admin',
 }

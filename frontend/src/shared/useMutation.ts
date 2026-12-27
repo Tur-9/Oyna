@@ -13,6 +13,7 @@ export function useMutation() {
     method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE'
     idempotent?: boolean
     notice?: string
+    failed?: (error: ApiError) => void
   } = {}): Promise<{ data: T } | undefined> {
     if (lock.current) return
     lock.current = true
@@ -33,6 +34,7 @@ export function useMutation() {
     } catch (failure) {
       if (!(failure instanceof ApiError)) throw failure
       setError(failure)
+      options.failed?.(failure)
     } finally {
       lock.current = false
       setBusy(false)

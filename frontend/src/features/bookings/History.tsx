@@ -7,10 +7,11 @@ import { money } from '../../shared/almaty'
 import { api, ApiError } from '../../shared/api'
 import { Feedback, LocationPin } from '../../shared/Feedback'
 import { useResource } from '../../shared/useResource'
-import { useSession } from '../accounts/Session'
+import { useSession, isPlayerRole } from '../accounts/Session'
 import { BookingPhoto, BookingSkeleton, BookingStatus, BookingTime, CancellationDeadline, periodLabels } from './BookingUI'
 import { DemoNotice } from './DemoNotice'
 import type { Booking, BookingPage, Period } from './types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 export function periodFrom(value: string | null): Period {
   return value === 'completed' || value === 'cancelled' ? value : 'upcoming'
@@ -32,7 +33,8 @@ export function BookingPagination({ params, result }: { params: URLSearchParams;
   </nav>
 }
 
-export function PlayerAccess({ children }: { children: ReactNode }) {
+/** `history` also lets in an account that can no longer book but has earlier records to see or cancel. */
+export function PlayerAccess({ children, history = false }: { children: ReactNode; history?: boolean }) {
   const { session, retry } = useSession()
   const location = useLocation()
   if (session.status === 'loading') return <BookingSkeleton label={t("Checking your session…")} />
@@ -40,10 +42,19 @@ export function PlayerAccess({ children }: { children: ReactNode }) {
     <p>{session.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search }} />
-  if (!session.user.can_book) return <Feedback page title={t("Player account required")} error>
+  if (!session.user.can_book && !(history && session.user.has_history)) return <Feedback page title={t("Player account required")} error>
+    <RoleNotice />
     <Link className="button button-outline" to="/profile">{t("My account")}</Link>
   </Feedback>
   return children
+}
+
+// Only players write reviews, and only once the booked time has ended.
+function ReviewLink({ booking }: { booking: Booking }) {
+  const { session } = useSession()
+  if (session.status !== 'authenticated' || !isPlayerRole(session.user.role) || booking.status !== 'CONFIRMED') return null
+  if (booking.period !== 'completed') return <p className="muted">{t("You can write a review once this time has ended.")}</p>
+  return <Link className="button button-primary" to={`/facilities/${booking.facility_id}/reviews`}>{t("Write a review")}</Link>
 }
 
 function BookingCard({ booking }: { booking: Booking }) {
@@ -57,17 +68,19 @@ function BookingCard({ booking }: { booking: Booking }) {
         {booking.is_demo && <span className="pill pill-pending">{t("DEMO")}</span>}
       </div>
       <h2>{booking.facility.name}</h2>
-      <p className="venue-address"><LocationPin /> <span>{booking.facility.city} · {booking.facility.address}</span></p>
+      <p className="venue-address"><LocationPin /> <span>{t(booking.facility.city)} · {booking.facility.address}</span></p>
       <p className="booking-card-time"><BookingTime slot={booking} year /> <span>{t("Almaty time")}</span></p>
     </div>
     <div className="booking-card-action">
       <strong>{money(booking.total_price_kzt)}</strong>
       <Link className="button button-outline" to={`/bookings/${booking.id}`}>{t("View reservation")}</Link>
+      {booking.period === 'completed' && <ReviewLink booking={booking} />}
     </div>
   </article>
 }
 
 function HistoryContent() {
+  const { session } = useSession()
   const [params] = useSearchParams()
   const period = periodFrom(params.get('period'))
   const query = new URLSearchParams({ period })
@@ -75,10 +88,11 @@ function HistoryContent() {
   const { result, retry } = useResource<BookingPage>(`/bookings/?${query}`)
   return <section className="booking-shell">
     <div className="booking-heading">
-      <div className="booking-history-link action-row"><Link className="text-link" to="/participations">{t("My matches")}</Link><Link className="text-link" to="/splits">{t("My booking splits")}</Link></div>
+      <div className="booking-history-link action-row"><Link className="text-link" to="/participations">{t("My matches")}</Link></div>
       <h1>{t("My bookings")}</h1>
       <p className="muted">{t("Review your private and group reservations.")}</p>
     </div>
+    <RoleNotice />
     <nav className="booking-tabs" aria-label={t("Booking history filters")}>
       {(Object.keys(periodLabels) as Period[]).map(item => <Link to={item === 'upcoming' ? '/bookings' : `?period=${item}`} key={item}
         aria-current={period === item ? 'page' : undefined}>{t(periodLabels[item])}</Link>)}
@@ -92,19 +106,16 @@ function HistoryContent() {
       <div className="booking-list">{result.data.results.map(booking => <BookingCard key={booking.id} booking={booking} />)}</div>
       <BookingPagination params={params} result={result.data} />
     </> : <Feedback title={tf("No {0} reservations", (language() === 'en' ? period : t(periodLabels[period])))}>
-      {period === 'upcoming' && <Link to="/facilities" className="button button-primary">{t("Find a venue")}</Link>}
+      {period === 'upcoming' && session.status === 'authenticated' && session.user.can_book && <Link to="/facilities" className="button button-primary">{t("Find a venue")}</Link>}
     </Feedback>)}
   </section>
 }
 
 export function BookingsPage() {
-  return <PlayerAccess><HistoryContent /></PlayerAccess>
+  return <PlayerAccess history><HistoryContent /></PlayerAccess>
 }
 
 function ReservationDetails({ initial, confirmed }: { initial: Booking; confirmed: boolean }) {
-  const { session } = useSession()
-  // Splits are a player feature, even though any account can hold a demo booking.
-  const isPlayer = session.status === 'authenticated' && session.user.role === 'PLAYER'
   const [booking, setBooking] = useState(initial)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<ApiError | null>(null)
@@ -150,7 +161,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
     <Link className="text-link back-link" to={booking.period === 'upcoming' ? '/bookings' : `/bookings?period=${booking.period}`}>{t("Back to my bookings")}</Link>
     <div className="booking-heading">
       {heading === 'Reservation confirmed' && <BookingSteps current={3} />}
-      <h1 tabIndex={-1} ref={successFocus}>{heading}</h1>
+      <h1 tabIndex={-1} ref={successFocus}>{t(heading)}</h1>
       {notice && notice !== 'Reservation confirmed.' && <p className="message" role="status">{t(notice)}</p>}
       {deadlinePassed && failure && <p className="message message-error" role="alert">{failure.message}</p>}
     </div>
@@ -165,7 +176,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
             {booking.is_demo && <span className="pill pill-pending">{t("DEMO")}</span>}
           </div>
           <h2>{booking.facility.name}</h2>
-          <p className="venue-address"><LocationPin /> <span>{booking.facility.city} · {booking.facility.address}</span></p>
+          <p className="venue-address"><LocationPin /> <span>{t(booking.facility.city)} · {booking.facility.address}</span></p>
           <dl className="booking-facts">
             <div><dt>{t("Date and time")}</dt><dd><BookingTime slot={booking} year /></dd></div>
             <div><dt>{t("Duration")}</dt><dd>{booking.duration_minutes} {t("minutes")}</dd></div>
@@ -180,6 +191,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
         {booking.period === 'upcoming' && booking.type === 'PRIVATE' && <p className="muted">
           {eligible && booking.cancel_until ? <>{t("Cancel until")} <CancellationDeadline timestamp={booking.cancel_until} />.</> : t("The two-hour cancellation deadline has passed.")}
         </p>}
+        <ReviewLink booking={booking} />
         {booking.cancelled_at && <p className="muted">{t("Cancelled on")} <CancellationDeadline timestamp={booking.cancelled_at} />.</p>}
         {eligible && <button type="button" className="button button-danger-outline" onClick={() => {
           setFailure(null)
@@ -187,7 +199,6 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
         }}>{t("Cancel reservation")}</button>}
         {booking.match_id && <><p className="muted">{t("Individual cancellation is unavailable for confirmed group bookings.")}</p>
           <Link className="button button-primary" to={`/matches/${booking.match_id}`}>{t("View match")}</Link></>}
-        {booking.split_payment_enabled && isPlayer && <Link className="button button-outline" to={`/bookings/${booking.id}/split`}>{t("Split payment")}</Link>}
         <Link className="button button-outline" to="/bookings">{t("My bookings")}</Link>
       </section>
     </div>
@@ -195,7 +206,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
       if (pending) event.preventDefault()
     }}>
       <h2 id={titleId}>{t("Cancel this reservation?")}</h2>
-      <p id={bodyId} className="muted">{t("Your time at")} {booking.facility.name} {t("will be released. The cancelled reservation will stay in your history. Paid mock shares will be refunded.")}</p>
+      <p id={bodyId} className="muted">{t("Your time at")} {booking.facility.name} {t("will be released. The cancelled reservation will stay in your history.")}</p>
       {failure && !deadlinePassed && <p className="message message-error" role="alert">{failure.message}</p>}
       <div className="action-row dialog-actions">
         <button type="button" className="button button-outline" autoFocus onClick={() => dialog.current?.close()} disabled={pending}>{t("Keep reservation")}</button>
@@ -218,5 +229,5 @@ function DetailContent({ id }: { id: string }) {
 
 export function BookingDetailsPage() {
   const { id } = useParams()
-  return <PlayerAccess>{id && <DetailContent key={id} id={id} />}</PlayerAccess>
+  return <PlayerAccess history>{id && <DetailContent key={id} id={id} />}</PlayerAccess>
 }

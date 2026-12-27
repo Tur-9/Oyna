@@ -112,3 +112,17 @@ class SplitEvent(models.Model):
                 name="split_one_settlement_event",
             ),
         ]
+
+
+class SplitCandidate(models.Model):
+    """A player who opened the organizer's link and agreed to be invited, with or without a public profile."""
+
+    booking = models.ForeignKey("bookings.Booking", on_delete=models.CASCADE, related_name="split_candidates")
+    player = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "pk")
+        constraints = [
+            models.UniqueConstraint(fields=["booking", "player"], name="split_candidate_once"),
+        ]

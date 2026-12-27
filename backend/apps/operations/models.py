@@ -23,6 +23,18 @@ class NoticeKind(models.TextChoices):
     ORGANIZER_DECIDED = "ORGANIZER_DECIDED", "Organizer approval decision"
     TOURNAMENT_REQUEST = "TOURNAMENT_REQUEST", "Tournament request"
     TOURNAMENT_CHANGED = "TOURNAMENT_CHANGED", "Tournament changed"
+    TOURNAMENT_TEAM = "TOURNAMENT_TEAM", "Team tournament entry"
+    PLAYER_GAME_JOINED = "PLAYER_GAME_JOINED", "Player joined your match"
+    PLAYER_GAME_REQUEST = "PLAYER_GAME_REQUEST", "Request to join your match"
+    PLAYER_GAME_LEFT = "PLAYER_GAME_LEFT", "Player left your match"
+    PLAYER_GAME_CONFIRMED = "PLAYER_GAME_CONFIRMED", "Your place is confirmed"
+    PLAYER_GAME_RESERVED = "PLAYER_GAME_RESERVED", "You are on the reserve list"
+    PLAYER_GAME_DECLINED = "PLAYER_GAME_DECLINED", "Your place was removed"
+    PLAYER_GAME_CANCELLED = "PLAYER_GAME_CANCELLED", "Player match cancelled"
+    ADMIN_REMOVED = "ADMIN_REMOVED", "Removed by an administrator"
+    FRIEND_REQUEST = "FRIEND_REQUEST", "Friend request"
+    FRIEND_ACCEPTED = "FRIEND_ACCEPTED", "Friend request accepted"
+    MATCH_INVITED = "MATCH_INVITED", "Invitation to a match"
 
 
 class Notification(models.Model):
@@ -137,3 +149,19 @@ class AuditEntry(models.Model):
     class Meta:
         ordering = ("-created_at", "-id")
         indexes = [models.Index(fields=["-created_at", "-id"], name="audit_recent")]
+
+
+class DemoReview(models.Model):
+    """A made-up review that fills the ratings of a demo site. It has no author account and no booking,
+    is always shown as a demo one, and seed_demo_reviews can remove every row."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    facility = models.ForeignKey("facilities.Facility", on_delete=models.CASCADE, related_name="demo_reviews")
+    rating = models.PositiveSmallIntegerField()
+    text = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(rating__range=(1, 5)), name="demo_review_rating_one_to_five"),
+        ]

@@ -1,13 +1,13 @@
 from datetime import timedelta
 from logging import getLogger
 
-from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils.timezone import now as business_now
 
 from apps.bookings.models import Booking
-from apps.bookings.services import player_lock, snapshot, venue_lock
+from apps.bookings.services import booker_lock, record_lock, snapshot, venue_lock
+from apps.community.friends import invitation, require_friend
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.models import ClaimKind, Facility, Slot, SlotClaim
 from apps.facilities.schedule import active_claims, overlaps, validate_interval
@@ -26,14 +26,13 @@ from .models import (
     CAPACITY,
     EventType,
     MatchStatus,
-    MockPayment,
     OpenMatch,
     Participation,
     ParticipationStatus,
     PaymentEvent,
     PaymentStatus,
 )
-from .representation import match_data, participation_data, payment_data
+from .representation import match_data, participation_data
 
 logger = getLogger(__name__)
 
@@ -78,8 +77,6 @@ def publish(owner_id, data, key):
     if not now < data["cutoff_at"] < slot.starts_at:
         raise DomainError(400, "INVALID_CUTOFF", "Choose a cutoff in the future and before kickoff.")
     total = data["total_price_kzt"]
-    if total <= 0 or total % CAPACITY:
-        raise DomainError(400, "INVALID_PRICE", "The total must be a positive multiple of 10 KZT.")
     if not slot.is_published or overlaps(active_claims(venue.pk), slot.starts_at, slot.ends_at).exists():
         raise slot_conflict("This time is no longer available for a match.")
     claim = SlotClaim(
@@ -92,20 +89,22 @@ def publish(owner_id, data, key):
         title=data.get("title") or f"5-a-side at {venue.name}"[:100],
         cutoff_at=data["cutoff_at"],
         total_price_kzt=total,
-        price_per_player_kzt=total // CAPACITY,
     )
     return remember(lookup, digest, match_data(match, now, owner_view=True), 201)
 
 
 @transaction.atomic
-def join(player_id, match_id, key):
-    lookup, digest = receipt(player_id, "join_match", key, {"match_id": match_id})
-    player_lock(player_id)
+def join(player_id, match_id, key, place=None):
+    payload = {"match_id": match_id} | ({"seat": place} if place else {})
+    lookup, digest = receipt(player_id, "join_match", key, payload)
+    booker_lock(player_id)
     if cached := replay(lookup, digest):
         return cached
     match = match_lock(match_id)
     now = business_now()
     require_open(match, now)
+    if match.owner_id == player_id:
+        raise DomainError(403, "OWN_VENUE", "You run this match and cannot take a place in it.")
     if not Facility.objects.public().filter(pk=match.claim.facility_id).exists():
         raise DomainError(404, "NOT_FOUND", "This match is unavailable.")
     active = match.participations.filter(released_at__isnull=True)
@@ -114,41 +113,66 @@ def join(player_id, match_id, key):
     used = set(active.values_list("seat", flat=True))
     seat = next((n for n in range(1, CAPACITY + 1) if n not in used), None)
     if seat is None:
-        raise DomainError(409, "CAPACITY_FULL", "All ten places are currently held.")
+        raise DomainError(409, "CAPACITY_FULL", "All ten places are taken.")
+    if place in used:
+        raise DomainError(409, "PLACE_TAKEN", "Somebody already stands there. Choose another place.")
+    seat = place or seat
     participant = Participation.objects.create(match=match, player_id=player_id, seat=seat)
-    MockPayment.objects.create(participation=participant, amount_kzt=match.price_per_player_kzt)
+    settle_locked(match, now)  # The tenth player confirms the match.
     return remember(lookup, digest, participation_data(participant, now), 201)
 
 
-def set_payment(payment, status, now, reason=""):
-    kinds = {
-        PaymentStatus.SUCCESS: NoticeKind.MOCK_SUCCESS,
-        PaymentStatus.FAILED: NoticeKind.MOCK_FAILED,
-        PaymentStatus.REFUNDED: NoticeKind.MOCK_REFUND,
-    }
-    part = payment.participation
-    notify(
-        [part.player_id],
-        kinds[status],
-        f"match-payment:{payment.pk}:{status}",
-        part.match.title,
-        "/participations",
-    )
-    payment.status = status
-    payment.failure_reason = reason
-    payment.settled_at = now
-    payment.save(update_fields=["status", "failure_reason", "settled_at"])
+@transaction.atomic
+def move(player_id, match_id, place):
+    booker_lock(player_id)
+    match = match_lock(match_id)
+    require_open(match, business_now())
+    active = match.participations.filter(released_at__isnull=True)
+    own = active.filter(player_id=player_id).first()
+    if own is None:
+        raise DomainError(404, "NOT_FOUND", "No participation was found for this account.")
+    if active.exclude(pk=own.pk).filter(seat=place).exists():
+        raise DomainError(409, "PLACE_TAKEN", "Somebody already stands there. Choose another place.")
+    own.seat = place
+    own.save(update_fields=["seat"])
 
 
-def refund(payment, now):
-    if payment.status != PaymentStatus.SUCCESS:
+@transaction.atomic
+def invite(player, match_id, friend_id):
+    booker_lock(player.pk)
+    match = match_lock(match_id)
+    require_open(match, business_now())
+    active = match.participations.filter(released_at__isnull=True)
+    if not active.filter(player_id=player.pk).exists():
+        raise DomainError(403, "FORBIDDEN", "Only players of this match can invite to it.")
+    if active.count() >= CAPACITY:
+        raise DomainError(409, "CAPACITY_FULL", "All ten places are taken.")
+    friend = require_friend(player.pk, friend_id)
+    if friend.pk == match.owner_id or active.filter(player_id=friend.pk).exists():
+        raise DomainError(409, "CANNOT_INVITE", "This player cannot be invited to this match.")
+    invitation(friend.pk, player.pk, match.pk, match.title, f"/matches/{match.pk}")
+
+
+def refund(participation, now):
+    """Places are free now; only a place bought before that has money to return."""
+    payment = getattr(participation, "payment", None)
+    if payment is None or payment.status != PaymentStatus.SUCCESS:
         return
     PaymentEvent.objects.get_or_create(
         payment=payment,
         event_type=EventType.REFUND,
         defaults={"event_key": f"refund:{payment.pk}", "amount_kzt": payment.amount_kzt},
     )
-    set_payment(payment, PaymentStatus.REFUNDED, now)
+    notify(
+        [participation.player_id],
+        NoticeKind.MOCK_REFUND,
+        f"match-payment:{payment.pk}:{PaymentStatus.REFUNDED}",
+        participation.match.title,
+        "/participations",
+    )
+    payment.status = PaymentStatus.REFUNDED
+    payment.settled_at = now
+    payment.save(update_fields=["status", "settled_at"])
 
 
 def release(participation, now):
@@ -161,7 +185,7 @@ def release(participation, now):
 @transaction.atomic
 def leave(player_id, match_id, key):
     lookup, digest = receipt(player_id, "leave_match", key, {"match_id": match_id})
-    player_lock(player_id)
+    record_lock(player_id)
     if cached := replay(lookup, digest):
         return cached
     match = match_lock(match_id)
@@ -171,7 +195,7 @@ def leave(player_id, match_id, key):
         raise DomainError(404, "NOT_FOUND", "No participation was found for this account.")
     require_open(match, now)
     release(participant, now)
-    refund(participant.payment, now)
+    refund(participant, now)
     return remember(lookup, digest, participation_data(participant, now), 200)
 
 
@@ -194,14 +218,16 @@ def settle_locked(match, now):
         return match.booking
     if match.status != MatchStatus.OPEN or now >= match.cutoff_at:
         return None
-    paid = match.participations.filter(status=ParticipationStatus.PAID, payment__status=PaymentStatus.SUCCESS)
-    if paid.count() != CAPACITY:
+    taken = match.participations.filter(released_at__isnull=True)
+    if taken.count() != CAPACITY:
         return None
     if not verified_hold(match):
         match.needs_review = True
         logger.warning("Open match %s has an invalid hold.", match.pk)
         match.save(update_fields=["needs_review"])
         return None
+    # A server still running the previous version may have held a place for payment during a deploy.
+    taken.filter(status=ParticipationStatus.PENDING_PAYMENT).update(status=ParticipationStatus.PAID)
     claim = match.claim
     booking = Booking.objects.create(
         claim=claim,
@@ -213,7 +239,7 @@ def settle_locked(match, now):
     claim.save(update_fields=["kind"])
     match.status = MatchStatus.CONFIRMED
     match.save(update_fields=["status"])
-    recipients = [*paid.values_list("player_id", flat=True), match.owner_id]
+    recipients = [*taken.values_list("player_id", flat=True), match.owner_id]
     notify(
         recipients,
         NoticeKind.MATCH_CONFIRMED,
@@ -243,11 +269,7 @@ def expire_locked(match, now):
         claim.save(update_fields=["released_at"])
     for participant in match.participations.select_related("payment", "match"):
         release(participant, now)
-        payment = participant.payment
-        if payment.status == PaymentStatus.PENDING:
-            set_payment(payment, PaymentStatus.FAILED, now, "EXPIRED")
-        else:
-            refund(payment, now)
+        refund(participant, now)
     match.status = MatchStatus.EXPIRED
     match.save(update_fields=["status", "needs_review"])
     recipients = [*match.participations.values_list("player_id", flat=True), match.owner_id]
@@ -261,63 +283,3 @@ def expire_locked(match, now):
 def expire_match(match_id, *, at=None):
     match = match_lock(match_id)
     return expire_locked(match, at if at is not None else business_now())
-
-
-@transaction.atomic
-def simulate(player_id, payment_id, data, key):
-    if not settings.MOCK_PAYMENTS:
-        raise DomainError(403, "MOCK_DISABLED", "Mock payment simulation is disabled.")
-    lookup, digest = receipt(player_id, "simulate_payment", key, {"payment_id": payment_id, **data})
-    player_lock(player_id)
-    ref = get_object_or_404(
-        MockPayment.objects.select_related("participation"), pk=payment_id, participation__player_id=player_id
-    )
-    if cached := replay(lookup, digest):
-        return cached
-    match = match_lock(ref.participation.match_id)
-    now = business_now()
-    existing = PaymentEvent.objects.filter(event_key=data["event_key"]).first()
-    if existing and (existing.payment_id != ref.pk or existing.event_type != data["outcome"]):
-        raise DomainError(
-            409, "IDEMPOTENCY_CONFLICT", "This event key was used for a different payment outcome."
-        )
-    if not existing:
-        expire_locked(match, now)
-    payment = MockPayment.objects.select_related("participation").get(pk=payment_id)
-    participant = payment.participation
-    participant.match = match
-    participant.payment = payment
-    if not existing:
-        outcome = data["outcome"]
-        late_success = (
-            outcome == EventType.SUCCESS
-            and participant.status == ParticipationStatus.RELEASED
-            and payment.status == PaymentStatus.FAILED
-            and payment.failure_reason == "EXPIRED"
-        )
-        if payment.status != PaymentStatus.PENDING and not late_success:
-            raise DomainError(409, "INVALID_TRANSITION", "This payment already has an outcome.")
-        event, created = PaymentEvent.objects.get_or_create(
-            event_key=data["event_key"],
-            defaults={"payment": payment, "event_type": outcome, "amount_kzt": payment.amount_kzt},
-        )
-        if not created and (event.payment_id != ref.pk or event.event_type != outcome):
-            raise DomainError(
-                409, "IDEMPOTENCY_CONFLICT", "This event key was used for a different payment outcome."
-            )
-        if outcome == EventType.FAILED:
-            release(participant, now)
-            set_payment(payment, PaymentStatus.FAILED, now, "SIMULATED")
-        else:
-            set_payment(payment, PaymentStatus.SUCCESS, now)
-            if (
-                participant.released_at is not None
-                or match.status != MatchStatus.OPEN
-                or now >= match.cutoff_at
-            ):
-                refund(payment, now)
-            else:
-                participant.status = ParticipationStatus.PAID
-                participant.save(update_fields=["status"])
-                settle_locked(match, now)
-    return remember(lookup, digest, payment_data(payment, now), 200)

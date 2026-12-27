@@ -10,8 +10,8 @@ from apps.accounts.models import Role, User
 from apps.facilities.models import Facility
 from apps.facilities.schedule import ALMATY, active_claims, local_today, overlaps
 from apps.facilities.scheduling_service import publish_slot
-from apps.matches.models import MatchStatus, OpenMatch, PaymentEvent, PaymentStatus
-from apps.matches.services import expire_match, join, publish, simulate
+from apps.matches.models import MatchStatus, OpenMatch
+from apps.matches.services import expire_match, join, publish
 
 
 class Command(BaseCommand):
@@ -21,12 +21,12 @@ class Command(BaseCommand):
         parser.add_argument(
             "--run",
             action="store_true",
-            help="Join and pay through services, then advance the incomplete fixture to its cutoff.",
+            help="Join through services, then advance the incomplete fixture to its cutoff.",
         )
         parser.add_argument(
             "--short-cutoff",
             action="store_true",
-            help="Prepare one partially paid match with a real cutoff 20 seconds away for scheduler verification.",
+            help="Prepare one partly filled match with a real cutoff 20 seconds away for scheduler verification.",
         )
 
     def handle(self, *args, run, short_cutoff, **options):
@@ -47,16 +47,7 @@ class Command(BaseCommand):
             raise CommandError("An approved Arena 01 sample venue is required. Run seed_demo first.")
         if short_cutoff:
             record = self.prepare(venue, "Scheduler demonstration", short_cutoff=True)
-            result, _ = join(players[0].pk, record.pk, f"demo-scheduler-join-{record.pk}")
-            simulate(
-                players[0].pk,
-                result["payment_id"],
-                {
-                    "outcome": "SUCCESS",
-                    "event_key": f"demo-scheduler-{result['payment_id']}",
-                },
-                f"demo-scheduler-pay-{record.pk}",
-            )
+            join(players[0].pk, record.pk, f"demo-scheduler-join-{record.pk}")
             self.stdout.write(str(record.pk))
             return
         for title, count in (("Demo · Ten-player kickoff", 10), ("Demo · Incomplete match", 8)):
@@ -65,29 +56,16 @@ class Command(BaseCommand):
             if not run:
                 continue
             for player in players[:count]:
-                result, _ = join(player.pk, match.pk, f"demo-join-{match.pk}")
-                simulate(
-                    player.pk,
-                    result["payment_id"],
-                    {"outcome": "SUCCESS", "event_key": f"demo-{result['payment_id']}"},
-                    f"demo-pay-{match.pk}",
-                )
+                join(player.pk, match.pk, f"demo-join-{match.pk}")
             if count < 10:
                 expire_match(match.pk, at=match.cutoff_at)
             match.refresh_from_db()
             if count == 10 and (match.status != MatchStatus.CONFIRMED or not hasattr(match, "booking")):
                 raise CommandError("The ten-player demonstration did not settle.")
             if count < 10:
-                refunds = PaymentEvent.objects.filter(
-                    payment__participation__match=match,
-                    payment__status=PaymentStatus.REFUNDED,
-                    event_type="REFUND",
-                ).count()
-                if match.status != MatchStatus.EXPIRED or refunds != count:
-                    raise CommandError(
-                        "The incomplete demonstration did not expire and refund all paid places."
-                    )
-                self.stdout.write(f"EXPIRED with {refunds} mock refunds and a released claim.")
+                if match.status != MatchStatus.EXPIRED:
+                    raise CommandError("The incomplete demonstration did not expire.")
+                self.stdout.write("EXPIRED with a released claim.")
             else:
                 self.stdout.write(f"CONFIRMED with group booking {match.booking.pk}.")
 

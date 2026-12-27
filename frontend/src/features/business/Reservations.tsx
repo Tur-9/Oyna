@@ -5,7 +5,7 @@ import { leaveSafely } from '../../app/unsaved'
 import { api, ApiError } from '../../shared/api'
 import { OpsDialog } from '../operations/Controls'
 import { ManualBookingForm } from './ManualBooking'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { money } from '../../shared/almaty'
 import { Feedback } from '../../shared/Feedback'
 import { Field, RequestError } from '../../shared/Form'
@@ -92,7 +92,7 @@ function OwnerReservationList() {
             <tbody>{result.data.results.map(booking => <tr key={booking.id}>
               <th scope="row">{booking.facility.name}</th>
               <td>{booking.type === 'MANUAL' ? booking.customer_name : booking.player_display_name ?? t("Group · 10 players")}
-                <small>{booking.type === 'MANUAL' ? t(booking.source === 'ONLINE' ? "Added by you: online" : "Added by you: offline") : booking.is_demo ? t("Online demo booking") : t("Online through Oyna")}</small>
+                <small>{booking.own_match ? booking.player_game_id ? <Link className="text-link" to={`/player-games/${booking.player_game_id}`}>{t("Your own match")}</Link> : t("Your own match") : booking.type === 'MANUAL' ? t(booking.source === 'ONLINE' ? "Added by you: online" : "Added by you: offline") : booking.is_demo ? t("Online demo booking") : t("Online through Oyna")}</small>
                 {booking.customer_phone && <small>{booking.customer_phone}</small>}{booking.comment && <small>{booking.comment}</small>}</td>
               <td><BookingTime slot={booking} /></td><td>{money(booking.total_price_kzt)}</td>
               <td><BookingStatus booking={booking} /></td>

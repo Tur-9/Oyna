@@ -17,7 +17,7 @@ from apps.bookings.tests import make_slot, reserve
 from apps.community.models import Profile
 from apps.facilities.models import Facility, VerificationStatus
 from apps.facilities.test_sprint_2 import client_for, mutate
-from apps.matches.models import PlayerSeat
+from apps.matches.models import PlayerGame, PlayerSeat
 from apps.payments.models import PaymentAttempt
 
 PATH = "/api/v1/me/player-games/"
@@ -54,8 +54,7 @@ class FootballGameTests(APITestCase):
         self.payload = {
             "slot_id": str(self.slot.pk), "title": "Isolated Kaysar football QA", "capacity": 2, "duration_minutes": 90,
             "expected_total_price_kzt": 6002, "game_format": "4x4", "field_type": "OUTDOOR",
-            "surface": "ARTIFICIAL_GRASS", "skill": "BEGINNER", "payment_method": "TRANSFER",
-            "automatic_split": True, "comment": "Local test only",
+            "surface": "ARTIFICIAL_GRASS", "skill": "BEGINNER", "comment": "Local test only",
         }
 
     def create(self, **changes):
@@ -80,14 +79,17 @@ class FootballGameTests(APITestCase):
         self.assertEqual(Booking.objects.count(), 1)
         self.assertEqual(game["facility_name"], "Kaysar Arena")
         self.assertEqual(game["duration_minutes"], 90)
-        self.assertEqual(game["payment_method"], "TRANSFER")
         self.assertEqual(game["state"], "OPEN")
-        self.assertEqual(game["field_cost_kzt"], game["player_price_kzt"] + game["host_share_kzt"])
+        self.assertEqual(game["field_cost_kzt"], 6002)
+        self.assertNotIn("player_price_kzt", game)
         self.assertEqual(reserve(client_for(self.players[0]), self.slot).status_code, 409)
 
     def test_invite_approval_reserve_promotion_removal_and_privacy(self):
-        game = self.create(invite_only=True, require_approval=True, reserve_capacity=1)
+        # Matches shared by link only were made before private matches had passwords. Their links still work.
+        game = self.create(require_approval=True, reserve_capacity=1)
         path = game_path(game)
+        PlayerGame.objects.update(invite_only=True)
+        game = self.actor.get(path).json()
         self.assertNotIn(game["id"], [row["id"] for row in self.client.get("/api/v1/player-games/").json()])
         self.assertEqual(self.client.get(path).status_code, 404)
         self.assertNotIn("invite_code", self.client.get(path + f'?invite={game["invite_code"]}').json())
@@ -117,7 +119,7 @@ class FootballGameTests(APITestCase):
         self.assertEqual(mutate(other, "post", path + "join/", {}).status_code, 409)
         self.assertEqual(mutate(self.actor, "post", path + "reopen/", {}).json()["state"], "OPEN")
         self.assertEqual(mutate(other, "post", path + "join/", {}).json()["seat_status"], "CONFIRMED")
-        self.assertEqual(mutate(self.actor, "patch", path, {"payment_method": "CASH"}).status_code, 409)
+        self.assertEqual(mutate(self.actor, "patch", path, {"player_price_kzt": 5}).status_code, 400)
 
     def test_participant_actions_and_private_roster_follow_server_state(self):
         game = self.create(reserve_capacity=1)
@@ -136,35 +138,19 @@ class FootballGameTests(APITestCase):
         self.assertEqual(mutate(first, "post", path + "leave/", {}).json()["join_action"], "RESERVE")
         self.assertEqual(second.get(path).json()["seat_status"], "CONFIRMED")
 
-    @override_settings(MOCK_PAYMENTS=False, DEMO_BOOKING=False)
-    def test_online_match_payment_is_rejected_without_creating_a_booking(self):
-        response = mutate(self.actor, "post", PATH, {**self.payload, "payment_method": "ONLINE"}, key="online")
-        self.assertEqual(response.status_code, 503)
-        self.assertFalse(Booking.objects.exists())
-
-    @override_settings(MOCK_PAYMENTS=True)
-    def test_online_places_are_paid_with_a_mock_payment_and_returned_on_leaving(self):
-        path = game_path(self.create(payment_method="ONLINE", reserve_capacity=0))
-        first = client_for(self.players[0])
-        price = first.get(path).json()["player_price_kzt"]
-        self.assertEqual(mutate(first, "post", path + "join/", {}).status_code, 402)
-        for body, code in (
-            ({"outcome": "success", "amount_kzt": price + 1}, "PRICE_CHANGED"),
-            ({"outcome": "failure", "amount_kzt": price}, "PAYMENT_FAILED"),
-        ):
-            self.assertEqual(mutate(first, "post", path + "join/", body).json()["error"]["code"], code)
-        self.assertFalse(PlayerSeat.objects.exists())
-        joined = mutate(first, "post", path + "join/", {"outcome": "success", "amount_kzt": price}).json()
-        self.assertEqual((joined["seat_status"], joined["seat_payment"], joined["seat_paid_kzt"]),
-                         ("CONFIRMED", "PAID", price))
-        changed = mutate(self.actor, "patch", path, {"payment_method": "CASH"})
-        self.assertEqual(changed.json()["error"]["code"], "PRICE_CHANGED")
-        mine = first.get(PATH).json()["participations"]
-        self.assertEqual([row["seat_payment"] for row in mine], ["PAID"])
-        left = mutate(first, "post", path + "leave/", {}).json()
-        self.assertEqual((left["seat_status"], left["seat_payment"]), ("LEFT", "REFUNDED"))
-        mine = first.get(PATH).json()["participations"]
-        self.assertEqual([row["seat_payment"] for row in mine], ["REFUNDED"])
+    def test_joining_is_free_and_an_earlier_paid_place_is_kept(self):
+        path = game_path(self.create(capacity=3))
+        first, second = client_for(self.players[0]), client_for(self.players[1])
+        # A match published with a price before places became free.
+        PlayerGame.objects.update(payment_method="ONLINE", player_price_kzt=2000)
+        joined = mutate(first, "post", path + "join/", {}).json()
+        self.assertEqual((joined["seat_status"], joined["seat_payment"]), ("CONFIRMED", None))
+        PlayerSeat.objects.create(
+            game=PlayerGame.objects.get(), player=self.players[1], paid_at=timezone.now(), paid_kzt=2000,
+        )
+        self.assertEqual(second.get(path).json()["seat_payment"], "PAID")
+        left = mutate(second, "post", path + "leave/", {}).json()
+        self.assertEqual((left["seat_payment"], left["seat_paid_kzt"]), ("REFUNDED", 2000))
 
     @override_settings(DEMO_BOOKING=True)
     def test_demo_publication_pays_for_the_field_with_a_mock_payment(self):
@@ -175,8 +161,8 @@ class FootballGameTests(APITestCase):
 
     @override_settings(DEMO_BOOKING=True)
     def test_refused_demo_publication_books_and_pays_nothing(self):
-        response = mutate(self.actor, "post", PATH, {**self.payload, "player_price_kzt": 10**6,
-                                                     "automatic_split": False}, key="refused")
+        response = mutate(self.actor, "post", PATH, {**self.payload, "signup_deadline": "2000-01-01T00:00:00Z"},
+                          key="refused")
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Booking.objects.exists())
         self.assertFalse(PaymentAttempt.objects.exists())
@@ -192,13 +178,6 @@ class FootballGameTests(APITestCase):
             self.assertEqual([row["id"] for row in rows], [game["id"]] * expected, query)
         self.assertEqual(self.client.get("/api/v1/player-games/", {"game_format": "2x2"}).status_code, 400)
         self.assertEqual(self.client.get("/api/v1/matches/", {"game_format": "4x4"}).json()["count"], 0)
-
-    @override_settings(MOCK_PAYMENTS=True)
-    def test_price_cannot_change_under_a_pending_request(self):
-        path = game_path(self.create(require_approval=True))
-        mutate(client_for(self.players[0]), "post", path + "join/", {})
-        changed = mutate(self.actor, "patch", path, {"payment_method": "ONLINE"})
-        self.assertEqual(changed.json()["error"]["code"], "PRICE_CHANGED")
 
     def test_lineup_names_only_published_profiles_and_the_viewer(self):
         path = game_path(self.create(capacity=3))

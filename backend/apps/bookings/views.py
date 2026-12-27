@@ -6,7 +6,8 @@ from rest_framework import serializers
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
-from apps.accounts.models import OwnerStatus, Role
+from apps.accounts.capabilities import PLAYER_ROLES
+from apps.accounts.models import OwnerStatus
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.facilities.management_api import OwnerOnly, parsed
@@ -17,12 +18,12 @@ from config.errors import DomainError
 
 from .models import Booking, BookingStatus
 from .representation import booking_data
-from .services import can_book, cancel, reserve
+from .services import can_book, cancel, has_records, reserve
 
 
 class PlayerOnly(BasePermission):
     def has_permission(self, request, view):
-        return request.user.is_authenticated and request.user.role == Role.PLAYER
+        return request.user.is_authenticated and request.user.role in PLAYER_ROLES
 
 
 class ReservationInput(StrictSerializer):
@@ -98,7 +99,19 @@ class BookerView(AccountView):
     permission_classes = [Booker]
 
 
-class PlayerBookings(BookerView):
+class RecordHolder(BasePermission):
+    """Who may look at and cancel their own bookings, including ones made before their role changed."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return user.is_authenticated and (can_book(user) or has_records(user))
+
+
+class RecordView(AccountView):
+    permission_classes = [RecordHolder]
+
+
+class PlayerBookings(RecordView):
     def post(self, request):
         if settings.DEMO_BOOKING:
             raise DomainError(409, "PAYMENT_REQUIRED", "Reserve through the demo checkout.")
@@ -109,16 +122,18 @@ class PlayerBookings(BookerView):
     def get(self, request):
         filters = parsed(HistoryQuery, request.query_params.dict())
         query = player_history(request.user.pk)
+        # An owner's own matches live in the business workspace: nothing was paid or agreed for the field.
+        query = query.exclude(Q(player_id=request.user.pk) & Q(claim__facility__owner_id=request.user.pk))
         return booking_list(request, query, filters)
 
 
-class PlayerBooking(BookerView):
+class PlayerBooking(RecordView):
     def get(self, request, pk):
         booking = get_object_or_404(player_history(request.user.pk), pk=pk)
         return Response(booking_data(booking, business_now()))
 
 
-class PlayerCancellation(BookerView):
+class PlayerCancellation(RecordView):
     def post(self, request, pk):
         parsed(CancellationInput, request.data)
         booking = get_object_or_404(player_history(request.user.pk), pk=pk)

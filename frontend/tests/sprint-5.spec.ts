@@ -163,77 +163,6 @@ test('R2-01 captain manages recruitment and recommendations; application, invita
   }
 })
 
-test('R2-03 private split shows equal shares, collects custom shares and refunds once on booking cancellation', async ({ page, browser, request }) => {
-  expect((await post(request, '/auth/login/', { email: ownerEmail, password: password() })).status()).toBe(200)
-  const day = shiftDay(almatyToday(), 31 + Math.floor(Math.random() * 20))
-  const slot = await addSlot(request, day, '15:00', '16:00')
-  await login(page, captainEmail)
-  const bookingResponse = await post(page.request, '/bookings/', { slot_id: slot.id, expected_total_price_kzt: slot.total_price_kzt })
-  expect(bookingResponse.status(), await bookingResponse.text()).toBe(201)
-  const booking = await bookingResponse.json() as { id: string; total_price_kzt: number }
-  await page.goto('/bookings/' + booking.id)
-  await page.getByRole('link', { name: 'Split payment', exact: true }).click()
-  await page.getByRole('button', { name: 'Add Demo Daniyar' }).click()
-  await expect(page.getByText(money(Math.ceil(booking.total_price_kzt / 2)), { exact: true }).first()).toBeVisible()
-  await page.getByLabel('Custom amounts').check()
-  await page.getByLabel('Demo Amina share (KZT)').fill('1')
-  await page.getByLabel('Demo Daniyar share (KZT)').fill('3321')
-  await expect(page.getByRole('button', { name: 'Review and send invitations' })).toBeDisabled()
-  await page.getByLabel('Demo Amina share (KZT)').fill(String(booking.total_price_kzt - 3321))
-  await page.setViewportSize({ width: 768, height: 1000 })
-  const name = page.locator('.split-config-row').getByRole('strong').filter({ hasText: /^Demo Daniyar$/ })
-  await expect.poll(() => name.evaluate(element => {
-    const text = document.createRange()
-    text.selectNodeContents(element)
-    return text.getClientRects().length
-  })).toBe(1)
-  await verifyWidths(page, 'split-config')
-  await page.getByRole('button', { name: 'Review and send invitations' }).click()
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Review allocation' })).toBeFocused()
-  await save(page, 'split-review-dialog')
-  await page.getByRole('dialog').getByRole('button', { name: 'Send invitations', exact: true }).click()
-  await expect(page.getByText('Split invitations sent.')).toBeVisible()
-  const splitPath = new URL(page.url()).pathname
-
-  const context = await browser.newContext()
-  const player = await context.newPage()
-  try {
-    await login(player, inviteeEmail)
-    await player.goto('/splits')
-    await player.goto(splitPath)
-    await expect(player.getByText('No real money will be charged.', { exact: false })).toBeVisible()
-    await player.getByRole('button', { name: 'Accept invitation' }).click()
-    await player.getByRole('button', { name: 'Start mock payment' }).click()
-    await expect(player.getByRole('button', { name: 'Simulate success' })).toBeVisible()
-    await save(player, 'split-mock-payment')
-    await player.getByRole('button', { name: 'Simulate failure' }).click()
-    await expect(player.getByText('Mock payment failed.', { exact: false })).toBeVisible()
-    await player.getByRole('button', { name: 'Start another attempt' }).click()
-    await player.getByRole('button', { name: 'Simulate success' }).click()
-    await expect(player.getByText('Mock payment recorded.')).toBeVisible()
-    await expect(player.getByRole('heading', { name: 'Payment history' })).toBeVisible()
-    await page.getByRole('button', { name: 'Refresh payment progress' }).click()
-    await expect(page.getByText('Paid', { exact: true }).last()).toBeVisible()
-    await save(page, 'split-progress', true)
-    const calendarPath = `/api/v1/facilities/${venue}/availability/?date=${day}`
-    const state = async () => (await (await request.get(calendarPath)).json()).slots.find((row: { id: string }) => row.id === slot.id).availability
-    expect(await state()).toBe('BOOKED')
-    await page.getByRole('link', { name: 'View reservation' }).click()
-    await page.getByRole('button', { name: 'Cancel reservation' }).click()
-    await page.getByRole('button', { name: 'Confirm cancellation' }).click()
-    await expect(page.getByText('Reservation cancelled.', { exact: false })).toBeVisible()
-    expect(await state()).toBe('AVAILABLE')
-    await player.getByRole('button', { name: 'Refresh payment progress' }).click()
-    await expect(player.getByText('Booking cancelled. Paid mock shares were refunded.')).toBeVisible()
-    await expect(player.getByRole('listitem').filter({ hasText: 'Refund' })).toHaveCount(1)
-    await player.getByRole('button', { name: 'Switch to dark theme' }).click()
-    await save(player, 'split-refunded-dark')
-    await axe(player)
-  } finally {
-    await context.close()
-  }
-})
-
 test('R2-04 owner configures a tariff and checkout requires explicit confirmation of the updated quote', async ({ page, browser }) => {
   await login(page, ownerEmail)
   const date = shiftDay(almatyToday(), 64 + Math.floor(Math.random() * 20))
@@ -287,7 +216,6 @@ test('Sprint 5 responsive Community and Pricing screens render and pass accessib
   await expect(page.getByRole('link', { name: 'View profile for Demo Daniyar' })).toBeVisible()
   await verifyWidths(page, 'community')
   await axe(page)
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
   await save(page, 'community-dark')
   await axe(page)
   await page.setViewportSize({ width: 390, height: 844 })
@@ -297,7 +225,6 @@ test('Sprint 5 responsive Community and Pricing screens render and pass accessib
   await page.getByRole('link', { name: 'Teams', exact: true }).click()
   await expect(page.getByRole('link', { name: 'View team Demo City Rovers' })).toBeVisible()
   await save(page, 'teams-dark')
-  await page.getByRole('button', { name: 'Switch to light theme' }).click()
   await login(page, ownerEmail)
   const owned = await (await page.request.get('/api/v1/owner/facilities/')).json() as { id: string }[]
   let demoVenue: string | null = null
@@ -314,7 +241,6 @@ test('Sprint 5 responsive Community and Pricing screens render and pass accessib
   await expect(page.getByRole('button', { name: /Demo evening peak/ })).toBeVisible()
   await verifyWidths(page, 'pricing')
   await axe(page)
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
   await save(page, 'pricing-dark', true)
   await axe(page)
   await page.setViewportSize({ width: 390, height: 844 })

@@ -25,7 +25,7 @@ WITH params AS (
            %(now)s::timestamptz AS observed
 ),
 venues AS (
-    SELECT id, name, is_sample FROM facilities_facility
+    SELECT id, name, is_sample, owner_id FROM facilities_facility
     WHERE (%(owner)s::uuid IS NULL OR owner_id = %(owner)s)
       AND (%(facility)s::uuid IS NULL OR id = %(facility)s)
 ),
@@ -38,6 +38,8 @@ booked AS (
     FROM bookings_booking b JOIN facilities_slotclaim c ON c.id = b.claim_id
     JOIN venues v ON v.id = c.facility_id CROSS JOIN params p
     WHERE c.starts_at >= p.since AND c.starts_at < p.until
+      -- An owner's own matches fill the field, which occupancy shows, but are not bookings or customers.
+      AND b.player_id IS DISTINCT FROM v.owner_id
 ),
 booking_totals AS (
     SELECT count(*) AS total, count(*) FILTER (WHERE status = 'CONFIRMED') AS confirmed,
@@ -82,13 +84,6 @@ ledger AS (
     JOIN matches_openmatch om ON om.id = r.match_id JOIN facilities_slotclaim c ON c.id = om.claim_id
     JOIN venues v ON v.id = c.facility_id CROSS JOIN params p
     WHERE e.created_at >= p.since AND e.created_at < p.until
-    UNION ALL
-    SELECT 'split', e.kind, s.amount_kzt
-    FROM splits_splitevent e JOIN splits_splitpayment m ON m.id = e.payment_id
-    JOIN splits_splitshare s ON s.id = m.share_id JOIN splits_splitgroup g ON g.id = s.group_id
-    JOIN bookings_booking b ON b.id = g.booking_id JOIN facilities_slotclaim c ON c.id = b.claim_id
-    JOIN venues v ON v.id = c.facility_id CROSS JOIN params p
-    WHERE e.happened_at >= p.since AND e.happened_at < p.until AND e.kind <> 'VOID'
 ),
 payment_totals AS (
     SELECT source, count(*) FILTER (WHERE kind = 'SUCCESS') AS success_events,
@@ -181,8 +176,10 @@ class RangeInput(StrictSerializer):
     facility = serializers.UUIDField(required=False)
 
     def validate(self, values):
-        end = values.get("end", local_today())
-        start = values.get("start", end - timedelta(days=min(29, end.toordinal() - 1)))
+        today = local_today()
+        # With no dates asked for, the report also covers the coming month, where new bookings are.
+        end = values.get("end", today if "start" in values else today + timedelta(days=30))
+        start = values.get("start", (today if "end" not in values else end) - timedelta(days=min(29, end.toordinal() - 1)))
         if start.year < 1900 or end.year == 9999 or start > end or (end - start).days >= 92:
             raise serializers.ValidationError({"end": ["Choose a date range of at most 92 days."]})
         return values | {"start": start, "end": end}

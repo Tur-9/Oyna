@@ -6,6 +6,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.middleware.csrf import get_token
+from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
@@ -15,11 +16,25 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.facilities.management.commands.seed_managers import EMAILS as MANAGER_EMAILS
-from config.errors import EmailExists, InvalidCredentials
+from apps.verification.serializers import parse_application
+from config.errors import DomainError, EmailExists, InvalidCredentials
 
-from .models import User
+from . import codes
+from .mail import mail_enabled
+from .models import CodePurpose, EmailCode, User
 from .security import demo_blocks_account, enforce_account_limit, enforce_auth_limit
-from .serializers import AccountInput, LoginSerializer, PasswordInput, RegistrationSerializer, UserSerializer
+from .serializers import (
+    AccountInput,
+    CodeInput,
+    CodeRequestInput,
+    LoginSerializer,
+    PasswordInput,
+    RegistrationSerializer,
+    ResendInput,
+    ResetInput,
+    UserSerializer,
+    create_account,
+)
 
 
 @contextmanager
@@ -83,9 +98,129 @@ class RegisterView(AnonymousAccountView):
         enforce_auth_limit(request, "register", 20)
         form = RegistrationSerializer(data=request.data)
         form.is_valid(raise_exception=True)
+        if mail_enabled():
+            email = form.validated_data["email"]
+            if User.objects.filter(email=email).exists():
+                raise EmailExists
+            row = codes.start(request, CodePurpose.REGISTER, email, form.pending())
+            return code_sent(row)
         with unique_email():
             user = form.save()
         return Response(UserSerializer(user).data, status=201)
+
+
+def code_sent(row):
+    return Response({"verification_id": str(row.pk), "email": row.email}, status=202)
+
+
+def check_codes_allowed():
+    if settings.ISOLATED_DEMO:
+        raise PermissionDenied("Registration is disabled in the public demonstration.")
+    if not mail_enabled():
+        raise DomainError(503, "MAIL_UNAVAILABLE", "Email codes are not set up on this site yet.")
+
+
+def create_verified_account(row):
+    data = dict(row.payload)
+    application = None
+    if "verification" in data:
+        application, _ = parse_application(data["role"], data.pop("verification"))
+    with unique_email():
+        return create_account(
+            email=data["email"], display_name=data["display_name"], role=data["role"],
+            password_hash=data["password"], application=application,
+        )
+
+
+class RegisterConfirmView(AnonymousAccountView):
+    def post(self, request):
+        check_codes_allowed()
+        enforce_auth_limit(request, "code", 100)
+        form = CodeInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        user = codes.redeem(
+            CodePurpose.REGISTER, form.validated_data["verification_id"],
+            form.validated_data["code"], create_verified_account,
+        )
+        return Response(UserSerializer(user).data, status=201)
+
+
+class RegisterResendView(AnonymousAccountView):
+    def post(self, request):
+        check_codes_allowed()
+        form = ResendInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        codes.resend(request, CodePurpose.REGISTER, form.validated_data["verification_id"], lambda row: True)
+        return Response(status=204)
+
+
+def reset_fingerprint(user):
+    # A code stops working once the password or the address changes.
+    return salted_hmac("oyna.password-reset", f"{user.pk}:{user.password}:{user.email}", algorithm="sha256").hexdigest()
+
+
+def reset_account(payload, *, lock=False):
+    """The account a reset request was made for, if it can still be reset."""
+    if "user" not in payload:
+        return None
+    users = User.objects.select_for_update(no_key=True) if lock else User.objects
+    user = users.filter(pk=payload["user"], is_active=True).first()
+    if user is None or not constant_time_compare(payload["fingerprint"], reset_fingerprint(user)):
+        return None
+    return user
+
+
+class PasswordResetView(AnonymousAccountView):
+    def post(self, request):
+        check_codes_allowed()
+        form = CodeRequestInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        email = form.validated_data["email"]
+        user = User.objects.filter(email=email, is_active=True).first()
+        payload = {"user": str(user.pk), "fingerprint": reset_fingerprint(user)} if user else {}
+        # The demo managers' addresses receive no mail.
+        deliverable = user is not None and email not in MANAGER_EMAILS
+        row = codes.start(request, CodePurpose.RESET, email, payload, recipient_exists=deliverable)
+        return code_sent(row)
+
+
+class PasswordResetResendView(AnonymousAccountView):
+    def post(self, request):
+        check_codes_allowed()
+        form = ResendInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        codes.resend(
+            request, CodePurpose.RESET, form.validated_data["verification_id"],
+            lambda row: reset_account(row.payload) is not None,
+        )
+        return Response(status=204)
+
+
+class PasswordResetConfirmView(AnonymousAccountView):
+    def post(self, request):
+        check_codes_allowed()
+        enforce_auth_limit(request, "code", 100)
+        form = ResetInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        password = form.validated_data["new_password"]
+
+        def change_password(row):
+            user = reset_account(row.payload, lock=True)
+            if user is None:
+                raise codes.invalid_code()
+            try:
+                validate_password(password, user)
+            except DjangoValidationError as exc:
+                raise ValidationError({"new_password": exc.messages}) from exc
+            # The new hash also signs out every session opened with the old password.
+            user.set_password(password)
+            user.save(update_fields=["password"])
+            EmailCode.objects.filter(purpose=CodePurpose.RESET, email=row.email).exclude(pk=row.pk).delete()
+
+        codes.redeem(
+            CodePurpose.RESET, form.validated_data["verification_id"], form.validated_data["code"], change_password
+        )
+        return Response(status=204)
 
 
 class LoginView(AnonymousAccountView):

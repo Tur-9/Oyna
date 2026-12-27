@@ -1,4 +1,5 @@
 import os
+import sys
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
@@ -113,11 +114,20 @@ MOCK_PAYMENTS = os.environ.get("OYNA_MOCK_PAYMENTS") == "1"
 # Open testing mode: any account can book with a simulated payment. No money moves and no
 # venue operator confirms anything.
 DEMO_BOOKING = os.environ.get("OYNA_DEMO_BOOKING") == "1"
+# Labeled made-up reviews on the demo site. Set to 0 to remove them at the next start.
+DEMO_REVIEWS = os.environ.get("OYNA_DEMO_REVIEWS", "1") == "1"
 # Creates the accounts that run directory venues. Empty means none are created.
 MANAGER_PASSWORD = os.environ.get("OYNA_MANAGER_PASSWORD", "")
 DEMO_HOURLY_PRICE_KZT = 10000
 DEMO_HOLD_MINUTES = 10
 BOOKING_HORIZON_DAYS = 60
+# Six digit codes for registration and password reset. See deployment/mail_script.gs.
+# With neither set, accounts are created at once and passwords cannot be reset by email.
+MAIL_URL = os.environ.get("OYNA_MAIL_URL", "").strip()
+MAIL_KEY = os.environ.get("OYNA_MAIL_KEY", "").strip()
+# Development only: codes are written to the server log instead of being sent.
+# The test suite registers accounts directly, so a developer's .env must not change that.
+MAIL_CONSOLE = DEV_MODE and os.environ.get("OYNA_MAIL_CONSOLE") == "1" and sys.argv[1:2] != ["test"]
 HALYK_SANDBOX = os.environ.get("OYNA_HALYK_SANDBOX") == "1"
 HALYK_CHECKOUT_MODE = os.environ.get("OYNA_HALYK_CHECKOUT_MODE", "INVOICE")
 HALYK_CLIENT_ID = os.environ.get("HALYK_CLIENT_ID", "")

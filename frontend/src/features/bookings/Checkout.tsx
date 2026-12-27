@@ -13,6 +13,7 @@ import { useOwnVenue } from '../facilities/useOwnVenue'
 import type { Calendar, Detail, Slot } from '../facilities/types'
 import { BookingPhoto, BookingSkeleton, BookingTime } from './BookingUI'
 import type { Booking } from './types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 function Review({ venue, slot, count, back, refresh, loading }: { venue: Detail; slot: Slot | undefined; count: number; back: string; refresh: () => void; loading: boolean }) {
   const { session } = useSession()
@@ -103,7 +104,8 @@ function Review({ venue, slot, count, back, refresh, loading }: { venue: Detail;
             {t("Pay in the Halyk sandbox")}
           </button>}
       </>}
-      {session.status === 'authenticated' && !session.user.can_book && <p className="message">{t("A Player account is required to reserve a venue.")}</p>}
+      <RoleNotice />
+      {session.status === 'authenticated' && session.user.can_play && !session.user.can_book && <p className="message">{t("A Player account is required to reserve a venue.")}</p>}
       {session.status === 'loading' && <p role="status" className="muted">{t("Checking your session…")}</p>}
       {session.status === 'error' && <Link to="/login" state={{ returnTo }} className="button button-outline">{t("Open sign-in")}</Link>}
       <Link className="text-link checkout-back" to={back}>{t("Choose another time")}</Link>

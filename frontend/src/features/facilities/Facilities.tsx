@@ -1,4 +1,4 @@
-import { counted, t, tf } from '../../shared/i18n'
+import { counted, numberLocale, t, tf } from '../../shared/i18n'
 import { HomeCommunity } from '../community/HomeCommunity'
 import { MatchPreview } from '../matches/Discovery'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
@@ -10,7 +10,7 @@ import { useResource } from '../../shared/useResource'
 import { HomeHero } from './HomeHero'
 import { QuickStart } from './QuickStart'
 import { extraKeys, phone, Search, searchKeys } from './Search'
-import type { Facility, Lookup, Page } from './types'
+import type { Facility, Page, Sport } from './types'
 
 import { Arrow } from '../../shared/Arrow'
 import { PitchLine, Reveal } from '../../shared/motion'
@@ -24,6 +24,18 @@ export function VenueRate({ venue }: { venue: Facility }) {
     {venue.hourly_price_kzt === null
       ? <span>{t("Ask the venue for prices")}</span>
       : <>{money(venue.hourly_price_kzt)} <span>{t("base / hour")}</span></>}
+  </p>
+}
+
+export function VenueRating({ venue }: { venue: Facility }) {
+  // A catalog page cached before ratings existed has none.
+  if (!venue.rating) return null
+  const { average, count, demo } = venue.rating
+  if (average === null) return <p className="venue-rating muted">{t("No reviews yet")}</p>
+  return <p className="venue-rating">
+    <strong>★ {new Intl.NumberFormat(numberLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(average)}</strong>
+    <span className="muted">{counted(count, 'review', 'reviews')}</span>
+    {demo && <span className="pill pill-pending">{t("DEMO")}</span>}
   </p>
 }
 
@@ -43,6 +55,7 @@ function FacilityCard({ venue, date, priority, catalogBack, featured = false }: 
           <Link className="round-link" to={to} state={{ catalogBack }} aria-label={tf(football ? "View pitch: {0}" : "View venue: {0}", venue.name)}><Arrow /></Link>
         </div>
         <VenueRate venue={venue} />
+        <VenueRating venue={venue} />
         <p className="venue-address"><LocationPin /> <span>{t(venue.city.name)} · {venue.address}</span></p>
         <p className="venue-meta"><span>{venue.sports.map(sport => t(sport.name)).join(' · ')}</span>
           {venue.is_sample && <span className="sample-tag">{t("Sample venue")}</span>}</p>
@@ -119,7 +132,7 @@ function VenueList({ params, featured = false }: { params: URLSearchParams; feat
 
 export function CatalogPage() {
   const [params] = useSearchParams()
-  const sports = useResource<Lookup[]>('/sports/?listed=true')
+  const sports = useResource<Sport[]>('/sports/?listed=true')
   const location = useLocation()
   const results = useRef<HTMLElement>(null)
   const mapView = params.get('view') === 'map'
@@ -202,7 +215,7 @@ export function HomePage({ showOwnerCta }: { showOwnerCta: boolean }) {
   )
 }
 
-function SportChips({ params, sports }: { params: URLSearchParams; sports: ReturnType<typeof useResource<Lookup[]>> }) {
+function SportChips({ params, sports }: { params: URLSearchParams; sports: ReturnType<typeof useResource<Sport[]>> }) {
   if (sports.result.status === 'error') return null
   // Keeps its height while loading, so the search below does not jump.
   if (sports.result.status === 'loading') return <div className="chips chips-loading" aria-hidden="true" />
@@ -212,7 +225,7 @@ function SportChips({ params, sports }: { params: URLSearchParams; sports: Retur
     query.delete('page')
     if (sport) query.set('sport', sport)
     else query.delete('sport')
-    if (!['', 'football', 'futsal'].includes(sport)) query.delete('game_format')
+    if (sport && sports.result.status === 'ready' && !sports.result.data.some(item => 'has_formats' in item && item.slug === sport && item.has_formats)) query.delete('game_format')
     return query.size ? `/facilities?${query}` : '/facilities'
   }
   return <nav className="chips" aria-label={t('Browse sports')}>

@@ -140,7 +140,9 @@ def totals(queryset):
 def statistics(owner_id):
     now = timezone.now()
     venues = list(Facility.objects.filter(owner_id=owner_id).order_by("name", "pk"))
-    bookings = Booking.objects.filter(claim__facility__owner_id=owner_id)
+    # The owner's own matches took the time but nothing was paid for the field, so they are counted apart.
+    every = Booking.objects.filter(claim__facility__owner_id=owner_id)
+    bookings = every.exclude(player_id=owner_id)
     confirmed = Q(status=BookingStatus.CONFIRMED)
     counts = {
         "upcoming": Count("pk", filter=confirmed & Q(claim__ends_at__gt=now)),
@@ -172,6 +174,7 @@ def statistics(owner_id):
         "manual_offline": totals(manual.filter(source=BookingSource.OFFLINE)),
         # Simulated checkouts. None of this is income.
         "demo": totals(kept.filter(is_demo=True)),
+        "own_matches": every.filter(confirmed, player_id=owner_id).count(),
         "facilities": [
             {"id": str(venue.pk), "name": venue.name, **row(per_venue.get(venue.pk))} for venue in venues
         ],

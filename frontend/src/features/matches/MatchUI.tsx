@@ -1,16 +1,16 @@
 import { counted, language, t, tf } from '../../shared/i18n'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { almatyDate, displayDay, localTime, money } from '../../shared/almaty'
+import { almatyDate, displayDay, localTime } from '../../shared/almaty'
 import { Arrow } from '../../shared/Arrow'
 import { BookingTime } from '../bookings/BookingUI'
 import type { Match, MatchStatus, ParticipationStatus, PaymentStatus, ResultPage } from './types'
 
 export const participationLabels: Record<ParticipationStatus, string> = {
-  PENDING_PAYMENT: 'Payment pending', PAID: 'Paid', RELEASED: 'Released',
+  PENDING_PAYMENT: 'Joined', PAID: 'Joined', RELEASED: 'Released',
 }
 export const paymentLabels: Record<PaymentStatus, string> = {
-  PENDING: 'Pending', SUCCESS: 'Successful', FAILED: 'Failed', REFUNDED: 'Refunded',
+  SUCCESS: 'Successful', REFUNDED: 'Refunded',
 }
 
 export function SandboxNotice() {
@@ -51,10 +51,10 @@ export function Countdown({ cutoff, now }: { cutoff: string; now: number }) {
 }
 
 export function MatchPlaces({ match }: { match: Match }) {
-  return <div className="match-places" role="img" aria-label={tf("{0} paid, {1} held, capacity {2}", match.paid_count, match.held_count, match.capacity)}>
+  return <div className="match-places" role="img" aria-label={tf("{0} of {1} players", match.player_count, match.capacity)}>
     {Array.from({ length: match.capacity }, (_, index) => {
-      const kind = index < match.paid_count ? 'paid' : index < match.held_count ? 'held' : 'free'
-      return <span key={index} className={`match-place place-${kind}`} aria-hidden="true">{kind === 'paid' ? '✓' : kind === 'held' ? '…' : '+'}</span>
+      const taken = index < match.player_count
+      return <span key={index} className={`match-place place-${taken ? 'paid' : 'free'}`} aria-hidden="true">{taken ? '✓' : '+'}</span>
     })}
   </div>
 }
@@ -62,7 +62,7 @@ export function MatchPlaces({ match }: { match: Match }) {
 /** Ten places as two fives, the way the teams will stand on the pitch. */
 export function Lineup({ match }: { match: Match }) {
   return <span className="lineup" aria-hidden="true">{Array.from({ length: match.capacity }, (_, index) =>
-    <i key={index} className={index < match.paid_count ? 'place-paid' : index < match.held_count ? 'place-held' : 'place-free'} />)}</span>
+    <i key={index} className={index < match.player_count ? 'place-paid' : 'place-free'} />)}</span>
 }
 
 export function MatchCard({ match }: { match: Match }) {
@@ -76,9 +76,9 @@ export function MatchCard({ match }: { match: Match }) {
     </div>
     <div className="match-card-places">
       <MatchPlaces match={match} />
-      <div className="match-card-line text-sm"><span className="muted">{match.paid_count}{t("/10 paid ·")} {match.held_count}{t("/10 held")}</span><strong>{counted(match.remaining_places, 'places left', 'places left')}</strong></div>
+      <div className="match-card-line text-sm"><span className="muted">{tf("{0} of {1} players", match.player_count, match.capacity)}</span><strong>{counted(match.remaining_places, 'places left', 'places left')}</strong></div>
     </div>
-    <div className="match-card-price"><span><strong>{money(match.price_per_player_kzt)}</strong> <small className="muted">{t("/ player")}</small></span>
+    <div className="match-card-price"><span><strong>{t("Free")}</strong></span>
       <Link className="button button-forest" to={`/matches/${match.id}`} aria-label={tf("View match: {0}", match.title)}>{t("View match")}<Arrow /></Link>
     </div>
   </article>

@@ -1,12 +1,15 @@
 from django.urls import path
 
-from . import views
+from . import friends, views
 from .models import RequestKind
 
 urlpatterns = [
     path("community/players/", views.Players.as_view()),
     path("community/players/me/", views.OwnProfile.as_view()),
     path("community/players/<uuid:pk>/", views.PublicProfile.as_view()),
+    path("community/players/<uuid:pk>/friend/", friends.PlayerFriendship.as_view()),
+    path("community/friends/", friends.FriendList.as_view()),
+    path("community/friends/<uuid:pk>/<str:action>/", friends.FriendshipAction.as_view()),
     path("community/teams/", views.Teams.as_view()),
     path("community/teams/create/", views.CreateTeam.as_view()),
     path("community/teams/<uuid:pk>/", views.TeamDetail.as_view()),

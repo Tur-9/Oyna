@@ -3,6 +3,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils.timezone import now as business_now
 
+from apps.accounts.capabilities import PLAYER_ROLES, can_book, require_play
 from apps.accounts.models import Role, User
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.models import ClaimKind, Facility, Slot, SlotClaim
@@ -20,21 +21,45 @@ from .representation import CANCELLATION_WINDOW, booking_data
 
 def player_lock(player_id):
     player = User.objects.select_for_update(no_key=True).get(pk=player_id)
-    if not player.is_active or player.role != Role.PLAYER:
+    if not player.is_active or player.role not in PLAYER_ROLES:
         raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
 
 
-def can_book(user):
-    """Demo mode opens booking to every user account. Otherwise it stays with players."""
-    if settings.DEMO_BOOKING:
-        return user.role != Role.ADMIN
-    return user.role == Role.PLAYER
+def has_records(user):
+    """Whether the account already booked or joined something it may still need to see or cancel."""
+    from apps.community.models import Membership, MembershipRequest
+    from apps.matches.models import Participation, PlayerSeat
+    from apps.payments.models import DemoCheckout, Payment
+    from apps.tournaments.models import Entry
+
+    models = (
+        Booking, DemoCheckout, Payment, Participation, PlayerSeat, Membership, MembershipRequest, Entry,
+    )
+    return any(model.objects.filter(player_id=user.pk).exists() for model in models)
 
 
 def booker_lock(user_id):
+    """Lock an account that is about to book or pay for something new."""
     user = User.objects.select_for_update(no_key=True).get(pk=user_id)
+    if user.is_active:
+        require_play(user)
     if not user.is_active or not can_book(user):
         raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
+
+
+def record_lock(user_id):
+    """Lock an account that is cancelling something of its own, which its role does not take away."""
+    user = User.objects.select_for_update(no_key=True).get(pk=user_id)
+    if not user.is_active or not (can_book(user) or has_records(user)):
+        raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
+
+
+def participant_lock(user_id):
+    """Serialize what a player or a venue owner does with matches. The caller decides what is allowed."""
+    user = User.objects.select_for_update(no_key=True).get(pk=user_id)
+    if not user.is_active or user.role == Role.ADMIN:
+        raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
+    return user
 
 
 def venue_lock(facility_id):
@@ -58,10 +83,13 @@ def snapshot(venue):
     }
 
 
-def reservable_slot(player_id, data, now):
+def reservable_slot(player_id, data, now, *, own=False):
+    """The slot someone may take. `own` is the owner opening a match on their field, the one way onto it."""
     reference = get_object_or_404(Slot.objects.only("facility_id"), pk=data["slot_id"])
     venue = venue_lock(reference.facility_id)
-    if venue.owner_id == player_id:
+    if own and venue.owner_id != player_id:
+        raise DomainError(404, "NOT_FOUND", "This facility is not available.")
+    if not own and venue.owner_id == player_id:
         raise DomainError(
             403, "OWN_VENUE", "You cannot book your own venue. Add an offline booking in your workspace."
         )
@@ -133,8 +161,9 @@ def reserve(player_id, data, key):
 
 def release_booking(booking, claim, now):
     """Cancel a locked, confirmed booking and free its time. The record stays as history."""
+    from apps.matches import notices
+    from apps.matches.models import PlayerGame
     from apps.payments.models import DemoCheckout, DemoState, Payment, PaymentState
-    from apps.splits.services import close_for_cancellation
 
     claim.released_at = now
     claim.save(update_fields=["released_at"])
@@ -145,7 +174,10 @@ def release_booking(booking, claim, now):
         state=PaymentState.REFUND_PENDING, checked_at=None,
     )
     DemoCheckout.objects.filter(booking=booking, state=DemoState.PAID).update(state=DemoState.REFUNDED)
-    close_for_cancellation(booking, now)
+    # A player match on this reservation ends with it. A match cancelled itself has already said so.
+    game = PlayerGame.objects.filter(booking=booking, cancelled_at__isnull=True).first()
+    if game:
+        notices.cancelled(game)
     notify(
         [booking.player_id],
         NoticeKind.BOOKING_CANCELLED,
@@ -159,7 +191,7 @@ def release_booking(booking, claim, now):
 def cancel(player_id, booking_id, key):
     lookup = {"actor_id": player_id, "operation": "cancel_private_booking", "key": request_key(key)}
     digest = fingerprint({"booking_id": booking_id})
-    booker_lock(player_id)
+    record_lock(player_id)
     ref = get_object_or_404(Booking.objects.select_related("claim"), pk=booking_id, player_id=player_id)
     if cached := replay(lookup, digest):
         return cached

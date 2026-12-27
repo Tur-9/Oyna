@@ -1,11 +1,11 @@
 import { CommunityPage } from '../features/community/Discovery'
 import { DiscoveryPage } from '../features/matches/Discovery'
 import { MatchDetailPage } from '../features/matches/MatchDetail'
-import { ParticipationPage, PaymentPage } from '../features/matches/Payments'
+import { ParticipationPage } from '../features/matches/Payments'
 import { Component, Suspense, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AuthPage, ProfilePage } from '../features/accounts/AccountPages'
+import { AuthPage, PasswordResetPage, ProfilePage } from '../features/accounts/AccountPages'
 import { roleLabels, useSession } from '../features/accounts/Session'
 import { CheckoutPage } from '../features/bookings/Checkout'
 import { FacilityDetailPage } from '../features/facilities/FacilityDetail'
@@ -40,38 +40,15 @@ const OwnerTournamentsPage = lazyPage(() => import('../features/tournaments/Tour
 const DemoCheckoutPage = lazyPage(() => import('../features/bookings/DemoCheckout').then(module => module.DemoCheckoutPage))
 const HalykPaymentPage = lazyPage(() => import('../features/bookings/HalykPayment').then(module => module.default))
 const PricingPage = lazyPage(() => import('../features/pricing/Pricing').then(module => module.PricingPage))
-const ConfigureSplitPage = lazyPage(() => import('../features/splits/Splits').then(module => module.ConfigureSplitPage))
-const SplitDetailPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitDetailPage))
-const SplitsPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitsPage))
+const OwnerMatchPage = lazyPage(() => import('../features/business/OwnerMatch').then(module => module.OwnerMatchPage))
 const PlayerProfilePage = lazyPage(() => import('../features/community/Details').then(module => module.PlayerProfilePage))
 const TeamDetailsPage = lazyPage(() => import('../features/community/Details').then(module => module.TeamDetailsPage))
 const TeamRequestsPage = lazyPage(() => import('../features/community/Details').then(module => module.TeamRequestsPage))
+const FriendsPage = lazyPage(() => import('../features/community/Friends').then(module => module.FriendsPage))
 const ProfileEditorPage = lazyPage(() => import('../features/community/Edit').then(module => module.ProfileEditorPage))
 const TeamEditorPage = lazyPage(() => import('../features/community/Edit').then(module => module.TeamEditorPage))
 const NotificationsPage = lazyPage(() => import('../features/operations/Notifications').then(module => module.NotificationsPage))
 
-
-type Theme = 'light' | 'dark'
-
-function initialTheme(): Theme {
-  try {
-    const saved = localStorage.getItem('oyna-theme')
-    if (saved === 'light' || saved === 'dark') return saved
-  } catch {
-    // The toggle remains available when browser storage is blocked.
-  }
-  return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
-function ThemeIcon({ theme }: { theme: Theme }) {
-  return (
-    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-      {theme === 'light'
-        ? <path d="M20.8 14a9 9 0 0 1-10.7-10.7A9 9 0 1 0 20.8 14Z" />
-        : <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" /></>}
-    </svg>
-  )
-}
 
 const navIcons = {
   home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
@@ -97,6 +74,7 @@ const titles: Record<string, string> = {
   '/facilities': 'Sports venues',
   '/register': 'Create your account',
   '/login': 'Sign in',
+  '/reset-password': 'Reset your password',
   '/profile': 'My account',
   '/verification': 'Verification',
   '/admin/verification': 'Verification requests',
@@ -115,7 +93,7 @@ const titles: Record<string, string> = {
   '/community/teams/new': 'Create a team',
   '/community/profile': 'My player profile',
   '/community/requests': 'Invitations and applications',
-  '/splits': 'My booking splits',
+  '/community/friends': 'Friends',
   '/owner/pricing': 'Facility pricing',
   '/owner/matches': 'Open match management',
   '/participations': 'My matches',
@@ -128,25 +106,25 @@ const titles: Record<string, string> = {
   '/admin/reports': 'Complaints and reports',
   '/admin/bookings': 'Booking inspection',
   '/admin/match-payments': 'Match mock payments',
-  '/admin/split-payments': 'Split mock payments',
   '/admin/audit': 'Audit log',
+  '/admin/player-matches': 'Player matches',
+  '/admin/tournaments': 'Tournament moderation',
+  '/admin/teams': 'Team moderation',
   '/admin/owners': 'Owner verification',
   '/admin/facilities': 'Facility verification',
 }
 
 const routeTitles: [RegExp, string][] = [
+  [/^\/owner\/facilities\/[^/]+\/match$/, 'Open a match'],
   [/^\/community\/players\/[^/]+$/, 'Player profile'],
   [/^\/community\/teams\/[^/]+\/edit$/, 'Edit team'],
   [/^\/community\/teams\/[^/]+$/, 'Team profile'],
-  [/^\/splits\/[^/]+$/, 'Booking split'],
-  [/^\/bookings\/[^/]+\/split$/, 'Split this booking'],
   [/^\/bookings\/[^/]+$/, 'Reservation details'],
   [/^\/matches\/[^/]+$/, 'Match details'],
   [/^\/player-games\/[^/]+$/, 'Match details'],
   [/^\/tournaments\/[^/]+$/, 'Tournament details'],
   [/^\/demo-checkout\/[^/]+$/, 'Demo payment'],
   [/^\/booking-payment\/[^/]+$/, 'Halyk sandbox checkout'],
-  [/^\/payments\/[^/]+$/, 'Mock payment'],
   [/^\/facilities\/[^/]+\/reserve$/, 'Review reservation'],
   [/^\/facilities\/[^/]+\/reviews$/, 'Facility reviews'],
   [/^\/facilities\/[^/]+$/, 'Venue details'],
@@ -170,7 +148,6 @@ class RouteErrorBoundary extends Component<{ children: ReactNode }, { failed: bo
 }
 
 export function App() {
-  const [theme, setTheme] = useState(initialTheme)
   const [lang, setLang] = useState(language)
   const { session } = useSession()
   const location = useLocation()
@@ -179,17 +156,6 @@ export function App() {
   const main = useRef<HTMLElement>(null)
   const [scrolled, setScrolled] = useState(false)
   const user = session.status === 'authenticated' ? session.user : null
-
-  useEffect(() => {
-    const root = document.documentElement
-    // Colours switch at once: cross-fading every surface would pass through unreadable contrast.
-    root.classList.add('theme-switching')
-    root.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#000000' : '#EEF0F4')
-    void root.offsetHeight
-    const frame = requestAnimationFrame(() => root.classList.remove('theme-switching'))
-    return () => cancelAnimationFrame(frame)
-  }, [theme])
 
   useEffect(warmPages, [])
 
@@ -210,16 +176,6 @@ export function App() {
     }
   }, [pathname, lang])
 
-  function toggleTheme() {
-    const next = theme === 'light' ? 'dark' : 'light'
-    setTheme(next)
-    try {
-      localStorage.setItem('oyna-theme', next)
-    } catch {
-      // The selected theme still applies to the current page.
-    }
-  }
-
   if (location.pathname !== pathname) {
     return <Navigate to={{ pathname, search: location.search, hash: location.hash }} state={location.state} replace />
   }
@@ -234,10 +190,10 @@ export function App() {
           <nav className="site-nav" aria-label={t("Main navigation")}>
             <NavItem to="/" end icon="home" label={t("Home")} short={t("Home")} />
             <NavItem to="/facilities" icon="venues" label={t("Find a venue")} short={t("Venues")} />
-            <NavItem to="/matches" icon="matches" label={t("Open matches")} short={t("Matches")} />
+            {user?.can_play !== false && <NavItem to="/matches" icon="matches" label={t("Open matches")} short={t("Matches")} />}
             <NavItem to="/tournaments" icon="tournaments" label={t("Tournaments")} short={t("Tournaments")} />
-            <NavItem to="/community" icon="community" label={t("Community")} short={t("Teams")} />
-            {user?.can_book && <NavItem to="/bookings" icon="bookings" label={t("My bookings")} short={t("Bookings")} />}
+            {user?.can_play !== false && <NavItem to="/community" icon="community" label={t("Community")} short={t("Teams")} />}
+            {(user?.can_book || user?.has_history) && <NavItem to="/bookings" icon="bookings" label={t("My bookings")} short={t("Bookings")} />}
             {user?.owner_status && <NavItem to="/owner" icon="workspace" label={t("Workspace")} short={t("Panel")} />}
             {user?.organizer_status && !user.owner_status && <NavItem to="/organizer/tournaments" icon="workspace" label={t("Manage tournaments")} short={t("Panel")} />}
             {user?.role === 'ADMIN' && <NavItem to="/admin" icon="workspace" label={t("Admin")} short={t("Panel")} />}
@@ -254,9 +210,6 @@ export function App() {
             }}>
               <option value="en" lang="en">{t("EN")}</option><option value="ru" lang="ru">{t("RU")}</option><option value="kk" lang="kk">ҚАЗ</option>
             </select>
-            <button className="icon-button theme-toggle" type="button" onClick={toggleTheme} aria-label={tf("Switch to {0} theme", t(theme === 'light' ? 'dark' : 'light'))}>
-              <ThemeIcon theme={theme} />
-            </button>
             {!user && session.status !== 'loading' && <NavLink className="button header-login" to="/login">{t("Sign in")}</NavLink>}
           </div>
         </header>
@@ -275,9 +228,6 @@ export function App() {
             <Route path="/bookings" element={<BookingsPage />} />
             <Route path="/demo-checkout/:id" element={<DemoCheckoutPage />} />
             <Route path="/booking-payment/:id" element={<HalykPaymentPage />} />
-            <Route path="/bookings/:id/split" element={<ConfigureSplitPage />} />
-            <Route path="/splits" element={<SplitsPage />} />
-            <Route path="/splits/:id" element={<SplitDetailPage />} />
             <Route path="/community" element={<Navigate to="/community/players" replace />} />
             <Route path="/community/players" element={<CommunityPage kind="players" />} />
             <Route path="/community/players/:id" element={<PlayerProfilePage />} />
@@ -287,6 +237,7 @@ export function App() {
             <Route path="/community/teams/:id" element={<TeamDetailsPage />} />
             <Route path="/community/teams/:id/edit" element={<TeamEditorPage />} />
             <Route path="/community/requests" element={<TeamRequestsPage />} />
+            <Route path="/community/friends" element={<FriendsPage />} />
             <Route path="/owner/pricing" element={<PricingPage />} />
             <Route path="/matches" element={<DiscoveryPage />} />
             <Route path="/matches/:id" element={<MatchDetailPage />} />
@@ -297,17 +248,18 @@ export function App() {
             <Route path="/tournaments/:id" element={<TournamentDetailPage />} />
             <Route path="/organizer/tournaments" element={<OrganizerTournamentsPage />} />
             <Route path="/owner/tournaments" element={<OwnerTournamentsPage />} />
-            <Route path="/payments/:id" element={<PaymentPage />} />
             <Route path="/participations" element={<ParticipationPage />} />
             <Route path="/owner/matches" element={<OwnerMatchesPage />} />
             <Route path="/bookings/:id" element={<BookingDetailsPage />} />
             <Route path="/owner" element={<OwnerPage />} />
             <Route path="/owner/facilities" element={<OwnerPage />} />
+            <Route path="/owner/facilities/:id/match" element={<OwnerMatchPage />} />
             <Route path="/owner/calendar" element={<OwnerPage />} />
             <Route path="/owner/bookings" element={<OwnerReservationsPage />} />
             <Route path="/admin/owners" element={<AdminPage />} />
             <Route path="/admin/facilities" element={<AdminPage />} />
             <Route path="/login" element={<AuthPage key="login" mode="login" />} />
+            <Route path="/reset-password" element={<PasswordResetPage />} />
             <Route path="/register" element={<AuthPage key="register" mode="register" />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/verification" element={<VerificationPage />} />

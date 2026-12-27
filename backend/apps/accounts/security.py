@@ -45,17 +45,17 @@ def enforce_account_limit(user_id, operation, limit):
     enforce_limit(f"{operation}:user:{user_id}", limit)
 
 
-def enforce_limit(identity, budget):
+def enforce_limit(identity, budget, minutes=15):
     key = salted_hmac("oyna.auth-attempt", identity, algorithm=sha256().name).hexdigest()
-    wait = _take_attempt(key, budget)
+    wait = _take_attempt(key, budget, minutes)
     if wait is not None:
         raise Throttled(wait=wait)
 
 
 @transaction.atomic
-def _take_attempt(key, limit):
+def _take_attempt(key, limit, minutes):
     now = timezone.now()
-    expires = now + timedelta(minutes=15)
+    expires = now + timedelta(minutes=minutes)
     row, created = AuthAttempt.objects.select_for_update().get_or_create(
         key=key,
         defaults={"expires_at": expires, "count": 1},

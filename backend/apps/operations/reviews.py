@@ -1,5 +1,6 @@
+from django.conf import settings
 from django.db import transaction
-from django.db.models import Avg, Count
+from django.db.models import BooleanField, Count, Sum, Value
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers
@@ -14,12 +15,14 @@ from apps.bookings.models import BookingStatus
 from apps.bookings.services import player_lock
 from apps.bookings.views import PlayerView, player_history
 from apps.community.queries import public_profiles
+from apps.facilities.catalog_cache import invalidate_catalog
 from apps.facilities.management_api import OwnerView, parsed
 from apps.facilities.models import Facility
 from config.errors import DomainError
 
 from .inbox import paginated
 from .models import Complaint, ReportState, Review, ReviewState
+from .ratings import demo_reviews, visible_reviews
 
 
 class Text(serializers.CharField):
@@ -59,25 +62,42 @@ def review_data(row, name=None):
         "created_at": row.created_at,
         "edited_at": row.edited_at,
         "is_sample": row.is_sample,
+        "generated": False,
+    }
+
+
+def demo_review_data(row):
+    return {
+        "id": row.pk,
+        "rating": row.rating,
+        "text": row.text,
+        "state": ReviewState.VISIBLE,
+        "author": None,
+        "owner_reply": "",
+        "owner_replied_at": None,
+        "created_at": row.created_at,
+        "edited_at": None,
+        "is_sample": True,
+        "generated": True,
     }
 
 
 def eligible(user_id, now):
-    return player_history(user_id).filter(
+    rows = player_history(user_id).filter(
         status=BookingStatus.CONFIRMED,
         claim__ends_at__lte=now,
         claim__released_at__isnull=True,
-    ).exclude(claim__facility__owner_id=user_id).exclude(
-        # A simulated payment is not evidence that anyone visited.
-        is_demo=True
-    )
+    ).exclude(claim__facility__owner_id=user_id)
+    # A simulated payment is not evidence that anyone visited. Demo mode has no other
+    # kind of booking, so it accepts these and marks the review as a demo one.
+    return rows if settings.DEMO_BOOKING else rows.exclude(is_demo=True)
 
 
 class FacilityReviews(AccountView):
     permission_classes = [AllowAny]
 
     def get(self, request, pk):
-        venue = get_object_or_404(Facility.objects.public(), pk=pk)
+        venue = get_object_or_404(Facility.objects.bookable(), pk=pk)
         order = request.query_params.get("sort", "newest")
         ordering = {
             "newest": ("-created_at", "-id"),
@@ -86,22 +106,46 @@ class FacilityReviews(AccountView):
         }
         if order not in ordering:
             raise serializers.ValidationError({"sort": ["Choose newest, highest or lowest."]})
-        query = Review.objects.filter(booking__claim__facility_id=pk, state=ReviewState.VISIBLE)
-        summary = query.aggregate(average=Avg("rating"), count=Count("id"))
-        grouped = dict(query.order_by().values_list("rating").annotate(count=Count("id")))
+        real = visible_reviews().filter(booking__claim__facility_id=pk)
+        made_up = demo_reviews().filter(facility_id=pk)
+        grouped, count, total = {}, 0, 0
+        for source in (real, made_up):
+            for rating, number, marks in source.order_by().values_list("rating").annotate(
+                number=Count("id"), marks=Sum("rating")
+            ):
+                grouped[rating] = grouped.get(rating, 0) + number
+                count, total = count + number, total + marks
         from apps.facilities.views import CatalogPagination
 
+        def keys(source, generated):
+            return source.order_by().annotate(generated=Value(generated, BooleanField())).values_list(
+                "id", "rating", "created_at", "generated"
+            )
+
         pagination = CatalogPagination()
-        page = pagination.paginate_queryset(query.order_by(*ordering[order]), request)
+        page = pagination.paginate_queryset(
+            keys(real, False).union(keys(made_up, True), all=True).order_by(*ordering[order]), request
+        )
+        rows = real.in_bulk([key[0] for key in page if not key[3]])
+        rows.update(made_up.in_bulk([key[0] for key in page if key[3]]))
         names = dict(
-            public_profiles().filter(pk__in=[row.author_id for row in page]).values_list("pk", "display_name")
+            public_profiles()
+            .filter(pk__in=[rows[key[0]].author_id for key in page if not key[3] and key[0] in rows])
+            .values_list("pk", "display_name")
         )
-        response = pagination.get_paginated_response(
-            [review_data(row, names.get(row.author_id)) for row in page]
-        )
-        response.data["summary"] = dict(
-            summary, distribution={rating: grouped.get(rating, 0) for rating in range(1, 6)}
-        )
+        response = pagination.get_paginated_response([
+            demo_review_data(rows[key[0]]) if key[3]
+            else review_data(rows[key[0]], names.get(rows[key[0]].author_id))
+            for key in page
+            # One may have been hidden or removed since the page was picked.
+            if key[0] in rows
+        ])
+        response.data["summary"] = {
+            "average": total / count if count else None,
+            "count": count,
+            "distribution": {rating: grouped.get(rating, 0) for rating in range(1, 6)},
+            "demo": made_up.exists() or real.filter(is_sample=True).exists(),
+        }
         response.data["can_reply"] = (
             request.user.is_authenticated
             and request.user.is_venue_owner
@@ -149,9 +193,12 @@ class MyReviews(PlayerView):
         booking_id = data.pop("booking_id")
         player_lock(request.user.pk)
         booking = get_object_or_404(eligible(request.user.pk, timezone.now()), pk=booking_id)
-        row, created = Review.objects.get_or_create(booking=booking, author=request.user, defaults=data)
+        row, created = Review.objects.get_or_create(
+            booking=booking, author=request.user, defaults={**data, "is_sample": booking.is_demo}
+        )
         if not created:
             raise DomainError(409, "REVIEW_EXISTS", "This reservation already has a review.")
+        invalidate_catalog()
         return Response(review_data(row), status=201)
 
 
@@ -164,6 +211,7 @@ class MyReview(PlayerView):
             raise DomainError(409, "REVIEW_REMOVED", "A removed review cannot be edited.")
         row.rating, row.text, row.edited_at = data["rating"], data["text"], timezone.now()
         row.save(update_fields=["rating", "text", "edited_at"])
+        invalidate_catalog()
         return Response(review_data(row))
 
     @transaction.atomic
@@ -173,6 +221,7 @@ class MyReview(PlayerView):
             row.state = ReviewState.REMOVED
             row.edited_at = timezone.now()
             row.save(update_fields=["state", "edited_at"])
+            invalidate_catalog()
         return Response(status=204)
 
 
@@ -202,7 +251,7 @@ class FileReport(AccountView):
                 Review,
                 pk=pk,
                 state=ReviewState.VISIBLE,
-                booking__claim__facility__in=Facility.objects.public(),
+                booking__claim__facility__in=Facility.objects.bookable(),
             )
             if row.author_id == request.user.pk:
                 raise DomainError(

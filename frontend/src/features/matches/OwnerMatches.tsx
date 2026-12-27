@@ -1,5 +1,5 @@
 import { markSaved } from '../../app/unsaved'
-import { language, t } from '../../shared/i18n'
+import { language, t, tf } from '../../shared/i18n'
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -12,7 +12,7 @@ import { useSession } from '../accounts/Session'
 import { BookingSkeleton, BookingTime } from '../bookings/BookingUI'
 import { BusinessLayout } from '../business/Business'
 import type { Calendar, OwnedFacility } from '../facilities/types'
-import { MatchBadge, MatchCutoff, MatchPagination, SandboxNotice } from './MatchUI'
+import { MatchBadge, MatchCutoff, MatchPagination } from './MatchUI'
 import type { Match, ResultPage } from './types'
 
 function PublishForm({ venues, published }: { venues: OwnedFacility[]; published: (match: Match) => void }) {
@@ -79,7 +79,7 @@ function PublishForm({ venues, published }: { venues: OwnedFacility[]; published
       {schedule.result.status === 'error' && <button type="button" className="button button-outline span-all" onClick={schedule.retry}>{t("Retry slot lookup")}</button>}
       <Field label={t("Cutoff date")}>{id => <input id={id} name="cutoff_day" type="date" min={almatyToday()} max={day || undefined} defaultValue={day} required key={day} />}</Field>
       <Field label={t("Cutoff time")}>{id => <input id={id} name="cutoff_time" type="time" required />}</Field>
-      <Field label={t("Match total (₸)")} help={t("The total must divide evenly across ten players.")}>{id => <input id={id} name="total" type="number" min="10" max="2147483640" step="10" defaultValue="10000" required />}</Field>
+      <Field label={t("Field price (₸)")} help={t("Players join for free.")}>{id => <input id={id} name="total" type="number" min="1" max="2147483647" step="1" defaultValue="10000" required />}</Field>
       <div className="span-all"><button className="button button-primary" type="submit" disabled={!slots.length}>{pending ? t("Publishing…") : t("Publish match")}</button></div>
     </fieldset></form>
   </section>
@@ -94,8 +94,7 @@ function OwnerMatchContent() {
   const [notice, setNotice] = useState<Match | null>(null)
   if (!approved) return <Feedback title={t("Owner verification required")}><p>{t("Approved owners can publish open matches.")}</p></Feedback>
   return <>
-    <div className="page-intro business-intro"><h1>{t("Open match management")}</h1><p className="muted">{t("Publish fixtures and track held and paid places at your facilities.")}</p></div>
-    <SandboxNotice />
+    <div className="page-intro business-intro"><h1>{t("Open match management")}</h1><p className="muted">{t("Publish fixtures and track who joins at your facilities.")}</p></div>
     {notice && <p className="message" role="status">{t("Match published. Its slot is now held.")} <Link className="text-link" to={`/matches/${notice.id}`}>{t("View match")}</Link></p>}
     {facilities.result.status === 'ready' && <PublishForm venues={facilities.result.data.filter(venue => venue.is_active &&
       venue.verification_status === 'APPROVED' && venue.sports.some(sport => sport.slug === 'football'))} published={match => {
@@ -117,7 +116,7 @@ function OwnerMatchContent() {
             <tbody>{matches.result.data.results.map(match => <tr key={match.id}>
               <th scope="row"><Link className="text-link" to={`/matches/${match.id}`}>{match.title}</Link><small>{match.facility_name}</small></th>
               <td><BookingTime slot={match} /><small>{t("Cutoff ·")} <MatchCutoff instant={match.cutoff_at} /></small></td>
-              <td>{match.held_count}{t("/10 held ·")} {match.paid_count}{t("/10 paid")}</td>
+              <td>{tf("{0} of {1} players", match.player_count, match.capacity)}</td>
               <td><MatchBadge status={match.status} />{match.needs_review && <small>{t("Hold requires review")}</small>}</td>
             </tr>)}</tbody>
           </table>

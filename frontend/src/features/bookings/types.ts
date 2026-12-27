@@ -20,7 +20,6 @@ export type Booking = {
   duration_minutes: number
   total_price_kzt: number
   can_cancel: boolean
-  split_payment_enabled?: boolean
   cancel_until: string | null
   created_at: string
   cancelled_at: string | null
@@ -28,6 +27,8 @@ export type Booking = {
 }
 export type OwnerBooking = Booking & {
   player_display_name: string | null
+  own_match?: boolean
+  player_game_id?: string | null
   source: 'ONLINE' | 'OFFLINE'
   customer_name: string
   customer_phone: string

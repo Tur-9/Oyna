@@ -7,7 +7,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from apps.bookings.services import booker_lock, confirm_booking, reservable_slot, venue_lock
+from apps.bookings.services import booker_lock, confirm_booking, record_lock, reservable_slot, venue_lock
 from apps.facilities.idempotency import fingerprint, request_key
 from apps.facilities.models import ClaimKind, SlotClaim
 from apps.facilities.schedule import iso_utc
@@ -91,9 +91,9 @@ def start(player_id, form, key):
     return checkout_data(checkout), 201
 
 
-def locked(player_id, checkout_id):
+def locked(player_id, checkout_id, lock=booker_lock):
     """Lock in the same order as every other booking write: actor, venue, then the record."""
-    booker_lock(player_id)
+    lock(player_id)
     reference = get_object_or_404(owned(player_id), pk=checkout_id)
     venue = venue_lock(reference.claim.facility_id)
     checkout = DemoCheckout.objects.select_for_update().get(pk=reference.pk)
@@ -150,7 +150,7 @@ def pay(player_id, checkout_id, method, simulate_failure, key):
 
 @transaction.atomic
 def abandon(player_id, checkout_id):
-    checkout = locked(player_id, checkout_id)
+    checkout = locked(player_id, checkout_id, record_lock)
     if checkout.state == DemoState.HELD:
         release(checkout, DemoState.CANCELLED, timezone.now())
     return checkout_data(checkout)

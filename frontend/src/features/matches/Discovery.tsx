@@ -1,7 +1,7 @@
 import { counted, t, validateMessage } from '../../shared/i18n'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { almatyDate, almatyToday, displayDay, localTime, money } from '../../shared/almaty'
+import { almatyDate, almatyToday, displayDay, localTime } from '../../shared/almaty'
 import { Arrow } from '../../shared/Arrow'
 import { Feedback } from '../../shared/Feedback'
 import { Field } from '../../shared/Form'
@@ -10,11 +10,12 @@ import { Photo } from '../../shared/Photo'
 import { useResource } from '../../shared/useResource'
 import { BookingSkeleton } from '../bookings/BookingUI'
 import { useSession } from '../accounts/Session'
-import { Lineup, MatchCard, MatchPagination, SandboxNotice } from './MatchUI'
+import { Lineup, MatchCard, MatchPagination } from './MatchUI'
 import { GameCards } from './PlayerGames'
 import { formats } from './PlayerGameForm'
 import type { Game } from './PlayerGameForm'
 import type { Match, ResultPage } from './types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 export function MatchPreview({ facilityId, stage = false }: { facilityId?: string; stage?: boolean }) {
   const suffix = facilityId ? `&facility_id=${facilityId}` : ''
@@ -26,7 +27,7 @@ export function MatchPreview({ facilityId, stage = false }: { facilityId?: strin
     <div className={stage ? 'stage match-preview-body' : undefined}>
       {stage && <div className="photo-card">
         <Photo name="aerial" sizes="(max-width: 900px) 100vw, 50vw" />
-        <p className="glass-note">{t("Short of players? Take a place in a five-a-side match. It goes ahead when all ten places are paid.")}</p>
+        <p className="glass-note">{t("Short of players? Take a place in a five-a-side match. It goes ahead when ten players join.")}</p>
       </div>}
       {result.status === 'loading' && <p className="sr-only" role="status">{t("Loading open matches…")}</p>}
       {result.status === 'ready' && result.data.results.length > 0 && <Reveal kind="rows" className="fixture-list">
@@ -34,7 +35,7 @@ export function MatchPreview({ facilityId, stage = false }: { facilityId?: strin
           <span className="fixture-time"><strong>{localTime(match.starts_at)}</strong><span>{displayDay(almatyDate(new Date(match.starts_at)))}</span></span>
           <span className="fixture-name"><strong>{match.title}</strong><span>{match.facility_name} · {t("5 vs 5")}</span></span>
           <span className="fixture-fill"><Lineup match={match} /><span>{counted(match.remaining_places, 'places left', 'places left')}</span></span>
-          <span className="fixture-price"><strong>{money(match.price_per_player_kzt)}</strong> <span>{t("/ player")}</span></span>
+          <span className="fixture-price"><strong>{t("Free")}</strong></span>
           <span className="round-link" aria-hidden="true"><Arrow /></span>
         </Link>)}
       </Reveal>}
@@ -46,7 +47,7 @@ export function MatchPreview({ facilityId, stage = false }: { facilityId?: strin
 export function DiscoveryPage() {
   const [params, setParams] = useSearchParams()
   const { session } = useSession()
-  const player = session.status === 'authenticated' && session.user.role === 'PLAYER'
+  const player = session.status === 'authenticated' && session.user.can_book
   const query = new URLSearchParams(params)
   query.delete('city') // Old links may carry a city, which no longer has a control to clear it.
   const { result, retry } = useResource<ResultPage<Match>>(`/matches/?${query}`)
@@ -67,9 +68,11 @@ export function DiscoveryPage() {
       <Photo name="cage" className="photo-head-image" priority />
       <div className="photo-head-copy"><h1>{t("Open matches")}</h1>
         <p>{t("Find a football match and reserve a place for yourself.")}</p>
-        {(player || session.status === 'anonymous') && <Link className="button button-outline" to="/player-games/host">{t("Host a match")}</Link>}</div>
+        {(player || session.status === 'anonymous') && <Link className="button button-outline host-match" to="/player-games/host">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          {t("Host a match")}</Link>}</div>
     </header>
-    <SandboxNotice />
+    <RoleNotice />
     <form className="search-panel match-filter" onSubmit={filter} aria-label={t("Filter open matches")} key={params.toString()}>
       <Field label={t("Football format")}>{id => <select id={id} name="game_format" defaultValue={params.get('game_format') ?? ''}>
         <option value="">{t("Any format")}</option>

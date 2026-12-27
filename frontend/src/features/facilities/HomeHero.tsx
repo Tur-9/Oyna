@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { almatyDate, localTime, money } from '../../shared/almaty'
+import { almatyDate, localTime } from '../../shared/almaty'
 import { glideTo } from '../../shared/glide'
 import { counted, formatDate, t } from '../../shared/i18n'
 import { Photo } from '../../shared/Photo'
@@ -16,7 +16,7 @@ function NextMatch() {
     <span>{t("Next open match")}</span>
     <strong>{formatDate(day, { day: 'numeric', month: 'short', timeZone: 'UTC' })}, {localTime(match.starts_at)}</strong>
     <span>{match.facility_name}</span>
-    <span>{counted(match.remaining_places, 'places left', 'places left')} · {money(match.price_per_player_kzt)}</span>
+    <span>{counted(match.remaining_places, 'places left', 'places left')} · {t("Free")}</span>
   </Link>
 }
 
@@ -51,7 +51,7 @@ export function HomeHero() {
       </div>
       <div className="hero-note hero-note-how">
         <h2>{t("Three steps")}</h2>
-        <p>{t("Choose a sport, pick a time, confirm. No online payment for a pitch.")}</p>
+        <p>{t("Choose a sport, pick a time and confirm your booking.")}</p>
       </div>
       <a className="hero-play" href="#start" onClick={glideToStart}><span>{t("Let’s play")}</span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14m-6-6 6 6 6-6" /></svg></a>
       <NextMatch />

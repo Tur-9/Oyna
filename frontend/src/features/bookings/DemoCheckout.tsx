@@ -12,6 +12,8 @@ import { BookingSkeleton, BookingTime } from './BookingUI'
 import { DemoNotice } from './DemoNotice'
 import { PlayerAccess } from './History'
 import type { DemoCheckout } from './types'
+import { useSession } from '../accounts/Session'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 const methodNames: Record<string, string> = { DEMO_CARD: 'Demo bank card', DEMO_KASPI: 'Demo Kaspi' }
 const outcomes: Record<DemoCheckout['state'], string> = {
@@ -48,6 +50,8 @@ function Panel({ initial, reload }: { initial: DemoCheckout; reload: () => void 
   const [failure, setFailure] = useState<ApiError | null>(null)
   const key = useRef<{ signature: string; value: string } | null>(null)
   const held = checkout.state === 'HELD'
+  const { session: viewer } = useSession()
+  const mayPay = viewer.status === 'authenticated' && viewer.user.can_book
 
   async function send(path: string, body: object, idempotencyKey?: string) {
     if (busy) return
@@ -94,7 +98,11 @@ function Panel({ initial, reload }: { initial: DemoCheckout; reload: () => void 
         <div className="checkout-total"><span>{t("Demo total")}</span><strong>{money(checkout.amount_kzt)}</strong></div>
         <p role="status" className={`message ${['FAILED', 'EXPIRED'].includes(checkout.state) ? 'message-error' : ''}`}>{t(outcomes[checkout.state])}</p>
         <RequestError error={failure} />
-        {held && <>
+        {held && !mayPay && <>
+          <RoleNotice />
+          <button className="button button-outline" type="button" disabled={busy} onClick={() => void send('cancel', {})}>{t("Release this time")}</button>
+        </>}
+        {held && mayPay && <>
           <Countdown checkout={checkout} expired={reload} />
           <form onSubmit={pay}>
             <fieldset disabled={busy} className="editor-grid">
@@ -134,5 +142,5 @@ function Content({ id }: { id: string }) {
 
 export function DemoCheckoutPage() {
   const { id } = useParams()
-  return <PlayerAccess>{id && <Content key={id} id={id} />}</PlayerAccess>
+  return <PlayerAccess history>{id && <Content key={id} id={id} />}</PlayerAccess>
 }

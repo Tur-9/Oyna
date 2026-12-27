@@ -7,6 +7,7 @@ import { dateTime, t } from '../../shared/i18n'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
 import { PlayerAccess } from './History'
+import { useSession } from '../accounts/Session'
 
 type Payment = {
   id: string
@@ -54,6 +55,7 @@ function Checkout({ id }: { id: string }) {
   const mutation = useMutation()
   const [opening, setOpening] = useState(false)
   const [widgetFailure, setWidgetFailure] = useState(false)
+  const { session: viewer } = useSession()
 
   async function launch(mode: Payment['checkout_mode']) {
     setOpening(true)
@@ -89,7 +91,7 @@ function Checkout({ id }: { id: string }) {
       <p>{t("Use only Halyk sandbox test cards. No real payment is collected.")}</p>
       <div className="checkout-total"><span>{t("Total")}</span><strong>{money(payment.amount_kzt)}</strong></div>
       <p role="status">{t(statuses[payment.state])}</p>
-      {payment.state === 'PENDING' && <>
+      {payment.state === 'PENDING' && viewer.status === 'authenticated' && viewer.user.can_book && <>
         <p className="muted">{t("Slot held until")} {dateTime(payment.held_until)}</p>
         {payment.checkout_mode === 'WIDGET' && <p className="muted">{t("The slot stays protected while the bank checks an unfinished payment.")}</p>}
         <button type="button" className="button button-primary" disabled={mutation.busy || opening} onClick={() => void launch(payment.checkout_mode)}>
@@ -111,5 +113,5 @@ function Checkout({ id }: { id: string }) {
 
 export default function HalykPaymentPage() {
   const { id } = useParams()
-  return <PlayerAccess>{id && <Checkout id={id} />}</PlayerAccess>
+  return <PlayerAccess history>{id && <Checkout id={id} />}</PlayerAccess>
 }

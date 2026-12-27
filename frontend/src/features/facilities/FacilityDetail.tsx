@@ -9,13 +9,15 @@ import { useResource } from '../../shared/useResource'
 import { BookingSteps } from '../bookings/BookingSteps'
 import { DateControl, SlotStatus, SlotTime } from './Calendar'
 import { DayStrip } from './DayStrip'
-import { VenueRate } from './Facilities'
+import { VenueRate, VenueRating } from './Facilities'
 import { coverFor, isIllustrative, VenueImage } from '../../shared/VenueImage'
 import { DemoNotice } from '../bookings/DemoNotice'
 import { amenityFlags, fieldTypes, surfaces } from './types'
 import { MAX_SLOTS, slotRun } from './slots'
-import type { Slot, Calendar, Detail } from './types'
+import type { Slot, Calendar, Detail, Sport } from './types'
 import { useOwnVenue } from './useOwnVenue'
+import { RoleNotice } from '../accounts/RoleNotice'
+import { useSession } from '../accounts/Session'
 
 const MapCanvas = lazy(() => import('./MapCanvas').then(module => ({ default: module.MapCanvas })))
 
@@ -70,7 +72,9 @@ function Characteristics({ venue }: { venue: Detail }) {
   if (venue.field_type) rows.push(['Field type', t(fieldTypes[venue.field_type])])
   if (venue.surface) rows.push(['Surface', t(surfaces[venue.surface])])
   if (venue.length_m && venue.width_m) rows.push(['Dimensions', `${venue.length_m} × ${venue.width_m} ${t("m")}`])
-  if (venue.game_formats.length) rows.push(['Game format', venue.game_formats.join(', ')])
+  const sports = useResource<Sport[]>('/sports/')
+  const formats = sports.result.status === 'ready' && sports.result.data.some(sport => sport.has_formats && venue.sports.some(own => own.slug === sport.slug))
+  if (formats && venue.game_formats.length) rows.push(['Game format', venue.game_formats.join(', ')])
   if (venue.max_players) rows.push(['Maximum players', String(venue.max_players)])
   const extras = amenityFlags.filter(([flag]) => venue[flag]).map(([, label]) => t(label))
   if (extras.length) rows.push(['Facilities on site', extras.join(', ')])
@@ -94,6 +98,9 @@ function toggle(chosen: Slot[], slot: Slot): string[] {
 }
 
 function Schedule({ id, date }: { id: string; date: string }) {
+  const { session } = useSession()
+  // Organizers and admins may look at the times but not take them.
+  const viewOnly = session.status === 'authenticated' && !session.user.can_play
   // Polling shows other people's holds and bookings without reloading the page.
   const { result, retry } = useResource<Calendar>(`/facilities/${id}/availability/?date=${encodeURIComponent(date)}`, 5000)
   const [selected, select] = useState<string[]>([])
@@ -111,9 +118,9 @@ function Schedule({ id, date }: { id: string; date: string }) {
   const total = chosen.reduce((sum, slot) => sum + slot.total_price_kzt, 0)
   if (!slots.length) return <p className="schedule-notice muted" role="status">{t("No published times for this date. Try another day.")}</p>
   return <>
-    <p className="muted">{t("For several hours, tap neighbouring times one after another.")}</p>
+    {viewOnly ? <RoleNotice /> : <p className="muted">{t("For several hours, tap neighbouring times one after another.")}</p>}
     <div className="slot-grid" aria-label={t("Published times")}>
-      {slots.map(slot => <button key={slot.id} type="button" className="slot-choice" disabled={!slot.bookable} aria-pressed={chosen.includes(slot)} onClick={() => select(toggle(chosen, slot))}>
+      {slots.map(slot => <button key={slot.id} type="button" className="slot-choice" disabled={viewOnly || !slot.bookable} aria-pressed={chosen.includes(slot)} onClick={() => select(toggle(chosen, slot))}>
         <strong><SlotTime slot={slot} /></strong><SlotStatus state={slot.availability} />
       </button>)}
     </div>
@@ -164,6 +171,7 @@ export function FacilityDetailPage() {
         <h1>{venue.name}</h1>
         <div className="detail-tags">{venue.sports.map(sport => <span className="pill" key={sport.slug}>{t(sport.name)}</span>)}{venue.is_sample && <span className="pill pill-pending">{t("Sample venue")}</span>}</div>
         <p className="venue-address"><LocationPin /> {t(venue.city.name)} · {venue.address}</p>
+        <VenueRating venue={venue} />
       </div>
       <div><VenueRate venue={venue} />{venue.demo_price && <small className="muted">{t("Demo price set by Oyna for testing")}</small>}</div>
     </div>
@@ -186,7 +194,7 @@ export function FacilityDetailPage() {
       <div className="detail-flow">
         <section className="surface detail-panel">
           <h2>{t("About the venue")}</h2>
-          <p className="muted preserve-lines">{venue.description || t("A venue description has not been provided.")}</p>
+          <p className="muted preserve-lines">{t(venue.description || "A venue description has not been provided.")}</p>
           <Characteristics venue={venue} />
           <h3>{t("Amenities")}</h3>
           {venue.amenities.length
@@ -194,7 +202,7 @@ export function FacilityDetailPage() {
             : <p className="muted">{t("Amenities have not been listed.")}</p>}
         </section>
         <Location detail={venue} />
-        {venue.has_operator && <FacilityReviewLink id={venue.id} />}
+        {(venue.has_operator || venue.demo_booking) && <FacilityReviewLink id={venue.id} reportable={venue.has_operator} demo={venue.rating?.demo} />}
         {venue.has_operator && venue.sports.some(sport => sport.slug === 'football') && <MatchPreview facilityId={venue.id} />}
       </div>
     </div>

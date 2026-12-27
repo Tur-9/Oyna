@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from apps.accounts.serializers import StrictSerializer
 from apps.facilities.models import City, Sport
+from apps.facilities.sport_rules import TEAM_SPORTS
 
 from .models import AVATARS, POSITIONS, WINDOWS, Level
 
@@ -40,6 +41,12 @@ class TeamInput(Preferences):
     city = serializers.SlugRelatedField(slug_field="slug", queryset=City.objects.all(), required=False)
     sport = serializers.SlugRelatedField(slug_field="slug", queryset=Sport.objects.all())
     recruiting = serializers.BooleanField(default=True)
+
+    def validate_sport(self, sport):
+        # Teams made before this rule keep their sport.
+        if sport.slug not in TEAM_SPORTS and sport != self.context.get("current_sport"):
+            raise serializers.ValidationError("Teams exist only in team sports.")
+        return sport
 
 
 class DiscoveryInput(StrictSerializer):

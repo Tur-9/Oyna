@@ -7,18 +7,19 @@ import { Photo } from '../../shared/Photo'
 import type { PhotoName } from '../../shared/Photo'
 import { RequestError } from '../../shared/Form'
 import { useResource } from '../../shared/useResource'
-import { useSession } from '../accounts/Session'
-import type { Lookup } from '../facilities/types'
+import { useSession, isPlayerRole } from '../accounts/Session'
+import type { Sport } from '../facilities/types'
 import { days, human, periods, positionsFor, taxonomy } from './types'
 import type { Preferences, Profile, PlayerStub, Team } from './types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 export function useTaxonomy() {
-  return { sports: useResource<Lookup[]>('/sports/') }
+  return { sports: useResource<Sport[]>('/sports/') }
 }
 
 export function CommunityNav() {
   const { session } = useSession()
-  const player = session.status === 'authenticated' && session.user.role === 'PLAYER'
+  const player = session.status === 'authenticated' && isPlayerRole(session.user.role) && (session.user.can_play || session.user.has_history)
   const { pathname } = useLocation()
   const tabs = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -29,14 +30,15 @@ export function CommunityNav() {
     <NavLink to="/community/players">{t("Players")}</NavLink>
     <NavLink to="/community/teams">{t("Teams")}</NavLink>
     {player && <>
+      <NavLink to="/community/friends">{t("Friends")}</NavLink>
       <NavLink to="/community/requests">{t("Invitations & applications")}</NavLink>
-      <NavLink to="/community/profile">{t("My player profile")}</NavLink>
+      {session.status === 'authenticated' && session.user.can_play && <NavLink to="/community/profile">{t("My player profile")}</NavLink>}
     </>}
   </nav>
 }
 
 export function CommunityShell({ children, head }: { children: ReactNode; head?: ReactNode }) {
-  return <section className="booking-shell community-shell">{head}<CommunityNav />{children}</section>
+  return <section className="booking-shell community-shell">{head}<CommunityNav /><RoleNotice />{children}</section>
 }
 
 export function CommunityHeading({ photo, title, children }: { photo: PhotoName; title: string; children?: ReactNode }) {

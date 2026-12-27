@@ -7,9 +7,11 @@ from django.core.exceptions import ValidationError
 from rest_framework import serializers
 
 from apps.accounts.serializers import StrictSerializer
+from apps.operations.ratings import rating_data
 
 from .models import GAME_FORMATS, City, Facility, FieldType, Sport, Surface, local_photo
 from .schedule import local_today, working_hours
+from .sport_rules import FORMAT_SPORTS, TEAM_SPORTS
 
 
 def safe_photos(facility):
@@ -52,6 +54,9 @@ class FacilitySerializer(serializers.ModelSerializer):
         demo_listing = settings.DEMO_BOOKING and facility.owner_id is None
         data["demo_booking"] = settings.DEMO_BOOKING
         data["has_operator"] = facility.owner_id is not None
+        # Only the public catalog counts reviews.
+        if hasattr(facility, "review_count"):
+            data["rating"] = rating_data(facility)
         # A directory venue keeps the label until its manager sets another price than the placeholder.
         unpriced = demo_listing and facility.hourly_price_kzt is None
         data["demo_price"] = unpriced or (
@@ -297,6 +302,10 @@ class FacilityInput(StrictSerializer):
             )
         if "sports" in attrs and len(set(attrs["sports"])) != len(attrs["sports"]):
             raise serializers.ValidationError({"sport_ids": ["Select each sport only once."]})
+        # Formats such as 5v5 describe football pitches only.
+        sports = attrs.get("sports") or (self.instance.sports.all() if self.instance else [])
+        if value("game_formats") and not any(sport.slug in FORMAT_SPORTS for sport in sports):
+            attrs["game_formats"] = []
         return attrs
 
 
@@ -317,5 +326,14 @@ class CityLookupSerializer(CitySerializer):
 
 
 class SportLookupSerializer(SportSerializer):
+    team_sport = serializers.SerializerMethodField()
+    has_formats = serializers.SerializerMethodField()
+
+    def get_team_sport(self, sport):
+        return sport.slug in TEAM_SPORTS
+
+    def get_has_formats(self, sport):
+        return sport.slug in FORMAT_SPORTS
+
     class Meta(SportSerializer.Meta):
-        fields = ("id",) + SportSerializer.Meta.fields
+        fields = ("id",) + SportSerializer.Meta.fields + ("team_sport", "has_formats")

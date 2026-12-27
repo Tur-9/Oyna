@@ -17,6 +17,7 @@ type Row = {
   starts_at?: string; ends_at?: string; cancelled_at?: string | null; rating?: number; text?: string; author?: string
   state?: string; reason?: string; resolution?: string; reporter?: string; review_id?: string; facility_id?: string
   created_at?: string; resolved_at?: string | null; amount_kzt?: number; events?: { kind: string; at: string }[]
+  title?: string; owner?: string
   actor?: string; action?: string; target_id?: string; target_type?: string; previous?: string; current?: string
 }
 const sections = {
@@ -25,9 +26,18 @@ const sections = {
   reviews: { title: 'Review moderation', statuses: ['VISIBLE', 'HIDDEN', 'REMOVED'] },
   reports: { title: 'Complaints and reports', statuses: ['OPEN', 'RESOLVED', 'DISMISSED'] },
   'match-payments': { title: 'Match mock payments', statuses: ['PENDING', 'SUCCESS', 'FAILED', 'REFUNDED'] },
-  'split-payments': { title: 'Split mock payments', statuses: ['OUTSTANDING', 'PENDING', 'PAID', 'FAILED', 'REFUNDED', 'VOID'] },
   audit: { title: 'Audit log', statuses: [] },
+  'player-matches': { title: 'Player matches', statuses: ['UPCOMING', 'FINISHED', 'CANCELLED'] },
+  tournaments: { title: 'Tournament moderation', statuses: ['PENDING', 'OPEN', 'CLOSED', 'FINISHED', 'CANCELLED'] },
+  teams: { title: 'Team moderation', statuses: ['ACTIVE', 'REMOVED'] },
 }
+// What an administrator can take down, with the states that leave nothing to do.
+const removals: Partial<Record<keyof typeof sections, { button: string; title: string }>> = {
+  'player-matches': { button: 'Cancel match', title: 'Cancel this match?' },
+  tournaments: { button: 'Cancel tournament', title: 'Cancel this tournament?' },
+  teams: { button: 'Remove team', title: 'Remove this team?' },
+}
+const settled = ['CANCELLED', 'FINISHED', 'REMOVED']
 type Section = keyof typeof sections
 
 const overview = [
@@ -59,6 +69,7 @@ function Overview() {
 }
 
 function RowDescription({ entry, type }: { entry: Row; type: Section }) {
+  if (removals[type]) return <><strong>{entry.title}</strong><small>{entry.owner} · {entry.facility}</small></>
   if (type === 'users') return <><strong>{entry.display_name}</strong><small>{entry.email}</small></>
   if (type === 'reviews') return <><strong>{entry.facility}</strong><small>{entry.author} · {entry.rating} / 5</small></>
   if (type === 'reports') return <><strong>{entry.facility}</strong><small>{entry.reporter}</small></>
@@ -93,23 +104,25 @@ function ConfirmDecision({ record, type, close, done }: { record: Row; type: Sec
   const mutation = useMutation()
   const user = type === 'users'
   const options = type === 'reviews' ? ['HIDDEN', 'VISIBLE', 'REMOVED'] : ['RESOLVED', 'DISMISSED']
-  const title = user ? record.active ? 'Suspend account?' : 'Reactivate account?' : type === 'reviews' ? 'Confirm review decision' : 'Confirm report decision'
+  const removal = removals[type]
+  const title = removal?.title ?? (user ? record.active ? 'Suspend account?' : 'Reactivate account?' : type === 'reviews' ? 'Confirm review decision' : 'Confirm report decision')
   return <OpsDialog title={t(title)} close={close} pending={mutation.busy}>
     <form onSubmit={async event => {
       event.preventDefault()
       const form = new FormData(event.currentTarget)
-      const data = user ? { active: !record.active } : { state: String(form.get('state')) }
-      const result = await mutation.submit(`/admin/${type}/${record.id}/${user ? 'state' : 'decision'}/`,
+      const data = removal ? {} : user ? { active: !record.active } : { state: String(form.get('state')) }
+      const result = await mutation.submit(`/admin/${type}/${record.id}/${removal ? 'cancel' : user ? 'state' : 'decision'}/`,
         { ...data, confirmed: form.has('confirm'), reason: String(form.get('reason')) })
       if (result) done()
     }}>
-      <p className="muted">{user ? record.display_name : record.facility}</p>
+      <p className="muted">{removal ? record.title : user ? record.display_name : record.facility}</p>
+      {removal && <p>{t('The people involved are notified and see your reason. The record is kept.')}</p>}
       {user && record.active && <p>{t('Existing reservations and financial history are preserved. Sessions are revoked.')}</p>}
-      {!user && <Field label={t("Decision")}>{id => <select id={id} name="state" defaultValue="" required>
+      {!user && !removal && <Field label={t("Decision")}>{id => <select id={id} name="state" defaultValue="" required>
         <option disabled value="">{t('Choose a decision')}</option>
         {options.filter(option => option !== record.state).map(option => <option key={option} value={option}>{statusName(option)}</option>)}
       </select>}</Field>}
-      <Field label={t("Reason")}>{id => <textarea id={id} name="reason" required minLength={3} maxLength={500} rows={3} />}</Field>
+      <Field label={t("Reason")}>{id => <textarea id={id} name="reason" required minLength={3} maxLength={removal ? 160 : 500} rows={3} />}</Field>
       <label className="check-row"><input type="checkbox" required name="confirm" />{t('I confirm this action')}</label>
       <RequestError error={mutation.error} />
       <div className="action-row dialog-actions"><button className="button button-outline" type="button" data-dialog-initial onClick={close}>{t('Cancel')}</button>
@@ -139,7 +152,7 @@ function RecordTable({ type }: { type: Section }) {
         <option value="">{t('All statuses')}</option>{section.statuses.map(value => <option key={value} value={value}>{statusName(value)}</option>)}
       </select>}</Field>}
       {type === 'users' && <Field label={t("Role")}>{id => <select name="role" id={id} defaultValue={query.get('role') ?? ''}>
-        <option value="">{t('All roles')}</option>{['PLAYER', 'OWNER', 'ADMIN'].map(value => <option key={value} value={value}>{statusName(value)}</option>)}
+        <option value="">{t('All roles')}</option>{['PLAYER', 'OWNER', 'ORGANIZER', 'ADMIN'].map(value => <option key={value} value={value}>{statusName(value)}</option>)}
       </select>}</Field>}
       <button className="button button-primary" type="submit">{t('Apply filters')}</button>
       <button className="button button-outline" type="button" onClick={() => setQuery({})}>{t('Reset filters')}</button>
@@ -150,7 +163,7 @@ function RecordTable({ type }: { type: Section }) {
         <table><thead><tr>{['Record', 'Status', 'Details', 'Action'].map(title => <th key={title} scope="col">{t(title)}</th>)}</tr></thead>
           <tbody>{data.results.map(row => {
             const status = type === 'users' ? row.active ? 'ACTIVE' : 'SUSPENDED' : row.state || row.status || row.current
-            const editable = (type === 'users' && row.role !== 'ADMIN') || (type === 'reviews' && row.state !== 'REMOVED') ||
+            const editable = (Boolean(removals[type]) && !settled.includes(status ?? '')) || (type === 'users' && row.role !== 'ADMIN') || (type === 'reviews' && row.state !== 'REMOVED') ||
               (type === 'reports' && row.state === 'OPEN')
             const amount = row.amount_kzt ?? row.total_price_kzt
             return <tr key={row.id}>
@@ -158,7 +171,7 @@ function RecordTable({ type }: { type: Section }) {
               <td>{status && <StatusPill value={status} />}{amount !== undefined && <small>{money(amount)}</small>}</td>
               <td><Details entry={row} type={type} /></td>
               <td>{editable ? <button className="button button-outline" onClick={() => setAction(row)}>{t(type === 'users' ?
-                row.active ? 'Suspend' : 'Reactivate' : type === 'reviews' ? 'Moderate' : 'Resolve')}</button> : '—'}</td>
+                row.active ? 'Suspend' : 'Reactivate' : type === 'reviews' ? 'Moderate' : removals[type]?.button ?? 'Resolve')}</button> : '—'}</td>
             </tr>
           })}</tbody>
         </table>

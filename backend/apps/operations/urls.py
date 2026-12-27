@@ -24,6 +24,9 @@ urlpatterns = [
     path("admin/users/<uuid:pk>/state/", admin_api.AccountState.as_view()),
     path("admin/reviews/<uuid:pk>/decision/", admin_api.ModerateReview.as_view()),
     path("admin/reports/<uuid:pk>/decision/", admin_api.ResolveComplaint.as_view()),
+    path("admin/player-matches/<uuid:pk>/cancel/", admin_api.CancelPlayerMatch.as_view()),
+    path("admin/tournaments/<uuid:pk>/cancel/", admin_api.CancelTournament.as_view()),
+    path("admin/teams/<uuid:pk>/cancel/", admin_api.RemoveTeam.as_view()),
 ]
 urlpatterns += [
     path(f"admin/records/{resource}/", admin_api.AdminTable.as_view(), {"resource": resource})
@@ -33,8 +36,10 @@ urlpatterns += [
         "bookings",
         "reviews",
         "reports",
-        "split-payments",
         "match-payments",
         "audit",
+        "player-matches",
+        "tournaments",
+        "teams",
     )
 ]

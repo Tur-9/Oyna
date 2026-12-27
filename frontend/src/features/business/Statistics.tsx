@@ -13,6 +13,7 @@ type Stats = Counts & {
   manual_online: Total
   manual_offline: Total
   demo: Total
+  own_matches: number
   facilities: (Counts & { id: string; name: string })[]
 }
 
@@ -32,6 +33,7 @@ export function Statistics() {
         ['Upcoming bookings', data.upcoming], ['Completed bookings', data.completed],
         ['Cancelled bookings', data.cancelled], ['Total booking value', money(data.value)],
         ['Demo payments (not income)', `${data.demo.count} · ${money(data.demo.value)}`],
+        ['Your own matches (not income)', data.own_matches],
       ] as const).map(([label, value]) => <div className="surface metric" key={label}><span>{t(label)}</span><strong>{value}</strong></div>)}
     </div>
     <div className="table-region" role="region" aria-label={t("Bookings by source")} tabIndex={0}>

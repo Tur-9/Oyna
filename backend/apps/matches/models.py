@@ -49,6 +49,12 @@ class PlayerGame(models.Model):
     signup_deadline = models.DateTimeField(null=True, blank=True)
     cancellation_deadline = models.DateTimeField(null=True, blank=True)
     comment = models.TextField(blank=True)
+    # Whether the host takes one of the places. A venue owner may open a match without playing.
+    host_plays = models.BooleanField(default=True, db_default=True)
+    # Where the host stands on the pitch, counted from 1. Empty until places are given out.
+    host_place = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Hash of the password of a private match, empty for a public one.
+    access_password = models.CharField(max_length=128, blank=True, default="", db_default="")
     closed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(null=True, auto_now_add=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
@@ -68,11 +74,28 @@ class PlayerSeat(models.Model):
     # A mock payment for the place. Whether it was refunded follows from the seat and the match.
     paid_at = models.DateTimeField(null=True, blank=True)
     paid_kzt = models.PositiveIntegerField(default=0, db_default=0)
+    # Where a confirmed player stands on the pitch. It means nothing for any other status.
+    place = models.PositiveSmallIntegerField(null=True, blank=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("game", "player"), name="one_seat_per_hosted_game_player"),
+            models.UniqueConstraint(
+                fields=("game", "place"),
+                condition=models.Q(status=SeatStatus.CONFIRMED),
+                name="one_confirmed_player_per_place",
+            ),
         ]
+
+
+class PlayerGameInvite(models.Model):
+    """A friend asked into a match. They enter a private one without the password."""
+
+    game = models.ForeignKey(PlayerGame, related_name="invites", on_delete=models.CASCADE)
+    player = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("game", "player"), name="one_invite_per_game_player")]
 
 
 class MatchStatus(models.TextChoices):
@@ -82,8 +105,9 @@ class MatchStatus(models.TextChoices):
 
 
 class ParticipationStatus(models.TextChoices):
+    # PENDING_PAYMENT is no longer written. PAID means the place is taken; joining costs nothing.
     PENDING_PAYMENT = "PENDING_PAYMENT", "Pending payment"
-    PAID = "PAID", "Paid"
+    PAID = "PAID", "Joined"
     RELEASED = "RELEASED", "Released"
 
 
@@ -101,7 +125,8 @@ class OpenMatch(models.Model):
     title = models.CharField(max_length=100)
     cutoff_at = models.DateTimeField()
     total_price_kzt = models.PositiveBigIntegerField()
-    price_per_player_kzt = models.PositiveBigIntegerField()
+    # Only matches published while players paid for their places have a share.
+    price_per_player_kzt = models.PositiveBigIntegerField(null=True, blank=True)
     status = models.CharField(max_length=9, choices=MatchStatus, default=MatchStatus.OPEN)
     needs_review = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -113,10 +138,7 @@ class OpenMatch(models.Model):
                 condition=models.Q(status__in=MatchStatus.values), name="valid_match_status"
             ),
             models.CheckConstraint(
-                condition=models.Q(
-                    price_per_player_kzt__gt=0, total_price_kzt=models.F("price_per_player_kzt") * CAPACITY
-                ),
-                name="match_total_equals_ten_shares",
+                condition=models.Q(total_price_kzt__gt=0), name="match_has_price"
             ),
         ]
 
@@ -129,7 +151,7 @@ class Participation(models.Model):
     )
     seat = models.PositiveSmallIntegerField()
     status = models.CharField(
-        max_length=15, choices=ParticipationStatus, default=ParticipationStatus.PENDING_PAYMENT
+        max_length=15, choices=ParticipationStatus, default=ParticipationStatus.PAID
     )
     joined_at = models.DateTimeField(auto_now_add=True)
     released_at = models.DateTimeField(null=True)

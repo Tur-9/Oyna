@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Feedback } from '../../shared/Feedback'
 import { Field, RequestError } from '../../shared/Form'
-import { dateTime, numberLocale, t } from '../../shared/i18n'
+import { counted, dateTime, numberLocale, t } from '../../shared/i18n'
 import { ResourcePanel } from '../../shared/ResourcePanel'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
-import { useSession } from '../accounts/Session'
+import { useSession, isPlayerRole } from '../accounts/Session'
 import type { Page } from '../community/types'
 import type { Detail } from '../facilities/types'
 import { OpsDialog, PageLinks, StatusPill } from '../operations/Controls'
@@ -15,12 +15,12 @@ import type { Action } from './FacilityReviewLink'
 
 type Review = {
   id: string; rating: number; text: string; state: 'VISIBLE' | 'HIDDEN' | 'REMOVED'; author: string | null
-  owner_reply: string; created_at: string; edited_at: string | null; is_sample: boolean
+  owner_reply: string; created_at: string; edited_at: string | null; is_sample: boolean; generated: boolean
 }
 type Own = Pick<Review, 'id' | 'rating' | 'text' | 'state'>
 type Booking = { booking_id: string; starts_at: string; review: Own | null }
 type Reviews = Page<Review> & {
-  summary: { average: number | null; count: number; distribution: Record<string, number> }
+  summary: { average: number | null; count: number; distribution: Record<string, number>; demo: boolean }
   can_reply: boolean
 }
 function Stars({ rating }: { rating: number }) {
@@ -30,8 +30,8 @@ function Stars({ rating }: { rating: number }) {
 function Summary({ data }: { data: Reviews['summary'] }) {
   const average = data.average === null ? '—' : new Intl.NumberFormat(numberLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(data.average)
   return <section className="surface review-summary">
-    <div><span className="eyebrow">{t('Verified reviews')}</span><p className={`review-average ${data.average === null ? 'review-average-empty' : ''}`}>{average}<small> / 5</small></p>
-      <p className="muted">{data.count} {t(data.count === 1 ? 'review' : 'reviews')}</p></div>
+    <div><span className="eyebrow">{t(data.demo ? 'Rating with demo reviews' : 'Verified reviews')}</span><p className={`review-average ${data.average === null ? 'review-average-empty' : ''}`}>{average}<small> / 5</small></p>
+      <p className="muted">{counted(data.count, 'review', 'reviews')}</p></div>
     <dl className="review-distribution">{[5, 4, 3, 2, 1].map(rating => <div key={rating}>
       <dt>{rating} ★</dt><dd><progress max={data.count || 1} value={data.distribution[rating] ?? 0}
         aria-label={`${rating} / 5`} /><span>{data.distribution[rating] ?? 0}</span></dd>
@@ -83,29 +83,30 @@ function ReviewsContent({ id }: { id: string }) {
   const reviews = useResource<Reviews>(`/facilities/${id}/reviews/?sort=${encodeURIComponent(sort)}&page=${encodeURIComponent(query.get('page') ?? '1')}`)
   const facility = useResource<Detail>(`/facilities/${id}/`)
   const user = session.status === 'authenticated' ? session.user : null
-  const mine = useResource<Page<Booking>>(user?.role === 'PLAYER' ? `/reviews/?facility=${id}&page=${encodeURIComponent(query.get('my_page') ?? '1')}` : null)
+  const mine = useResource<Page<Booking>>(isPlayerRole(user?.role) ? `/reviews/?facility=${id}&page=${encodeURIComponent(query.get('my_page') ?? '1')}` : null)
   const [editing, edit] = useState<Booking | null>(null)
   const [removing, remove] = useState<Own | null>(null)
   const [feedback, setFeedback] = useState<Action | null>(null)
   const [notice, setNotice] = useState('')
   function changed(message: string) {
     edit(null); remove(null); setFeedback(null); setNotice(t(message)); reviews.retry()
-    if (user?.role === 'PLAYER') mine.retry()
+    if (isPlayerRole(user?.role)) mine.retry()
   }
   return <section className="booking-shell ops-page">
     <Link to={`/facilities/${id}`} className="text-link back-link">{t('Back to venue')}</Link>
     <div className="booking-heading"><h1>{t('Facility reviews')}</h1>
       {facility.result.status === 'ready' && <p className="muted">{facility.result.data.name}</p>}
-      <p className="muted">{t('Reviews verify a completed reservation. Attendance is not tracked.')}</p></div>
+      {reviews.result.status === 'ready' && !reviews.result.data.summary.demo &&
+        <p className="muted">{t('Reviews verify a completed reservation. Attendance is not tracked.')}</p>}</div>
     {notice && <p className="message" role="status">{t(notice)}</p>}
-    {user?.role === 'PLAYER' && <ResourcePanel label={t('review eligibility')} resource={mine}>{data => <section className="surface ops-panel">
+    {isPlayerRole(user?.role) && <ResourcePanel label={t('review eligibility')} resource={mine}>{data => <section className="surface ops-panel">
       <div className="ops-heading"><h2>{t('Your reviews')}</h2><p>{t('A completed reservation qualifies for one review per eligible player.')}</p></div>
       {data.results.length ? <ul className="review-eligible">{data.results.map(row => <li key={row.booking_id}>
         <div><strong>{dateTime(row.starts_at)}</strong>{row.review && <StatusPill value={row.review.state} />}</div>
         <div className="action-row">{row.review?.state !== 'REMOVED' && <button className="button button-outline" onClick={() => edit(row)}>
           {t(row.review ? 'Edit review' : 'Write a review')}</button>}
           {row.review && row.review.state !== 'REMOVED' && <button className="text-link" onClick={() => remove(row.review)}>{t('Remove review')}</button>}</div>
-      </li>)}</ul> : <p className="ops-empty">{t('You have no eligible completed reservations at this venue.')}</p>}
+      </li>)}</ul> : <p className="ops-empty">{t('You have no eligible completed reservations at this venue.')} {t('Book a time here: the review button appears once that time has ended.')}</p>}
       {(data.next || data.previous) && <div className="action-row">
         {data.previous && <button className="button button-outline" onClick={() => setQuery(old => { old.set('my_page', String(Number(old.get('my_page') || 1) - 1)); return old })}>{t('Previous reservations')}</button>}
         {data.next && <button className="button button-outline" onClick={() => setQuery(old => { old.set('my_page', String(Number(old.get('my_page') || 1) + 1)); return old })}>{t('More reservations')}</button>}
@@ -113,17 +114,18 @@ function ReviewsContent({ id }: { id: string }) {
     </section>}</ResourcePanel>}
     <ResourcePanel label={t('reviews')} resource={reviews}>{data => <>
       <Summary data={data.summary} />
+      {data.summary.demo && <p className="message">{t('Demo reviews are part of this rating. They were created to test Oyna and are not the opinions of visitors.')}</p>}
       <div className="review-sort"><Field label={t("Sort reviews")}>{id => <select id={id} value={sort} onChange={event => setQuery({ sort: event.target.value })}>
         <option value="newest">{t('Newest')}</option><option value="highest">{t('Highest rating')}</option><option value="lowest">{t('Lowest rating')}</option>
       </select>}</Field></div>
       {data.results.length ? <div className="review-list">{data.results.map(row =>
         <article className="surface ops-panel review-card" key={row.id}>
-          <div className="section-heading"><div><h2>{row.author ?? t('Verified player')}</h2>
+          <div className="section-heading"><div><h2>{row.generated ? t('Demo player') : row.author ?? t('Verified player')}</h2>
             <p className="muted">{dateTime(row.created_at, { dateStyle: 'medium' })}{row.is_sample ? ` · ${t('Demo review')}` : ''}</p></div><Stars rating={row.rating} /></div>
           {row.text && <p className="preserve-lines">{row.text}</p>}
           {row.owner_reply && <blockquote className="review-reply"><span className="eyebrow">{t('Owner response')}</span><p className="preserve-lines">{row.owner_reply}</p></blockquote>}
-          <div className="action-row">{user && <button className="text-link" onClick={() => setFeedback({ kind: 'report', id: row.id })}>{t('Report review')}</button>}
-            {data.can_reply && <button className="button button-outline" onClick={() => setFeedback({ kind: 'reply', id: row.id, initial: row.owner_reply })}>{t('Respond')}</button>}</div>
+          <div className="action-row">{user && !row.generated && <button className="text-link" onClick={() => setFeedback({ kind: 'report', id: row.id })}>{t('Report review')}</button>}
+            {data.can_reply && !row.generated && <button className="button button-outline" onClick={() => setFeedback({ kind: 'reply', id: row.id, initial: row.owner_reply })}>{t('Respond')}</button>}</div>
         </article>)}</div> : <Feedback title={t('No verified reviews yet')} />}
       <PageLinks value={data} query={query} />
     </>}</ResourcePanel>

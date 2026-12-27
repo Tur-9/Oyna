@@ -53,7 +53,7 @@ async function axe(page: Page) {
   expect(report.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(node => node.target) }))).toEqual([])
 }
 
-test('R2-02 and S6 locale filter multi-sport venues and persist Russian, Kazakh and theme settings', async ({ page }) => {
+test('R2-02 and S6 locale filter multi-sport venues and persist Russian and Kazakh settings', async ({ page }) => {
   test.setTimeout(60_000)
   await page.goto('/')
   await expect(page.getByRole('navigation', { name: 'Browse sports' }).getByText('Badminton')).toBeVisible()
@@ -76,10 +76,8 @@ test('R2-02 and S6 locale filter multi-sport venues and persist Russian, Kazakh 
   await expect(page.getByText(/10\s100 ₸/)).toBeVisible()
   await capture(page, 'catalog-russian')
   await select.selectOption('kk')
-  await page.getByRole('button', { name: /Тақырып.*күңгірт/ }).click()
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('lang', 'kk')
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(page.getByRole('heading', { name: 'Спорт алаңдары' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ашық матчтар' }).first()).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
@@ -140,10 +138,8 @@ test('R2-06 verified review, safe text, owner response, report and moderator act
   await expect(page.getByText('4.5', { exact: false }).first()).toBeVisible()
   await responsive(page, 'reviews')
   await axe(page)
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
   await capture(page, 'reviews-dark')
   await axe(page)
-  await page.getByRole('button', { name: 'Switch to light theme' }).click()
   await page.getByRole('button', { name: 'Write a review' }).click()
   const dialog = page.getByRole('dialog', { name: 'Write a review' })
   await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
@@ -226,7 +222,6 @@ test('R2-05 owner analytics uses real totals, compares facilities and exports CS
   expect(data.occupancy.total.offered_minutes).toBeGreaterThan(data.occupancy.total.booked_minutes)
   await responsive(page, 'analytics')
   await axe(page)
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
   await capture(page, 'analytics-dark', true)
   await axe(page)
   const download = page.waitForEvent('download')
@@ -284,7 +279,8 @@ test('S6 admin searches, suspends and reactivates a player, then inspects audit 
     await expect(page.getByRole('button', { name: 'Review Demo Astana Padel' })).toBeVisible()
     await capture(page, 'admin-facilities')
     await page.goto('/admin/match-payments')
-    await expect(page.getByRole('table')).toBeVisible()
+    // Match places are free, so fresh demo data has no match payments to list.
+    await expect(page.getByText('No records match these filters')).toBeVisible()
     await expect(page.getByText('Simulated event volume. No real money was processed.')).toBeVisible()
     await capture(page, 'admin-mock-payments')
     await page.goto('/admin/bookings')
@@ -292,7 +288,6 @@ test('S6 admin searches, suspends and reactivates a player, then inspects audit 
     await capture(page, 'admin-bookings')
     await page.goto('/admin')
     await expect(page.getByRole('heading', { name: 'Platform overview' })).toBeVisible()
-    await page.getByRole('button', { name: 'Switch to dark theme' }).click()
     await capture(page, 'admin-dark')
   } finally { await context.close() }
 })

@@ -6,8 +6,9 @@ import { Feedback } from '../../shared/Feedback'
 import { ResourcePanel } from '../../shared/ResourcePanel'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
-import { useSession } from '../accounts/Session'
+import { useSession, isPlayerRole } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
+import { FriendButton } from './Friends'
 import { Avatar, CommunityShell, MutationFeedback, PreferenceSummary } from './CommunityUI'
 import { DirectoryFilters, DirectoryPagination, queryKeys } from './Discovery'
 import { human, taxonomy } from './types'
@@ -23,7 +24,8 @@ export function PlayerProfilePage() {
         <Avatar player={player} large />
         <div><h1>{player.display_name}</h1>
           {player.verified && <span className="pill">✓ {t("Verified")}</span>}
-          {player.is_sample && <span className="pill pill-pending">{t("Demo profile")}</span>}</div>
+          {player.is_sample && <span className="pill pill-pending">{t("Demo profile")}</span>}
+          <FriendButton id={player.id} /></div>
       </header>
       <div className="community-columns">
         <section className="surface community-section"><h2>{t("Playing preferences")}</h2>
@@ -79,7 +81,7 @@ function TeamOverview({ team }: { team: TeamDetail }) {
   const [members, setMembers] = useState(team.members)
   const dialog = useRef<HTMLDialogElement>(null)
   const captain = role === 'CAPTAIN'
-  const player = session.status === 'authenticated' && session.user.role === 'PLAYER' ? session.user : null
+  const player = session.status === 'authenticated' && isPlayerRole(session.user.role) && session.user.can_play ? session.user : null
   return <>
     <header className="surface community-profile-head">
       <span className="team-crest avatar-large" aria-hidden="true">{team.name.split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase()}</span>
@@ -96,7 +98,7 @@ function TeamOverview({ team }: { team: TeamDetail }) {
         {team.description && <p className="community-copy">{team.description}</p>}
         <PreferenceSummary preferences={team} sports={[team.sport]} />
         <div className="action-row">
-          {captain && <Link className="button button-primary" to={`/community/teams/${team.id}/edit`}>{t("Edit team")}</Link>}
+          {captain && (session.status === 'authenticated' && session.user.can_play) && <Link className="button button-primary" to={`/community/teams/${team.id}/edit`}>{t("Edit team")}</Link>}
           {role === 'MEMBER' && <button className="button button-outline" onClick={() => dialog.current?.showModal()}>{t("Leave team")}</button>}
           {!role && player && (applied || team.my_pending_request === 'INVITATION') && <Link className="button button-outline" to="/community/requests">{applied ? t("View my application") : t("View invitation")}</Link>}
           {!role && player && !applied && !team.my_pending_request && team.recruiting && <button className="button button-primary" disabled={mutation.busy} onClick={async () => {
@@ -148,6 +150,7 @@ function TeamDetails({ path }: { path: string | null }) {
 }
 
 function RequestRows({ initial }: { initial: TeamRequest[] }) {
+  const { session: viewer } = useSession()
   const [rows, setRows] = useState(initial)
   const mutation = useMutation()
   return <>
@@ -157,7 +160,7 @@ function RequestRows({ initial }: { initial: TeamRequest[] }) {
         <div><span className="eyebrow">{human(row.kind)} · {row.outgoing ? t("Sent") : t("Received")}</span>
           <h2 className="row-title"><Link className="text-link" to={`/community/teams/${row.team_id}`}>{row.team_name}</Link></h2><p className="muted">{row.player.display_name}</p></div>
         <span className={`pill ${row.status === 'PENDING' ? 'pill-pending' : ''}`}>{human(row.status)}</span>
-        {row.status === 'PENDING' && <div className="action-row">{(row.outgoing ? ['withdraw'] : ['accept', 'reject']).map(action =>
+        {row.status === 'PENDING' && <div className="action-row">{(row.outgoing ? ['withdraw'] : viewer.status === 'authenticated' && viewer.user.can_play ? ['accept', 'reject'] : ['reject']).map(action =>
           <button className={`button ${action === 'accept' ? 'button-primary' : 'button-outline'}`} key={action} disabled={mutation.busy} onClick={async () => {
             const response = await mutation.submit<TeamRequest>(`/community/requests/${row.id}/decision/`, { action }, { notice: 'Request updated.' })
             if (response) setRows(previous => previous.map(item => item.id === row.id ? response.data : item))
@@ -191,5 +194,5 @@ function Requests() {
 }
 
 export function TeamRequestsPage() {
-  return <PlayerAccess><Requests /></PlayerAccess>
+  return <PlayerAccess history><Requests /></PlayerAccess>
 }
