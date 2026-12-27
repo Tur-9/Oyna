@@ -12,6 +12,7 @@ import { PlayerAccess } from '../bookings/History'
 import { PitchPlaces } from './PitchPlaces'
 import { InviteFriends } from '../community/Friends'
 import { PlayerDots } from './PlayerDots'
+import { PrivateGate } from '../../shared/PrivateGate'
 import { fieldTypes, levels, PlayerGameForm, surfaces } from './PlayerGameForm'
 import type { Game, JoinAction, ReservationChoice, SeatStatus } from './PlayerGameForm'
 import { RoleNotice } from '../accounts/RoleNotice'
@@ -29,7 +30,17 @@ const joinLabels: Record<JoinAction, string> = {
 
 export function GameCards({ games }: { games: Game[] }) {
   if (!games.length) return <p className="muted">{t("No player matches to show.")}</p>
-  return <div className="venue-grid">{games.map(game => <article key={game.id} className="surface game-card">
+  return <div className="venue-grid">{games.map(game => game.locked ? <article key={game.id} className="surface game-card">
+    <div className="game-card-top">
+      <div className="game-card-when"><strong>{localTime(game.starts_at)}</strong><span>{displayDay(almatyDate(new Date(game.starts_at)))}</span></div>
+      <span className="pill">🔒 {t("By password")}</span>
+    </div>
+    <div>
+      <h3><Link to={`/player-games/${game.id}`}>{game.title}</Link></h3>
+      <p className="muted">{game.facility_name} · {game.game_format}</p>
+    </div>
+    <Link className="button button-outline" to={`/player-games/${game.id}`}>{t("View match")}</Link>
+  </article> : <article key={game.id} className="surface game-card">
     <div className="game-card-top">
       <div className="game-card-when"><strong>{localTime(game.starts_at)}</strong><span>{displayDay(almatyDate(new Date(game.starts_at)))}</span></div>
       <span className={`pill ${game.state === 'OPEN' ? '' : 'pill-pending'}`}>{t(gameStates[game.state])}</span>
@@ -77,7 +88,7 @@ function MatchManagement({ game, act, busy }: {
   const invite = new URL(`/player-games/${game.id}`, window.location.origin)
   if (game.invite_code) invite.searchParams.set('invite', game.invite_code)
   return <>
-    {game.invite_code && <FieldInvite value={invite.href} />}
+    {(game.invite_code || game.is_private) && <FieldInvite value={invite.href} />}
     {game.roster?.length ? <ul className="game-roster">{game.roster.map(seat =>
       <li key={seat.id}>
         <span><strong>{seat.display_name}</strong> <span className="muted">{t(seatStates[seat.status])}{seat.paid && ` · ${t("Paid")}`}</span></span>
@@ -134,6 +145,19 @@ export function PlayerGameDetailPage() {
     <RequestError error={result.error} /><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   const game = result.data
+  if (game.locked) return <section className="booking-shell game-workspace">
+    <Link className="text-link back-link" to="/matches">{t("All open matches")}</Link>
+    <div className="booking-heading">
+      <div className="action-row"><span className="pill">🔒 {t("By password")}</span><span className="pill">{game.game_format}</span></div>
+      <h1>{game.title}</h1>
+      <p className="muted">{dateTime(game.starts_at)}–{localTime(game.ends_at)} · {game.facility_name}</p>
+    </div>
+    <div className="surface detail-panel private-gate">
+      <p>{t("This match is private. Ask its creator for the password.")}</p>
+      {session.status === 'authenticated' && <PrivateGate endpoint={endpoint + 'unlock/'} opened={retry} />}
+      {session.status === 'anonymous' && <Link className="button button-primary" to="/login" state={{ returnTo: `/player-games/${id}` }}>{t("Sign in to join")}</Link>}
+    </div>
+  </section>
   const joinLabel = game.join_action ? joinLabels[game.join_action] : null
   const seat = game.seat_status
   const hasSeat = seat === 'CONFIRMED' || seat === 'RESERVE' || seat === 'PENDING'
@@ -145,6 +169,7 @@ export function PlayerGameDetailPage() {
     <Link className="text-link back-link" to="/matches">{t("All open matches")}</Link>
     <div className="booking-heading">
       <div className="action-row"><span className="pill">{t(gameStates[game.state])}</span>
+        {game.is_private && <span className="pill">🔒 {t("By password")}</span>}
         <span className="pill">{[game.game_format, t(game.competitive ? "Competitive" : "Friendly"), game.field_type && t(fieldTypes[game.field_type]),
           game.surface && t(surfaces[game.surface]), game.skill && t(levels[game.skill])].filter(Boolean).join(' · ')}</span></div>
       <h1>{game.title}</h1>

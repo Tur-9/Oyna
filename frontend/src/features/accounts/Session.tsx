@@ -17,6 +17,8 @@ export type User = {
   has_history: boolean
   avatar_url: string
 }
+/** Accounts that use the player features. An owner plays like anyone else away from their own venue. */
+export const isPlayerRole = (role: Role | undefined) => role === 'PLAYER' || role === 'OWNER'
 export const roleLabels: Record<Role, string> = {
   PLAYER: 'Player', OWNER: 'Owner', ORGANIZER: 'Organizer', ADMIN: 'Admin',
 }

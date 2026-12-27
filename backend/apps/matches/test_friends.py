@@ -162,17 +162,47 @@ class PlacesAndInvitesTests(Fixtures):
         self.assertEqual(response.json()["error"]["code"], "PLACE_UNAVAILABLE", response.json())
         self.assertFalse(PlayerSeat.objects.exists())
 
-    def test_a_closed_match_is_shared_only_by_its_host(self):
-        game = self.game(invite_only=True)
-        code = game["invite_code"]
-        self.befriend(self.a, self.b, self.ana, self.bek)
+    def test_a_private_match_needs_the_password_unless_the_host_invited(self):
+        refused = mutate(self.a, "post", HOSTED, {
+            "slot_id": str(make_slot(self.venue, date_at(hour=19)).pk), "duration_minutes": 60,
+            "expected_total_price_kzt": 9999, "title": "No password", "capacity": 4, "is_private": True,
+        }, key="no-password")
+        self.assertEqual(refused.json()["error"]["code"], "PASSWORD_NEEDED", refused.json())
+        game = self.game(is_private=True, password="secret-1", title="Hidden")
+        url = f"/api/v1/player-games/{game['id']}/"
+        listed = self.b.get("/api/v1/player-games/").json()[0]
+        self.assertEqual((listed["locked"], "players" in listed, "comment" in listed), (True, False, False))
+        self.assertTrue(self.b.get(url).json()["locked"])
+        self.assertEqual(self.game_action(self.b, game, "join").json()["error"]["code"], "PASSWORD_REQUIRED")
+        self.assertTrue(self.game_action(self.b, game, "leave").json()["locked"])
+        wrong = mutate(self.b, "post", f"{url}unlock/", {"password": "secret-2"})
+        self.assertEqual(wrong.json()["error"]["code"], "WRONG_PASSWORD")
+        self.assertEqual(mutate(self.b, "post", f"{url}unlock/", {"password": "secret-1"}).status_code, 204)
+        self.assertEqual(self.b.get(url).json()["title"], "Hidden")
+        self.assertEqual(self.game_action(self.b, game, "join").status_code, 200)
+
+        self.befriend(self.a, self.c, self.ana, self.cam)
         self.befriend(self.b, self.c, self.bek, self.cam)
-        self.assertEqual(self.game_action(self.a, game, "invite", {"player_id": str(self.bek.pk)}).status_code, 200)
-        self.assertEqual(Notification.objects.get(kind=NoticeKind.MATCH_INVITED).location,
-                         f"/player-games/{game['id']}?invite={code}")
-        join = mutate(self.b, "post", f"/api/v1/player-games/{game['id']}/join/?invite={code}", {})
-        self.assertEqual(join.status_code, 200, join.json())
-        self.assertEqual(self.game_action(self.b, game, "invite", {"player_id": str(self.cam.pk)}).status_code, 403)
+        invite = {"player_id": str(self.cam.pk)}
+        self.assertEqual(self.game_action(self.b, game, "invite", invite).status_code, 403)
+        self.assertEqual(self.game_action(self.a, game, "invite", invite).status_code, 200)
+        self.assertNotIn("locked", self.c.get(url).json())
+        self.assertEqual(self.game_action(self.c, game, "join").status_code, 200)
+
+        # Without a new password the old one stays; turning it public drops it.
+        kept = mutate(self.a, "patch", url, {"is_private": True})
+        self.assertTrue(kept.json()["is_private"], kept.json())
+        self.assertFalse(mutate(self.a, "patch", url, {"is_private": False}).json()["is_private"])
+        self.assertFalse(PlayerGame.objects.get(pk=game["id"]).access_password)
+
+    def test_only_the_hosts_invitation_opens_a_match_made_private(self):
+        game = self.game()
+        url = f"/api/v1/player-games/{game['id']}/"
+        self.befriend(self.b, self.c, self.bek, self.cam)
+        self.assertEqual(self.game_action(self.b, game, "join").status_code, 200)
+        self.assertEqual(self.game_action(self.b, game, "invite", {"player_id": str(self.cam.pk)}).status_code, 200)
+        self.assertEqual(mutate(self.a, "patch", url, {"is_private": True, "password": "secret-1"}).status_code, 200)
+        self.assertTrue(self.c.get(url).json()["locked"])
 
     def test_open_match_places_and_invites(self):
         published = publish(self.owner_client, make_slot(self.venue, date_at(hour=18)))

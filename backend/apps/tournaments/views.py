@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -9,8 +10,15 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.capabilities import playing_q, require_play
-from apps.accounts.models import Role
+from apps.accounts.capabilities import PLAYER_ROLES, playing_q, require_play
+from apps.accounts.private_access import (
+    PasswordInput,
+    make_password,
+    password_field,
+    require_unlock,
+    unlock,
+    unlocked,
+)
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.services import player_lock
@@ -35,6 +43,7 @@ from config.errors import DomainError
 from .models import Entry, TeamEntry, Tournament, TournamentState
 
 MAX_DAYS = 14
+MAX_FEE = 1_000_000
 
 
 class TournamentInput(StrictSerializer):
@@ -48,6 +57,10 @@ class TournamentInput(StrictSerializer):
     capacity = serializers.IntegerField(min_value=2, max_value=128)
     by_teams = serializers.BooleanField(required=False)
     game_format = serializers.ChoiceField(choices=GameFormat.values, allow_blank=True, required=False)
+
+    entry_fee_kzt = serializers.IntegerField(min_value=0, max_value=MAX_FEE, required=False)
+    is_private = serializers.BooleanField(required=False)
+    password = password_field(required=False, allow_blank=False)
 
     def validate(self, attrs):
         if not 0 <= (attrs["end_date"] - attrs["start_date"]).days < MAX_DAYS:
@@ -64,6 +77,68 @@ def sport_options(form, sport, row=None):
     if game_format and sport.slug not in FORMAT_SPORTS:
         raise DomainError(409, "NO_GAME_FORMAT", "Only football has a game format.")
     return by_teams, game_format
+
+
+def mock_payments():
+    return settings.DEMO_BOOKING or settings.MOCK_PAYMENTS
+
+
+def fee_option(form, row=None):
+    fee = form.get("entry_fee_kzt", row.entry_fee_kzt if row else 0)
+    if fee and fee != (row.entry_fee_kzt if row else 0) and not mock_payments():
+        raise DomainError(503, "PAYMENT_DISABLED", "Online payment is not available.")
+    return fee
+
+
+def access_option(form, row=None):
+    """The hash to store. A private tournament keeps its password until a new one is given."""
+    current = row.access_password if row else ""
+    if not form.get("is_private", bool(current or form.get("password"))):
+        return ""
+    if password := form.get("password"):
+        return make_password(password)
+    if not current:
+        raise DomainError(409, "PASSWORD_NEEDED", "Set a password for a private tournament.")
+    return current
+
+
+def may_open(request, row):
+    """Whether a private tournament's details are shown to this visitor."""
+    if not row.access_password:
+        return True
+    user = request.user
+    if user.is_authenticated and (
+        row.organizer_id == user.pk
+        or (user.is_venue_owner and row.facility.owner_id == user.pk)
+        or row.entries.filter(player=user).exists()
+        or row.teams.filter(team__captain=user).exists()
+    ):
+        return True
+    return unlocked(request, "tournament", row.pk, row.access_password)
+
+
+def locked_data(row):
+    """All that a private tournament tells someone without the password."""
+    return {
+        "id": str(row.pk), "name": row.name, "sport": row.sport.slug, "sport_name": row.sport.name,
+        "state": row.state, "upcoming": row.starts_at > timezone.now(), "is_private": True, "locked": True,
+    }
+
+
+def charge(row, form):
+    """Take the mock entry fee. Returns what was paid; raises before anything is saved."""
+    fee = row.entry_fee_kzt
+    if not fee:
+        return 0
+    if not mock_payments():
+        raise DomainError(503, "PAYMENT_DISABLED", "Online payment is not available.")
+    if "outcome" not in form:
+        raise DomainError(402, "PAYMENT_REQUIRED", "Pay the entry fee to register.")
+    if form.get("amount_kzt") != fee:
+        raise DomainError(409, "PRICE_CHANGED", "The price changed. Review it before paying.")
+    if form["outcome"] == "failure":
+        raise DomainError(409, "PAYMENT_FAILED", "The mock payment failed. You were not registered.")
+    return fee
 
 
 def min_players(row):
@@ -140,6 +215,8 @@ def data(row):
         "capacity": row.capacity,
         "entry_count": taken(row) if count is None else count,
         "by_teams": row.by_teams, "min_players": min_players(row),
+        "entry_fee_kzt": row.entry_fee_kzt,
+        "is_private": bool(row.access_password),
         "game_format": row.game_format,
         "state": row.state,
         "starts_at": iso_utc(row.starts_at),
@@ -170,7 +247,12 @@ class TournamentList(AccountView):
     authentication_classes = []
 
     def get(self, request):
-        return Response([data(row) for row in public_rows().filter(ends_at__gt=timezone.now())[:100]])
+        rows = public_rows().filter(ends_at__gt=timezone.now())[:100]
+        # Private ones go last and by name, so their place in the list says nothing about their dates.
+        hidden = sorted((row for row in rows if row.access_password), key=lambda row: row.name)
+        return Response(
+            [data(row) for row in rows if not row.access_password] + [locked_data(row) for row in hidden]
+        )
 
 
 def roster_players(team):
@@ -200,9 +282,14 @@ class TournamentDetail(AccountView):
             ).first()
         if row is None:
             raise DomainError(404, "NOT_FOUND", "This tournament is unavailable.")
+        if not may_open(request, row):
+            return Response(locked_data(row))
         result = {**data(row), "organizer_name": row.organizer.display_name}
         if user.is_authenticated:
-            result["joined"] = row.entries.filter(player=user).exists()
+            own = row.entries.filter(player=user).select_related("team_entry").first()
+            result["joined"] = own is not None
+            if own and not own.team_entry:
+                result["paid_kzt"] = own.paid_kzt
             result["can_manage"] = row.organizer_id == user.pk
             result["can_review"] = user.is_venue_owner and row.facility.owner_id == user.pk
             result["can_edit"] = result["can_manage"] and editable(row)
@@ -216,6 +303,7 @@ class TournamentDetail(AccountView):
                         "id": str(team.pk),
                         "name": team.name,
                         "registered": team.pk in registered,
+                        "paid_kzt": registered[team.pk].paid_kzt if team.pk in registered else 0,
                         "outdated": team.pk in registered and roster_outdated(registered[team.pk], team),
                     }
                     for team in mine
@@ -276,6 +364,9 @@ def edit(row, user, form):
             raise DomainError(409, "ENTRIES_EXIST", "Entries are already registered, so this cannot change.")
         if form["capacity"] < taken(row):
             raise DomainError(409, "CAPACITY_BELOW_ENTRIES", "More entries than that are already registered.")
+        if form.get("entry_fee_kzt", row.entry_fee_kzt) != row.entry_fee_kzt:
+            raise DomainError(409, "ENTRIES_EXIST", "Entries are already registered, so this cannot change.")
+    fee, access = fee_option(form, row), access_option(form, row)
     start = row.starts_at.astimezone(ALMATY)
     first, last = form["start_date"], form["end_date"]
     moved = (form["venue_id"], first, last) != (
@@ -289,6 +380,7 @@ def edit(row, user, form):
     reformatted = game_format != row.game_format
     row.name, row.description, row.capacity = form["name"], form["description"], form["capacity"]
     row.sport, row.by_teams, row.game_format = sport, by_teams, game_format
+    row.entry_fee_kzt, row.access_password = fee, access
     if not redo:
         if retimed:
             # Without a claim the venue's hours may have changed since the request.
@@ -360,6 +452,7 @@ class OrganizerTournaments(AccountView):
         sport = get_object_or_404(Sport, slug=form["sport"])
         by_teams, game_format = sport_options(form, sport)
         row = Tournament.objects.create(
+            entry_fee_kzt=fee_option(form), access_password=access_option(form),
             by_teams=by_teams, game_format=game_format, organizer=request.user, facility=venue, sport=sport, starts_at=starts_at, ends_at=ends_at,
             name=form["name"], description=form["description"], capacity=form["capacity"],
         )
@@ -413,8 +506,8 @@ def require_registration_open(row, join):
         raise DomainError(409, "REGISTRATION_CLOSED", "Tournament registration is closed.")
 
 
-def change_registration(row, user, join):
-    if user.role != Role.PLAYER:
+def change_registration(row, user, join, form):
+    if user.role not in PLAYER_ROLES:
         raise DomainError(403, "FORBIDDEN", "A player account is required to enter a tournament.")
     if row.by_teams:
         raise DomainError(409, "TEAMS_ONLY", "This tournament is entered by teams. The captain registers the team.")
@@ -427,14 +520,19 @@ def change_registration(row, user, join):
     elif not existing.exists():
         if row.entries.count() >= row.capacity:
             raise DomainError(409, "CAPACITY_FULL", "This tournament is full.")
-        Entry.objects.create(tournament=row, player=user)
+        Entry.objects.create(tournament=row, player=user, paid_kzt=charge(row, form))
 
 
-class TeamChoice(StrictSerializer):
+class PaymentChoice(StrictSerializer):
+    outcome = serializers.ChoiceField(choices=("success", "failure"), required=False)
+    amount_kzt = serializers.IntegerField(min_value=0, required=False)
+
+
+class TeamChoice(PaymentChoice):
     team_id = serializers.UUIDField()
 
 
-def change_team_registration(row, user, team_id, join):
+def change_team_registration(row, user, team_id, join, form):
     # The lock keeps the roster still while it is copied into the tournament.
     team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=team_id, removed_at__isnull=True)
     if team.captain_id != user.pk:
@@ -470,9 +568,18 @@ def change_team_registration(row, user, team_id, join):
         raise DomainError(409, "PLAYER_ALREADY_ENTERED", "A player of this team is already registered.")
     if len(players) < min_players(row):
         raise DomainError(409, "ROSTER_TOO_SMALL", "The team has too few players for this format.")
-    entry = TeamEntry.objects.create(tournament=row, team=team)
+    entry = TeamEntry.objects.create(tournament=row, team=team, paid_kzt=charge(row, form))
     Entry.objects.bulk_create(Entry(tournament=row, player_id=player, team_entry=entry) for player in players)
     tell_roster(row, players)
+
+
+class TournamentUnlock(AccountView):
+    # Not atomic: a wrong password must still be counted.
+    def post(self, request, pk):
+        form = parsed(PasswordInput, request.data)
+        row = get_object_or_404(public_rows().exclude(access_password=""), pk=pk)
+        unlock(request, "tournament", row.pk, form["password"], row.access_password)
+        return Response(status=204)
 
 
 class TournamentAction(AccountView):
@@ -483,16 +590,18 @@ class TournamentAction(AccountView):
         row = get_object_or_404(Tournament.objects.select_for_update(), pk=pk)
         user = request.user
         instant = timezone.now()
+        if action in {"join", "leave", "join-team", "leave-team"} and not may_open(request, row):
+            require_unlock(request, "tournament", row.pk, row.access_password)
         if action == "approve":
             seen = parsed(SeenRequest, request.data)
             if row.facility.owner_id == user.pk:
                 require_unchanged(row, seen)
             approve(row, user)
         elif action in {"join", "leave"}:
-            change_registration(row, user, action == "join")
+            change_registration(row, user, action == "join", parsed(PaymentChoice, request.data))
         elif action in {"join-team", "leave-team"}:
-            team_id = parsed(TeamChoice, request.data)["team_id"]
-            change_team_registration(row, user, team_id, action == "join-team")
+            form = parsed(TeamChoice, request.data)
+            change_team_registration(row, user, form["team_id"], action == "join-team", form)
         elif action == "close" and row.organizer_id == user.pk and row.state == TournamentState.OPEN:
             row.state = TournamentState.CLOSED
             row.registration_closed = True

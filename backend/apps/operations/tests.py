@@ -191,7 +191,7 @@ class OperationsTest(APITestCase):
         self.assertEqual(self.review(booked, actor=self.second).status_code, 404)
         self.assertEqual(self.review(future).status_code, 404)
         self.assertEqual(self.review(cancelled).status_code, 404)
-        self.assertEqual(self.review(booked, actor=self.owner).status_code, 403)
+        self.assertEqual(self.review(booked, actor=self.owner).status_code, 404)
         self.assertEqual(self.review(booked, rating=0).status_code, 400)
         self.assertEqual(self.review(booked, rating=6).status_code, 400)
         self.assertEqual(self.review(booked, text="\x00").status_code, 400)

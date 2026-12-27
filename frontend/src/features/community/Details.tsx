@@ -6,7 +6,7 @@ import { Feedback } from '../../shared/Feedback'
 import { ResourcePanel } from '../../shared/ResourcePanel'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
-import { useSession } from '../accounts/Session'
+import { useSession, isPlayerRole } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
 import { FriendButton } from './Friends'
 import { Avatar, CommunityShell, MutationFeedback, PreferenceSummary } from './CommunityUI'
@@ -81,7 +81,7 @@ function TeamOverview({ team }: { team: TeamDetail }) {
   const [members, setMembers] = useState(team.members)
   const dialog = useRef<HTMLDialogElement>(null)
   const captain = role === 'CAPTAIN'
-  const player = session.status === 'authenticated' && session.user.role === 'PLAYER' && session.user.can_play ? session.user : null
+  const player = session.status === 'authenticated' && isPlayerRole(session.user.role) && session.user.can_play ? session.user : null
   return <>
     <header className="surface community-profile-head">
       <span className="team-crest avatar-large" aria-hidden="true">{team.name.split(/\s+/).slice(0, 2).map(part => [...part][0]).join('').toUpperCase()}</span>

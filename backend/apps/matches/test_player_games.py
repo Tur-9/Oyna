@@ -85,8 +85,11 @@ class FootballGameTests(APITestCase):
         self.assertEqual(reserve(client_for(self.players[0]), self.slot).status_code, 409)
 
     def test_invite_approval_reserve_promotion_removal_and_privacy(self):
-        game = self.create(invite_only=True, require_approval=True, reserve_capacity=1)
+        # Matches shared by link only were made before private matches had passwords. Their links still work.
+        game = self.create(require_approval=True, reserve_capacity=1)
         path = game_path(game)
+        PlayerGame.objects.update(invite_only=True)
+        game = self.actor.get(path).json()
         self.assertNotIn(game["id"], [row["id"] for row in self.client.get("/api/v1/player-games/").json()])
         self.assertEqual(self.client.get(path).status_code, 404)
         self.assertNotIn("invite_code", self.client.get(path + f'?invite={game["invite_code"]}').json())

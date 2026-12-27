@@ -5,8 +5,8 @@ from django.utils import timezone
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.capabilities import playing_q, require_play
-from apps.accounts.models import Role, User, avatar_url
+from apps.accounts.capabilities import PLAYER_ROLES, playing_q, require_play
+from apps.accounts.models import User, avatar_url
 from apps.accounts.views import AccountView
 from apps.bookings.views import PlayerView
 from apps.facilities.management_api import parsed
@@ -319,7 +319,7 @@ class DecideRequest(PlayerView):
                 raise DomainError(409, "INVALID_TRANSITION", "This request has already been resolved.")
             if target == RequestState.ACCEPTED:
                 require_play(request.user)
-                if not User.objects.filter(pk=row.player_id, is_active=True, role=Role.PLAYER).filter(playing_q()).exists():
+                if not User.objects.filter(pk=row.player_id, is_active=True, role__in=PLAYER_ROLES).filter(playing_q()).exists():
                     raise DomainError(
                         409, "PLAYER_UNAVAILABLE", "This player no longer has an active account."
                     )

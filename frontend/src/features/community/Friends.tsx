@@ -5,7 +5,7 @@ import { t } from '../../shared/i18n'
 import { ResourcePanel } from '../../shared/ResourcePanel'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
-import { useSession } from '../accounts/Session'
+import { isPlayerRole, useSession } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
 import { Avatar, CommunityShell, MutationFeedback } from './CommunityUI'
 import type { PlayerStub } from './types'
@@ -84,7 +84,7 @@ function FriendActions({ id }: { id: string }) {
 
 export function FriendButton({ id }: { id: string }) {
   const { session } = useSession()
-  if (session.status !== 'authenticated' || session.user.role !== 'PLAYER' || session.user.id === id) return null
+  if (session.status !== 'authenticated' || !isPlayerRole(session.user.role) || !session.user.can_play || session.user.id === id) return null
   return <FriendActions id={id} />
 }
 
@@ -108,5 +108,5 @@ function InviteList({ endpoint, playing }: { endpoint: string; playing: (string 
 
 export function InviteFriends(props: { endpoint: string; playing: (string | null)[] }) {
   const { session } = useSession()
-  return session.status === 'authenticated' && session.user.role === 'PLAYER' && session.user.can_play ? <InviteList {...props} /> : null
+  return session.status === 'authenticated' && isPlayerRole(session.user.role) && session.user.can_play ? <InviteList {...props} /> : null
 }

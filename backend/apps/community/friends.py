@@ -6,8 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.response import Response
 
-from apps.accounts.capabilities import can_play
-from apps.accounts.models import Role
+from apps.accounts.capabilities import PLAYER_ROLES, can_play, require_play
 from apps.bookings.views import PlayerView
 from apps.facilities.management_api import parsed
 from apps.operations.models import NoticeKind, Notification
@@ -44,7 +43,7 @@ def require_friend(player_id, friend_id):
         "sender", "recipient"
     ).first()
     friend = None if row is None else row.recipient if row.sender_id == player_id else row.sender
-    if friend is None or not friend.is_active or friend.role != Role.PLAYER or not can_play(friend):
+    if friend is None or not friend.is_active or friend.role not in PLAYER_ROLES or not can_play(friend):
         raise DomainError(404, "NOT_FRIENDS", "Only a friend can be invited.")
     return friend
 
@@ -84,6 +83,7 @@ class PlayerFriendship(PlayerView):
 
     @transaction.atomic
     def post(self, request, pk):
+        require_play(request.user)
         parsed(EmptyInput, request.data)
         actor = request.user.pk
         if pk == actor:
@@ -128,6 +128,7 @@ class FriendshipAction(PlayerView):
             Friendship.objects.select_for_update().filter(Q(sender_id=actor) | Q(recipient_id=actor)), pk=pk
         )
         if action == "accept":
+            require_play(request.user)
             if row.recipient_id != actor:
                 raise DomainError(403, "FORBIDDEN", "This action belongs to the other party.")
             if not row.accepted_at:

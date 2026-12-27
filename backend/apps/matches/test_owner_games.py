@@ -69,10 +69,11 @@ class OwnerGameTests(APITestCase):
         third = client_for(User.objects.create_user("third@example.test"))
         self.assertEqual(self.action(third, game, "join").json()["error"]["code"], "CAPACITY_FULL")
 
-    def test_closed_match_takes_the_time_but_is_not_listed(self):
-        game = self.game(invite_only=True)
-        self.assertEqual(APIClient().get("/api/v1/player-games/").json(), [])
-        self.assertTrue(game["invite_code"])
+    def test_private_match_takes_the_time_and_is_listed_locked(self):
+        game = self.game(is_private=True, password="owner-secret")
+        self.assertTrue(game["is_private"])
+        row = APIClient().get("/api/v1/player-games/").json()[0]
+        self.assertEqual((row["locked"], "players" in row), (True, False))
         self.assertEqual(book(self.player_client, self.slot).status_code, 409)
 
     def test_taken_time_another_owner_and_players_are_refused(self):

@@ -5,7 +5,7 @@ import { Field, RequestError } from '../../shared/Form'
 import { t } from '../../shared/i18n'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
-import { formats, type Game } from '../matches/PlayerGameForm'
+import { AccessFields, accessFields, formats, type Game } from '../matches/PlayerGameForm'
 import { BusinessLayout } from './Business'
 
 type Calendar = { slots: { id: string; starts_at: string; ends_at: string; total_price_kzt: number; bookable: boolean }[] }
@@ -28,7 +28,7 @@ function OpenOwnMatch({ venueId }: { venueId: string }) {
     const response = await mutation.submit<Game>(`/owner/facilities/${venueId}/player-games/`, {
       slot_id: slot.id, expected_total_price_kzt: slot.total_price_kzt, title: String(fields.get('title')).trim(),
       capacity, game_format: String(fields.get('game_format')),
-      host_plays: fields.has('host_plays'), invite_only: fields.has('invite_only'),
+      host_plays: fields.has('host_plays'), ...accessFields(fields),
       comment: String(fields.get('comment')).trim(),
     }, { idempotent: true })
     if (response) navigate(`/player-games/${response.data.id}`)
@@ -59,7 +59,7 @@ function OpenOwnMatch({ venueId }: { venueId: string }) {
       {calendar.result.status === 'error' && <RequestError error={calendar.result.error} />}
       <p className="muted">{t("Players join for free.")}</p>
       <label className="game-checkbox"><input type="checkbox" name="host_plays" defaultChecked /> {t("I am playing too")}</label>
-      <label className="game-checkbox"><input type="checkbox" name="invite_only" /> {t("Closed match: only people with the link")}</label>
+      <div className="game-form-grid"><AccessFields /></div>
       <Field label={t("Comment")}>{id => <textarea id={id} name="comment" maxLength={1500} />}</Field>
       <RequestError error={mutation.error} />
       <div className="action-row">

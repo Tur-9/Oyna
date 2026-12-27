@@ -6,7 +6,7 @@ import { counted, dateTime, numberLocale, t } from '../../shared/i18n'
 import { ResourcePanel } from '../../shared/ResourcePanel'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
-import { useSession } from '../accounts/Session'
+import { useSession, isPlayerRole } from '../accounts/Session'
 import type { Page } from '../community/types'
 import type { Detail } from '../facilities/types'
 import { OpsDialog, PageLinks, StatusPill } from '../operations/Controls'
@@ -83,14 +83,14 @@ function ReviewsContent({ id }: { id: string }) {
   const reviews = useResource<Reviews>(`/facilities/${id}/reviews/?sort=${encodeURIComponent(sort)}&page=${encodeURIComponent(query.get('page') ?? '1')}`)
   const facility = useResource<Detail>(`/facilities/${id}/`)
   const user = session.status === 'authenticated' ? session.user : null
-  const mine = useResource<Page<Booking>>(user?.role === 'PLAYER' ? `/reviews/?facility=${id}&page=${encodeURIComponent(query.get('my_page') ?? '1')}` : null)
+  const mine = useResource<Page<Booking>>(isPlayerRole(user?.role) ? `/reviews/?facility=${id}&page=${encodeURIComponent(query.get('my_page') ?? '1')}` : null)
   const [editing, edit] = useState<Booking | null>(null)
   const [removing, remove] = useState<Own | null>(null)
   const [feedback, setFeedback] = useState<Action | null>(null)
   const [notice, setNotice] = useState('')
   function changed(message: string) {
     edit(null); remove(null); setFeedback(null); setNotice(t(message)); reviews.retry()
-    if (user?.role === 'PLAYER') mine.retry()
+    if (isPlayerRole(user?.role)) mine.retry()
   }
   return <section className="booking-shell ops-page">
     <Link to={`/facilities/${id}`} className="text-link back-link">{t('Back to venue')}</Link>
@@ -99,7 +99,7 @@ function ReviewsContent({ id }: { id: string }) {
       {reviews.result.status === 'ready' && !reviews.result.data.summary.demo &&
         <p className="muted">{t('Reviews verify a completed reservation. Attendance is not tracked.')}</p>}</div>
     {notice && <p className="message" role="status">{t(notice)}</p>}
-    {user?.role === 'PLAYER' && <ResourcePanel label={t('review eligibility')} resource={mine}>{data => <section className="surface ops-panel">
+    {isPlayerRole(user?.role) && <ResourcePanel label={t('review eligibility')} resource={mine}>{data => <section className="surface ops-panel">
       <div className="ops-heading"><h2>{t('Your reviews')}</h2><p>{t('A completed reservation qualifies for one review per eligible player.')}</p></div>
       {data.results.length ? <ul className="review-eligible">{data.results.map(row => <li key={row.booking_id}>
         <div><strong>{dateTime(row.starts_at)}</strong>{row.review && <StatusPill value={row.review.state} />}</div>

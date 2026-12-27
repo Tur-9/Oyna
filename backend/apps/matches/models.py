@@ -53,6 +53,8 @@ class PlayerGame(models.Model):
     host_plays = models.BooleanField(default=True, db_default=True)
     # Where the host stands on the pitch, counted from 1. Empty until places are given out.
     host_place = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Hash of the password of a private match, empty for a public one.
+    access_password = models.CharField(max_length=128, blank=True, default="", db_default="")
     closed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(null=True, auto_now_add=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
@@ -84,6 +86,16 @@ class PlayerSeat(models.Model):
                 name="one_confirmed_player_per_place",
             ),
         ]
+
+
+class PlayerGameInvite(models.Model):
+    """A friend asked into a match. They enter a private one without the password."""
+
+    game = models.ForeignKey(PlayerGame, related_name="invites", on_delete=models.CASCADE)
+    player = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.CASCADE)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("game", "player"), name="one_invite_per_game_player")]
 
 
 class MatchStatus(models.TextChoices):

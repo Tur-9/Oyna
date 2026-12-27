@@ -252,7 +252,7 @@ class PrivateBookingTests(APITestCase):
         self.assertFalse(listings[0]["can_cancel"])
         self.assertEqual(client_for(owner2).get(path, {"facility_id": self.venue.pk}).status_code, 404)
         self.assertEqual(self.player_client.get(path).status_code, 403)
-        self.assertEqual(cancellation(self.owner_client, booking["id"]).status_code, 403)
+        self.assertEqual(cancellation(self.owner_client, booking["id"]).status_code, 404)
         User.objects.filter(pk=self.owner.pk).update(owner_status=OwnerStatus.REJECTED)
         self.assertEqual(self.owner_client.get(path).status_code, 403)
 

@@ -1,19 +1,22 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { almatyDate, almatyToday, localTime, shiftDay } from '../../shared/almaty'
+import { almatyDate, almatyToday, localTime, money, shiftDay } from '../../shared/almaty'
 import { Feedback } from '../../shared/Feedback'
 import { Field, RequestError } from '../../shared/Form'
+import { PrivateGate } from '../../shared/PrivateGate'
 import { dateTime, t, tf } from '../../shared/i18n'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
 import { coverFor, isIllustrative, VenueImage } from '../../shared/VenueImage'
-import { useSession } from '../accounts/Session'
+import { useSession, isPlayerRole } from '../accounts/Session'
 import { BusinessLayout } from '../business/Business'
 import { Gallery } from '../facilities/FacilityDetail'
 import { amenityFlags, fieldTypes, surfaces } from '../facilities/types'
 import type { Detail, Sport } from '../facilities/types'
+import { SandboxNotice } from '../matches/MatchUI'
 import { formats } from '../matches/PlayerGameForm'
+import { OpsDialog } from '../operations/Controls'
 
 type Tournament = {
   id: string
@@ -32,9 +35,14 @@ type Tournament = {
   entry_count: number
   by_teams: boolean
   min_players: number
+  entry_fee_kzt: number
+  is_private: boolean
+  // A private tournament without its password: only the name, sport and state are sent.
+  locked?: boolean
+  paid_kzt?: number
   game_format: string
   teams?: { id: string; name: string; player_count: number; missing?: number }[]
-  my_teams?: { id: string; name: string; registered: boolean; outdated: boolean }[]
+  my_teams?: { id: string; name: string; registered: boolean; outdated: boolean; paid_kzt: number }[]
   joined?: boolean
   can_manage?: boolean
   can_review?: boolean
@@ -56,6 +64,8 @@ function days(row: Tournament) {
 
 const filled = (row: Tournament) => tf(row.by_teams ? "{0} of {1} teams" : "{0} of {1} players", row.entry_count, row.capacity)
 const kind = (row: Tournament) => [t(row.sport_name), row.game_format].filter(Boolean).join(' · ')
+const fee = (row: Tournament) => row.entry_fee_kzt
+  ? tf(row.by_teams ? "Entry fee {0} per team" : "Entry fee {0}", money(row.entry_fee_kzt)) : t("Free entry")
 
 function TournamentCards({ endpoint }: { endpoint: string }) {
   const { result, retry } = useResource<Tournament[]>(endpoint)
@@ -64,11 +74,17 @@ function TournamentCards({ endpoint }: { endpoint: string }) {
     <RequestError error={result.error} /><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   if (!result.data.length) return <p className="muted">{t("No tournaments to show.")}</p>
-  return <div className="venue-grid">{result.data.map(tournament => <article key={tournament.id} className="surface detail-panel tournament-panel">
-    <span className="pill">{t(statuses[tournament.state])}</span>
+  return <div className="venue-grid">{result.data.map(tournament => tournament.locked ? <article key={tournament.id} className="surface detail-panel tournament-panel">
+    <span className="pill">🔒 {t("By password")}</span>
+    <h3><Link className="text-link" to={`/tournaments/${tournament.id}`}>{tournament.name}</Link></h3>
+    <p>{t(tournament.sport_name)}</p>
+    <Link className="button button-outline" to={`/tournaments/${tournament.id}`}>{t("Enter with password")}</Link>
+  </article> : <article key={tournament.id} className="surface detail-panel tournament-panel">
+    <div className="detail-tags"><span className="pill">{t(statuses[tournament.state])}</span>
+      {tournament.is_private && <span className="pill">🔒 {t("By password")}</span>}</div>
     <h3><Link className="text-link" to={`/tournaments/${tournament.id}`}>{tournament.name}</Link></h3>
     <p>{kind(tournament)} · {tournament.facility_name}</p>
-    <p className="muted">{days(tournament)} · {filled(tournament)}</p>
+    <p className="muted">{days(tournament)} · {filled(tournament)} · {fee(tournament)}</p>
     <Link className="button button-outline" to={`/tournaments/${tournament.id}`}>{t("View tournament")}</Link>
   </article>)}</div>
 }
@@ -82,7 +98,7 @@ function RequestCard({ row, reviewed }: { row: Tournament; reviewed: () => void 
     <h3><Link className="text-link" to={`/tournaments/${row.id}`}>{row.name}</Link></h3>
     <p>{tf("Organizer: {0}", row.organizer_name)}</p>
     <p>{kind(row)} · {row.facility_name}</p>
-    <p className="muted">{days(row)} · {filled(row)}</p>
+    <p className="muted">{days(row)} · {filled(row)} · {fee(row)}{row.is_private && ` · 🔒 ${t("By password")}`}</p>
     <div className="action-row">
       <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act('approve')}>{t("Approve and reserve days")}</button>
       <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void act('cancel')}>{t("Decline request")}</button>
@@ -137,6 +153,8 @@ function TournamentForm({ saved, existing }: { saved: () => void; existing?: Tou
   const sport = picked || selected?.sports[0]?.slug || ''
   const rules = all.find(item => item.slug === sport)
   const teams = Boolean(rules?.team_sport) && byTeams
+  const [paid, setPaid] = useState(Boolean(existing?.entry_fee_kzt))
+  const [hidden, setHidden] = useState(existing?.is_private ?? false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -145,6 +163,8 @@ function TournamentForm({ saved, existing }: { saved: () => void; existing?: Tou
     const values = {
       name: fields.get('name'), description: fields.get('description'), sport,
       by_teams: teams, game_format: rules?.has_formats ? String(fields.get('game_format') ?? '') : '',
+      entry_fee_kzt: paid ? Number(fields.get('entry_fee_kzt')) : 0,
+      is_private: hidden, password: hidden && fields.get('password') ? String(fields.get('password')) : undefined,
       venue_id: facilityId, start_date: first, end_date: last, start_time: fields.get('start_time'), capacity: Number(fields.get('capacity')),
     }
     if (existing) {
@@ -196,6 +216,16 @@ function TournamentForm({ saved, existing }: { saved: () => void; existing?: Tou
     <Field label={t("Tournament name")}>{id => <input id={id} name="name" required maxLength={120} defaultValue={existing?.name} />}</Field>
     <Field label={t("Description")}>{id => <textarea id={id} name="description" maxLength={1500} defaultValue={existing?.description} />}</Field>
     <Field label={t(teams ? "Number of teams" : "Player capacity")}>{id => <input id={id} key={String(teams)} name="capacity" type="number" min={Math.max(2, existing?.entry_count ?? 0)} max="128" defaultValue={existing && existing.by_teams === teams ? existing.capacity : teams ? 8 : 16} required />}</Field>
+    <Field label={t("Participation")}>{id => <select id={id} value={paid ? 'paid' : 'free'} onChange={event => setPaid(event.currentTarget.value === 'paid')}>
+      <option value="free">{t("Free")}</option>
+      <option value="paid">{t("Paid")}</option>
+    </select>}</Field>
+    {paid && <Field label={t(teams ? "Entry fee per team, ₸" : "Entry fee, ₸")} help="Collected with a mock payment. No real money is charged.">{id => <input id={id} name="entry_fee_kzt" type="number" min="1" max="1000000" required defaultValue={existing?.entry_fee_kzt || undefined} />}</Field>}
+    <Field label={t("Access")}>{id => <select id={id} value={hidden ? 'private' : 'public'} onChange={event => setHidden(event.currentTarget.value === 'private')}>
+      <option value="public">{t("Open to everyone")}</option>
+      <option value="private">{t("Private, by password")}</option>
+    </select>}</Field>
+    {hidden && <Field label={t(existing?.is_private ? "New password" : "Password")} help={existing?.is_private ? "Leave empty to keep the current password." : "At least 6 characters. Share it with those you invite."}>{id => <input id={id} name="password" type="text" autoComplete="off" minLength={6} maxLength={64} required={!existing?.is_private} />}</Field>}
     <button className="button button-primary" type="submit" disabled={!selected || sports.result.status !== 'ready' || mutation.busy}>{t(existing ? "Save changes" : selected?.own ? "Create tournament" : "Request venue approval")}</button>
     {mutation.notice && <p role="status">{mutation.notice}</p>}
     <RequestError error={mutation.error} />
@@ -277,18 +307,38 @@ export function TournamentDetailPage() {
   const mayPlay = session.status === 'authenticated' && session.user.can_play
   const endpoint = `/tournaments/${id}/`
   const { result, retry } = useResource<Tournament>(endpoint)
-  const facility = useResource<Detail>(result.status === 'ready' ? `/facilities/${result.data.facility_id}/` : null)
+  const facility = useResource<Detail>(result.status === 'ready' && !result.data.locked ? `/facilities/${result.data.facility_id}/` : null)
   const [editing, setEditing] = useState(false)
   const mutation = useMutation()
-  async function act(action: string, team?: string) {
-    const body = team ? { team_id: team } : action === 'approve' && result.status === 'ready' ? seen(result.data) : {}
-    if (await mutation.submit(endpoint + action + '/', body)) retry()
+  const [paying, setPaying] = useState<{ action: 'join' | 'join-team'; team?: string } | null>(null)
+  async function act(action: string, team?: string, payment?: { outcome: 'success' | 'failure'; amount_kzt: number }) {
+    const body = action === 'approve' && result.status === 'ready' ? seen(result.data) : { ...(team && { team_id: team }), ...payment }
+    // The page is out of date after these, so it is read again.
+    const failed = ({ code }: { code: string }) => {
+      if (code === 'PRICE_CHANGED' || code === 'PASSWORD_REQUIRED') { setPaying(null); retry() }
+    }
+    if (await mutation.submit(endpoint + action + '/', body, { failed })) { setPaying(null); retry() }
   }
   if (result.status === 'loading') return <Feedback title={t("Loading tournaments…")} />
   if (result.status === 'error') return <Feedback title={t("Could not load tournaments")} error>
     <RequestError error={result.error} /><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   const row = result.data
+  if (row.locked) return <div className="tournament-page">
+    <Link className="text-link back-link" to="/tournaments">{t("All tournaments")}</Link>
+    <section className="surface tournament-block">
+      <span className="pill">🔒 {t("By password")}</span>
+      <h1>{row.name}</h1>
+      <p className="muted">{t(row.sport_name)} · {t(statuses[row.state])}</p>
+      {session.status === 'authenticated' && <PrivateGate endpoint={endpoint + 'unlock/'} opened={retry} />}
+      {session.status === 'anonymous' && <Link className="button button-primary" to="/login" state={{ returnTo: location.pathname }}>{t("Sign in")}</Link>}
+    </section>
+  </div>
+  const register = (action: 'join' | 'join-team', team?: string) => {
+    if (row.entry_fee_kzt) setPaying({ action, team })
+    else void act(action, team)
+  }
+  const paidByMe = row.paid_kzt || row.my_teams?.reduce((sum, team) => sum + team.paid_kzt, 0)
   const upcoming = row.upcoming
   const venue = facility.result.status === 'ready' ? facility.result.data : undefined
   const cover = venue ? venue.photos[0]?.url ?? coverFor(venue) : null
@@ -315,31 +365,47 @@ export function TournamentDetailPage() {
           <div><dt>{t("Dates")}</dt><dd>{first === last ? first : `${first} – ${last}`}</dd></div>
           <div><dt>{t("Start")}</dt><dd>{localTime(row.starts_at)}</dd></div>
           <div><dt>{t("Organizer")}</dt><dd>{row.organizer_name}</dd></div>
+          <div><dt>{t("Participation")}</dt><dd>{fee(row)}</dd></div>
+          {row.is_private && <div><dt>{t("Access")}</dt><dd>🔒 {t("Private, by password")}</dd></div>}
           {row.game_format && <div><dt>{t("Football format")}</dt><dd>{row.game_format}</dd></div>}
           <div><dt>{t(row.by_teams ? "Teams" : "Players")}</dt><dd>{filled(row)}</dd>
             <progress max={row.capacity} value={row.entry_count} aria-label={t(row.by_teams ? "Teams" : "Players")} /></div>
         </dl>
+        {Boolean(paidByMe) && <p className="message" role="status">{tf(row.state === 'CANCELLED' ? "Mock payment of {0} returned." : "Mock payment of {0} received.", money(paidByMe ?? 0))}</p>}
         <div className="action-row">
           {row.state === 'OPEN' && upcoming && session.status === 'anonymous' && <Link className="button button-primary" to="/login" state={{ returnTo: location.pathname }}>{t("Sign in")}</Link>}
-          {row.state === 'OPEN' && upcoming && !row.by_teams && session.status === 'authenticated' && session.user.role === 'PLAYER' && (session.user.can_play || row.joined) &&
-            <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act(row.joined ? 'leave' : 'join')}>{t(row.joined ? "Withdraw entry" : "Enter tournament")}</button>}
+          {row.state === 'OPEN' && upcoming && !row.by_teams && session.status === 'authenticated' && isPlayerRole(session.user.role) && (session.user.can_play || row.joined) &&
+            <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => { if (row.joined) void act('leave'); else register('join') }}>{t(row.joined ? "Withdraw entry" : "Enter tournament")}</button>}
           {!row.by_teams && row.joined && row.state === 'PENDING' && upcoming && <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void act('leave')}>{t("Withdraw entry")}</button>}
           {upcoming && row.my_teams?.filter(team => team.registered ? row.state === 'OPEN' || row.state === 'PENDING' : mayPlay && row.state === 'OPEN' && !row.joined).map(team =>
-            <button key={team.id} type="button" className={`button ${team.registered ? 'button-outline' : 'button-primary'}`} disabled={mutation.busy} onClick={() => void act(team.registered ? 'leave-team' : 'join-team', team.id)}>
+            <button key={team.id} type="button" className={`button ${team.registered ? 'button-outline' : 'button-primary'}`} disabled={mutation.busy} onClick={() => { if (team.registered) void act('leave-team', team.id); else register('join-team', team.id) }}>
               {tf(team.registered ? "Withdraw {0}" : "Register {0}", team.name)}</button>)}
           {mayPlay && upcoming && row.state === 'OPEN' && row.my_teams?.filter(team => team.outdated).map(team =>
             <button key={team.id} type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act('join-team', team.id)}>
               {tf("Update roster of {0}", team.name)}</button>)}
           {row.by_teams && upcoming && row.joined && <p className="muted">{t("You are entered with your team.")}</p>}
-          {row.by_teams && upcoming && row.state === 'OPEN' && !row.joined && row.my_teams?.length === 0 && mayPlay && session.status === 'authenticated' && session.user.role === 'PLAYER' &&
+          {row.by_teams && upcoming && row.state === 'OPEN' && !row.joined && row.my_teams?.length === 0 && mayPlay && session.status === 'authenticated' && isPlayerRole(session.user.role) &&
             <Link className="button button-outline" to="/community/teams/new">{t("Create a team")}</Link>}
           {row.can_review && row.state === 'PENDING' && upcoming && <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act('approve')}>{t("Approve and reserve days")}</button>}
           {row.can_edit && <button type="button" className="button button-outline" aria-expanded={editing} onClick={() => setEditing(open => !open)}>{t(editing ? "Close editing" : "Edit tournament")}</button>}
           {row.can_manage && row.state === 'OPEN' && <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void act('close')}>{t("Close registration")}</button>}
           {(row.can_manage || row.can_review) && row.state !== 'CANCELLED' && upcoming && <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void act('cancel')}>{t("Cancel tournament")}</button>}
         </div>
-        <RequestError error={mutation.error} />
+        {!paying && <RequestError error={mutation.error} />}
       </aside>
+      {paying && <OpsDialog title={t("Mock payment checkout")} close={() => setPaying(null)} pending={mutation.busy}>
+        <SandboxNotice />
+        <p>{row.name} · <strong>{fee(row)}</strong></p>
+        <p className="muted">{t("A withdrawn entry or a cancelled tournament returns the mock payment.")}</p>
+        <RequestError error={mutation.error} />
+        <div className="action-row game-review-actions">
+          <button type="button" className="button button-primary" data-dialog-initial disabled={mutation.busy}
+            onClick={() => void act(paying.action, paying.team, { outcome: 'success', amount_kzt: row.entry_fee_kzt })}>{tf("Pay {0}", money(row.entry_fee_kzt))}</button>
+          <button type="button" className="button button-outline" disabled={mutation.busy}
+            onClick={() => void act(paying.action, paying.team, { outcome: 'failure', amount_kzt: row.entry_fee_kzt })}>{t("Simulate failure")}</button>
+          <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => setPaying(null)}>{t("Cancel")}</button>
+        </div>
+      </OpsDialog>}
       <div className="tournament-main">
         {editing && row.can_edit && <TournamentForm existing={row} saved={() => { setEditing(false); retry() }} />}
         <section className="surface tournament-block">
