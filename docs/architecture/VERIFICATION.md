@@ -4,7 +4,7 @@
 
 ## Roles
 
-`User.role` stays the primary account type. A non-null `owner_status` or `organizer_status` grants that role in addition to it, so one account can hold several. Only `APPROVED` unlocks publishing venue times (owner) and requesting tournament slots (organizer). A facility appears in the catalog only after its own claim is approved.
+`User.role` stays the primary account type. A non-null `owner_status` or `organizer_status` grants that role in addition to it, so one account can hold several. Only `APPROVED` unlocks publishing venue times (owner) and creating tournaments (organizer or owner). A tournament books whole days, one to fourteen, from opening time on the first to closing time on the last. A facility appears in the catalog only after its own claim is approved.
 
 ## Required documents
 
