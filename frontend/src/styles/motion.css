@@ -1,4 +1,3 @@
-.theme-switching *, .theme-switching *::before, .theme-switching *::after { transition: none !important; }
 
 @media (prefers-reduced-motion: no-preference) {
   /* Page to page: the new page glides in over the old one while the menus stay put */

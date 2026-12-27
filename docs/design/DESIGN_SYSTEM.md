@@ -19,20 +19,20 @@ Rules:
 
 ## 2. Tokens (`styles/tokens.css`)
 
-| Token | Light | Dark | Purpose |
-|---|---|---|---|
-| `--bg` | #F5F5F7 | #000000 | Page |
-| `--surface` | #FFFFFF | #1C1C1E | Fields, panels, dialogs |
-| `--sunken` | #E8E8ED | #161618 | Unavailable slots, empty tracks |
-| `--text` | #1D1D1F | #F5F5F7 | Text |
-| `--muted` | #5F5F65 | #A1A1A8 | Secondary text |
-| `--border` | #DCDCE1 | #38383A | Rules |
-| `--field-border` | #7C7C82 | #8E8E93 | Control outlines, at least 3:1 on every surface |
-| `--lime` | #D0FA32 | #D0FA32 | Primary action, active, available. Always with dark text |
-| `--strong` / `--on-strong` | #1D1D1F / #F5F5F7 | #F5F5F7 / #0B0B0C | Secondary action |
-| `--night-green` | #18271C | #18271C | Pitch, photo placeholder |
-| `--focus` | #3F5D12 | #D0FA32 | Focus ring |
-| `--danger`, `--warning` | #A12A1E, #6F4A00 | #FFB4A8, #F3D58C | Each has a matching `-bg` |
+| Token | Value | Purpose |
+|---|---|---|
+| `--bg` | #000000 | Page |
+| `--surface` | #1C1C1E | Fields, panels, dialogs |
+| `--sunken` | #161618 | Unavailable slots, empty tracks |
+| `--text` | #F5F5F7 | Text |
+| `--muted` | #A1A1A8 | Secondary text |
+| `--border` | #38383A | Rules |
+| `--field-border` | #8E8E93 | Control outlines, at least 3:1 on every surface |
+| `--lime` | #D0FA32 | Primary action, active, available. Always with dark text |
+| `--strong` / `--on-strong` | #F5F5F7 / #0B0B0C | Secondary action |
+| `--night-green` | #18271C | Pitch, photo placeholder |
+| `--focus` | #D0FA32 | Focus ring |
+| `--danger`, `--warning` | #FFB4A8, #F3D58C | Each has a matching `-bg` |
 
 The brief's muted grey #8D958B does not reach WCAG AA on either text background, so text uses the darker and lighter values above.
 
@@ -42,7 +42,7 @@ The brief's muted grey #8D958B does not reach WCAG AA on either text background,
 
 **Raw values.** Component styles contain no hex colours: photo scrims use `--night-aNN` and `--chalk-aNN`, text uses `--step-*` or `--text-s/m/l`, corners use `--radius*`. Headings also carry a `vw` cap so they stay on screen at 200% text size.
 
-**Shape.** iOS-like grouping: cards and panels 28 px, photographs 22, controls 12, menus, tabs and calls to action a full pill. Cards are white (or #1C1C1E) on a neutral grey (or black) page and have no border; only dialogs, the bottom bar and the mobile selection bar float. Card rules live in `styles/cards.css`.
+**Shape.** iOS-like grouping: cards and panels 28 px, photographs 22, controls 12, menus, tabs and calls to action a full pill. Cards are #1C1C1E on a black page and have no border; only dialogs, the bottom bar and the mobile selection bar float. Card rules live in `styles/cards.css`.
 
 **Motion.** `--fast` 180 ms for controls, `--medium` 520 for components, `--slow` 1100 for the hero; `--ease` and `--ease-out`.
 
@@ -136,10 +136,10 @@ The prototype demonstrates selected R1 screens and lightweight R2 concept views;
 
 ## Stage, sheet and widgets (December 2026)
 
-- **Canvas**: cool mist (`--bg` `#eef0f4`, light `--glow` spots). White surfaces carry `--shadow-card`; in the dark theme they are told apart by colour, without a shadow.
+- **Canvas**: black (`--bg` `#000000`, faint `--glow` spots). The site is dark only; surfaces are told apart by colour, without a shadow.
 - **Stage** (`.stage`, home quick start): one large 3D object, white sport cards beside it, a frosted widget with the next open match, and the week underneath. Every number comes from the API. If a filter returns more than one page of results, counts are hidden instead of guessed.
 - **Photographs**: always inside a rounded card (`.photo-head`, `.photo-card`, hero, final call), never across the full window. Text on them sits on dark glass (`.glass-note`).
-- **Highlighted metric**: the first analytics tile is inverted (`--strong`), the rest stay white.
+- **Highlighted metric**: the first analytics tile is inverted (`--strong`), the rest stay on the surface colour.
 - Glass is used for floating widgets, the header and the phone bar only.
 
 ### One style for every page
