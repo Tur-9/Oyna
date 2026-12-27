@@ -9,13 +9,12 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.models import Avatar, Role
+from apps.accounts.models import Role
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.models import Booking, BookingStatus
 from apps.bookings.services import player_lock, reserve
 from apps.bookings.views import PlayerView
-from apps.community.queries import public_profiles
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.management_api import parsed
 from apps.facilities.models import Facility, Slot
@@ -26,6 +25,7 @@ from apps.payments.providers import provider
 from config.errors import DomainError
 
 from .models import GameFormat, GamePayment, PlayerGame, PlayerSeat, SeatStatus
+from .roster import roster
 
 BOOKING_FIELDS = {"booking_id", "slot_id", "duration_minutes", "expected_total_price_kzt"}
 ACTIVE_SEATS = (SeatStatus.CONFIRMED, SeatStatus.PENDING, SeatStatus.RESERVE)
@@ -154,21 +154,10 @@ def seat_payment(row, seat, now):
     return "REFUNDED" if refunded else "PAID"
 
 
-def lineup(row, viewer):
-    """A picture address, or an empty string, for every confirmed player with the host first.
-
-    Pictures appear only for players with a published profile, and the viewer's own.
-    """
-    players = [row.booking.player_id, *row.seats.filter(status=SeatStatus.CONFIRMED)
-               .order_by("created_at", "pk").values_list("player_id", flat=True)]
-    shown = Q(user_id__in=public_profiles().filter(player_id__in=players).values("player_id"))
-    if viewer is not None and viewer.is_authenticated:
-        shown |= Q(user_id=viewer.pk)
-    pictures = {
-        picture.user_id: picture.url
-        for picture in Avatar.objects.filter(shown, user_id__in=players).only("pk", "user_id")
-    }
-    return [pictures.get(player, "") for player in players]
+def confirmed_players(row):
+    """The host first, then confirmed players in the order they joined."""
+    return [row.booking.player_id, *row.seats.filter(status=SeatStatus.CONFIRMED)
+            .order_by("created_at", "pk").values_list("player_id", flat=True)]
 
 
 def data(row, user=None, viewer=None):
@@ -187,7 +176,8 @@ def data(row, user=None, viewer=None):
     result = {
         "id": str(row.pk), "title": row.title, "capacity": row.capacity,
         "player_count": row.seat_count + 1, "free_count": available,
-        "player_avatars": lineup(row, viewer or user),
+        "players": roster(confirmed_players(row), viewer or user),
+        "cover_photo_url": row.booking.venue_snapshot.get("cover_photo_url"),
         "starts_at": iso_utc(claim.starts_at), "ends_at": iso_utc(claim.ends_at),
         "duration_minutes": int((claim.ends_at - claim.starts_at).total_seconds() // 60),
         "facility_name": row.booking.venue_snapshot["name"], "facility_id": str(claim.facility_id),

@@ -200,19 +200,23 @@ class FootballGameTests(APITestCase):
         changed = mutate(self.actor, "patch", path, {"payment_method": "ONLINE"})
         self.assertEqual(changed.json()["error"]["code"], "PRICE_CHANGED")
 
-    def test_lineup_shows_pictures_only_of_published_profiles_and_the_viewer(self):
+    def test_lineup_names_only_published_profiles_and_the_viewer(self):
         path = game_path(self.create(capacity=3))
         public, private = self.players[0], self.players[1]
-        Profile.objects.create(player=public, display_name="Open", is_public=True)
+        Profile.objects.create(player=public, display_name="Open name", is_public=True)
         pictures = {
             user.pk: Avatar.objects.create(user=user, content_type="image/png", data=b"x").url
             for user in (public, private)
         }
         for user in (public, private):
             mutate(client_for(user), "post", path + "join/", {})
-        self.assertEqual(self.client.get(path).json()["player_avatars"], ["", pictures[public.pk], ""])
-        own = client_for(private).get(path).json()["player_avatars"]
-        self.assertEqual(own, ["", pictures[public.pk], pictures[private.pk]])
+        seen = self.client.get(path).json()["players"]
+        self.assertEqual([row["name"] for row in seen], ["", "Open name", ""])
+        self.assertEqual([row["avatar_url"] for row in seen], ["", pictures[public.pk], ""])
+        self.assertEqual([row["profile_id"] for row in seen], [None, str(public.pk), None])
+        own = client_for(private).get(path).json()["players"][2]
+        self.assertEqual((own["name"], own["avatar_url"], own["you"]),
+                         (private.display_name, pictures[private.pk], True))
 
     def test_full_match_stops_applications_and_distinguishes_reserve_requests(self):
         game = self.create(require_approval=True, reserve_capacity=1)
