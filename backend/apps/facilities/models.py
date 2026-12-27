@@ -282,7 +282,8 @@ class SlotClaim(Interval):
             ),
             models.CheckConstraint(condition=models.Q(kind__in=ClaimKind.values), name="valid_claim_kind"),
             models.CheckConstraint(
-                condition=models.Q(kind__in=[ClaimKind.OWNER_BLOCK, ClaimKind.MANUAL]) | models.Q(slot__isnull=False),
+                condition=models.Q(kind__in=[ClaimKind.OWNER_BLOCK, ClaimKind.MANUAL, ClaimKind.TOURNAMENT])
+                | models.Q(slot__isnull=False),
                 name="claim_slot_required",
             ),
             exclusive_interval("exclusive_active_claims", models.Q(released_at__isnull=True)),

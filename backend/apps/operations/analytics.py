@@ -117,11 +117,11 @@ minutes AS (
         SELECT sum(extract(epoch FROM (least(c.ends_at,s.upper_at) - greatest(c.starts_at,s.lower_at))))
                    FILTER (WHERE c.kind = 'OWNER_BLOCK') AS blocked,
                sum(extract(epoch FROM (least(c.ends_at,s.upper_at) - greatest(c.starts_at,s.lower_at))))
-                   FILTER (WHERE b.status = 'CONFIRMED') AS booked
+                   FILTER (WHERE b.status = 'CONFIRMED' OR c.kind = 'TOURNAMENT') AS booked
         FROM facilities_slotclaim c LEFT JOIN bookings_booking b ON b.claim_id = c.id
         WHERE c.facility_id = s.facility_id AND c.released_at IS NULL
           AND c.starts_at < s.upper_at AND c.ends_at > s.lower_at
-          AND (c.kind = 'OWNER_BLOCK' OR b.status = 'CONFIRMED')
+          AND (c.kind IN ('OWNER_BLOCK', 'TOURNAMENT') OR b.status = 'CONFIRMED')
     ) oc ON TRUE
 ),
 occupancy AS (
