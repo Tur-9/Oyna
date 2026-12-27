@@ -13,6 +13,10 @@ export const paymentLabels: Record<PaymentStatus, string> = {
   SUCCESS: 'Successful', REFUNDED: 'Refunded',
 }
 
+export function SandboxNotice() {
+  return <div className="sandbox-notice"><strong>{t("Mock payment")}</strong><span>{t("No real money will be charged")}</span></div>
+}
+
 export function MatchBadge({ status }: { status: MatchStatus }) {
   return <span className={`pill match-badge match-${status.toLowerCase()}`}>{status === 'OPEN' ? (language() === 'en' ? 'Open' : t("Open state")) : status === 'CONFIRMED' ? t("Confirmed") : t("Expired")}</span>
 }

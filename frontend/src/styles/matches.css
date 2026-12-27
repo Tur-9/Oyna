@@ -40,6 +40,9 @@
 
 .match-places { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
 .match-place { display: grid; place-items: center; justify-self: center; width: 100%; max-width: 36px; aspect-ratio: 1; min-width: 0; border-radius: 50%; font-size: var(--text-s); font-weight: 650; transition: background-color 400ms var(--ease), border-color 400ms var(--ease); }
+.sandbox-notice { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); width: fit-content; padding: var(--space-2) var(--space-4); border-radius: var(--radius-photo); background: var(--sunken); font-size: var(--text-m); }
+.match-page > .sandbox-notice { margin-top: var(--space-5); }
+.sandbox-notice span { color: var(--muted); }
 .place-paid { background: var(--lime); color: var(--night); border: 1.5px solid var(--lime); }
 .match-place.place-free { color: var(--muted); border: 1.5px dashed var(--field-border); }
 

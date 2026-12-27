@@ -284,7 +284,7 @@ class MatchAcceptance(MatchFixtures, APITestCase):
         match = self.match()
         part = Participation.objects.create(match=match, player=self.players[0], seat=1, status="PENDING_PAYMENT")
         MockPayment.objects.create(participation=part, amount_kzt=1000)
-        import_module("apps.matches.migrations.0008_free_match_places").take_unpaid_places(apps, None)
+        import_module("apps.matches.migrations.0009_free_match_places").take_unpaid_places(apps, None)
         part.refresh_from_db()
         self.assertEqual((part.status, part.payment.status), ("PAID", "FAILED"))
         history = self.clients[0].get(PARTICIPATIONS).json()["results"][0]

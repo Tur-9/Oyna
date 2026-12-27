@@ -11,7 +11,7 @@ def take_unpaid_places(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("matches", "0007_playergame_host_place_playerseat_place_and_more")]
+    dependencies = [("matches", "0008_playergame_access_password_playergameinvite")]
 
     operations = [
         migrations.RemoveConstraint(model_name="openmatch", name="match_total_equals_ten_shares"),
