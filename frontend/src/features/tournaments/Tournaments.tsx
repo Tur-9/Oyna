@@ -229,10 +229,23 @@ export function OrganizerTournamentsPage() {
   </section>
 }
 
+/** Requests waiting for this owner come first, above the long creation form. */
+function PendingRequests({ reviewed }: { reviewed: () => void }) {
+  const requests = useResource<Tournament[]>('/owner/tournaments/?pending=1')
+  if (requests.result.status !== 'ready' || !requests.result.data.length) return null
+  return <>
+    <h2>{t("Venue requests")} ({requests.result.data.length})</h2>
+    <div className="venue-grid">{requests.result.data.map(row => <RequestCard key={row.id} row={row} reviewed={() => { requests.retry(); reviewed() }} />)}</div>
+  </>
+}
+
 export function OwnerTournamentsPage() {
   const [revision, refresh] = useState(0)
+  const { session } = useSession()
   return <BusinessLayout role="OWNER">
     <h1>{t("Tournaments")}</h1>
+    {session.status === 'authenticated' && session.user.owner_status === 'APPROVED' &&
+      <PendingRequests reviewed={() => refresh(value => value + 1)} />}
     <HostTournaments onCreated={() => refresh(value => value + 1)} />
     <h2>{t("At my venues")}</h2>
     <TournamentCards key={revision} endpoint="/owner/tournaments/" />

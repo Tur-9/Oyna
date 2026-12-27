@@ -312,6 +312,8 @@ function OwnerContent() {
   const overview = approved && !isCalendar && !isFacilities
   const reservations = useResource<BookingPage>(overview ? '/owner/bookings/?period=upcoming&page_size=1' : null)
   const openMatches = useResource<ResultPage<Match>>(overview ? '/owner/matches/?status=OPEN&page_size=1' : null)
+  const requests = useResource<{ id: string }[]>(overview ? '/owner/tournaments/?pending=1' : null)
+  const waiting = requests.result.status === 'ready' ? requests.result.data.length : 0
 
   return <>
     <div className="page-intro business-intro"><h1>{t(title)}</h1>
@@ -322,6 +324,10 @@ function OwnerContent() {
       <button className="button button-outline" type="button" onClick={refreshSession}>{t("Refresh status")}</button>
     </div>}
     {notice && <p className="message" role="status">{t(notice)}</p>}
+    {waiting > 0 && <div className="message verification-banner">
+      <span>{tf("Tournament requests waiting for your answer: {0}", waiting)}</span>
+      <Link className="button button-primary" to="/owner/tournaments">{t("Review requests")}</Link>
+    </div>}
     {result.status === 'loading' && <Feedback title={t("Loading your facilities…")} />}
     {result.status === 'error' && <Feedback title={t("Could not load your facilities")} error>
       <p>{result.error.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button>

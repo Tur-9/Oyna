@@ -65,7 +65,7 @@ function BookingCard({ booking }: { booking: Booking }) {
         {booking.is_demo && <span className="pill pill-pending">{t("DEMO")}</span>}
       </div>
       <h2>{booking.facility.name}</h2>
-      <p className="venue-address"><LocationPin /> <span>{booking.facility.city} · {booking.facility.address}</span></p>
+      <p className="venue-address"><LocationPin /> <span>{t(booking.facility.city)} · {booking.facility.address}</span></p>
       <p className="booking-card-time"><BookingTime slot={booking} year /> <span>{t("Almaty time")}</span></p>
     </div>
     <div className="booking-card-action">
@@ -159,7 +159,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
     <Link className="text-link back-link" to={booking.period === 'upcoming' ? '/bookings' : `/bookings?period=${booking.period}`}>{t("Back to my bookings")}</Link>
     <div className="booking-heading">
       {heading === 'Reservation confirmed' && <BookingSteps current={3} />}
-      <h1 tabIndex={-1} ref={successFocus}>{heading}</h1>
+      <h1 tabIndex={-1} ref={successFocus}>{t(heading)}</h1>
       {notice && notice !== 'Reservation confirmed.' && <p className="message" role="status">{t(notice)}</p>}
       {deadlinePassed && failure && <p className="message message-error" role="alert">{failure.message}</p>}
     </div>
@@ -174,7 +174,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
             {booking.is_demo && <span className="pill pill-pending">{t("DEMO")}</span>}
           </div>
           <h2>{booking.facility.name}</h2>
-          <p className="venue-address"><LocationPin /> <span>{booking.facility.city} · {booking.facility.address}</span></p>
+          <p className="venue-address"><LocationPin /> <span>{t(booking.facility.city)} · {booking.facility.address}</span></p>
           <dl className="booking-facts">
             <div><dt>{t("Date and time")}</dt><dd><BookingTime slot={booking} year /></dd></div>
             <div><dt>{t("Duration")}</dt><dd>{booking.duration_minutes} {t("minutes")}</dd></div>

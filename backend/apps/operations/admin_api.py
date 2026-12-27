@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404
@@ -8,10 +10,15 @@ from rest_framework.response import Response
 from apps.accounts.models import OwnerStatus, Role, User
 from apps.accounts.serializers import StrictSerializer
 from apps.bookings.models import Booking, BookingStatus
+from apps.bookings.services import venue_lock
+from apps.community.models import MembershipRequest, RequestState, Team
 from apps.facilities.management_api import AdminView, facility_review, owner_summary, parsed
-from apps.facilities.models import Facility, VerificationStatus
-from apps.matches.models import MockPayment, OpenMatch, PaymentStatus
+from apps.facilities.models import Facility, SlotClaim, VerificationStatus
+from apps.matches import notices
+from apps.matches.models import MockPayment, OpenMatch, PaymentStatus, PlayerGame
+from apps.matches.player_games import booking_live, cancel_game
 from apps.splits.models import PaymentState, SplitEvent, SplitPayment
+from apps.tournaments.models import TeamEntry, Tournament, TournamentState
 from config.errors import DomainError
 
 from .inbox import paginated
@@ -41,6 +48,11 @@ class ConfirmedDecision(StrictSerializer):
 
 class AccountDecision(ConfirmedDecision):
     active = serializers.BooleanField()
+
+
+class RemovalDecision(ConfirmedDecision):
+    # Short enough to reach the people concerned whole, in their notification.
+    reason = Text(max_length=160, min_length=3)
 
 
 class ReviewDecision(ConfirmedDecision):
@@ -128,6 +140,133 @@ class AccountState(AdminView):
         return Response(user_data(user))
 
 
+def player_match_record(row):
+    claim = row.booking.claim
+    active = row.cancelled_at is None and row.booking.status == BookingStatus.CONFIRMED
+    state = "CANCELLED" if not active else "UPCOMING" if claim.starts_at > timezone.now() else "FINISHED"
+    return {
+        "id": row.pk, "title": row.title, "facility": row.booking.venue_snapshot["name"],
+        "owner": row.booking.player.display_name, "state": state,
+        "starts_at": claim.starts_at, "ends_at": claim.ends_at,
+    }
+
+
+def tournament_record(row):
+    over = row.state != TournamentState.CANCELLED and row.ends_at <= timezone.now()
+    return {
+        "id": row.pk, "title": row.name, "facility": row.facility.name, "owner": row.organizer.display_name,
+        "state": "FINISHED" if over else row.state, "starts_at": row.starts_at, "ends_at": row.ends_at,
+    }
+
+
+def team_record(row):
+    return {
+        "id": row.pk, "title": row.name, "facility": row.city.name, "owner": row.captain.display_name,
+        "state": "REMOVED" if row.removed_at else "ACTIVE",
+    }
+
+
+def community_rows(resource, q, status):
+    now = timezone.now()
+    if resource == "player-matches":
+        rows = PlayerGame.objects.select_related("booking__claim", "booking__player")
+        if q:
+            rows = rows.filter(Q(title__icontains=q) | Q(booking__player__display_name__icontains=q))
+        active = Q(cancelled_at__isnull=True, booking__status=BookingStatus.CONFIRMED)
+        states = {
+            "UPCOMING": active & Q(booking__claim__starts_at__gt=now),
+            "FINISHED": active & Q(booking__claim__starts_at__lte=now),
+            "CANCELLED": ~active,
+        }
+        order, serialize = ("-booking__claim__starts_at", "pk"), player_match_record
+    elif resource == "tournaments":
+        rows = Tournament.objects.select_related("facility", "organizer")
+        if q:
+            rows = rows.filter(Q(name__icontains=q) | Q(organizer__display_name__icontains=q))
+        states = {
+            state: Q(state=state) if state == TournamentState.CANCELLED else Q(state=state, ends_at__gt=now)
+            for state in TournamentState.values
+        }
+        states["FINISHED"] = ~Q(state=TournamentState.CANCELLED) & Q(ends_at__lte=now)
+        order, serialize = ("-starts_at", "pk"), tournament_record
+    else:
+        rows = Team.objects.select_related("city", "captain")
+        if q:
+            rows = rows.filter(Q(name__icontains=q) | Q(captain__display_name__icontains=q))
+        states = {"ACTIVE": Q(removed_at__isnull=True), "REMOVED": Q(removed_at__isnull=False)}
+        order, serialize = ("name", "pk"), team_record
+    if status:
+        if status not in states:
+            raise serializers.ValidationError({"state": ["Choose a listed state."]})
+        rows = rows.filter(states[status])
+    return rows.order_by(*order), serialize
+
+
+def removal_notice(recipients, title, location, reason):
+    notify(recipients, NoticeKind.ADMIN_REMOVED, f"removed:{uuid4().hex}", title, location, reason)
+
+
+class CancelPlayerMatch(AdminView):
+    @transaction.atomic
+    def post(self, request, pk):
+        data = parsed(RemovalDecision, request.data)
+        ref = get_object_or_404(PlayerGame.objects.select_related("booking__claim__facility"), pk=pk)
+        venue = ref.booking.claim.facility
+        if venue.owner_id == ref.booking.player_id:
+            venue_lock(venue.pk)
+        row = PlayerGame.objects.select_for_update().get(pk=pk)
+        row.booking = Booking.objects.select_for_update().get(pk=row.booking_id)
+        now = timezone.now()
+        if row.cancelled_at or not booking_live(row, now):
+            raise DomainError(409, "INVALID_TRANSITION", "Only an upcoming match can be cancelled.")
+        players = [row.booking.player_id, *notices.seated(row)]
+        cancel_game(row, now, tell=False)
+        removal_notice(players, row.title, f"/player-games/{row.pk}", data["reason"])
+        audit(request.user, "MATCH_CANCELLED", "player_match", row.pk, "UPCOMING", "CANCELLED", data["reason"])
+        return Response(player_match_record(row))
+
+
+class CancelTournament(AdminView):
+    @transaction.atomic
+    def post(self, request, pk):
+        data = parsed(RemovalDecision, request.data)
+        row = get_object_or_404(Tournament.objects.select_for_update(), pk=pk)
+        now = timezone.now()
+        if row.state == TournamentState.CANCELLED or row.ends_at <= now:
+            raise DomainError(409, "INVALID_TRANSITION", "This tournament is already over.")
+        if row.claim_id:
+            SlotClaim.objects.filter(pk=row.claim_id, released_at__isnull=True).update(released_at=now)
+        previous, row.state = row.state, TournamentState.CANCELLED
+        row.save(update_fields=["state"])
+        players = [row.organizer_id, row.facility.owner_id, *row.entries.values_list("player_id", flat=True)]
+        removal_notice(players, row.name, f"/tournaments/{row.pk}", data["reason"])
+        audit(request.user, "TOURNAMENT_CANCELLED", "tournament", row.pk, previous, row.state, data["reason"])
+        return Response(tournament_record(row))
+
+
+class RemoveTeam(AdminView):
+    @transaction.atomic
+    def post(self, request, pk):
+        data = parsed(RemovalDecision, request.data)
+        row = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=pk)
+        if row.removed_at:
+            raise DomainError(409, "INVALID_TRANSITION", "This team has already been removed.")
+        now = timezone.now()
+        row.removed_at = now
+        row.save(update_fields=["removed_at"])
+        MembershipRequest.objects.filter(team=row, status=RequestState.PENDING).update(
+            status=RequestState.WITHDRAWN, decided_at=now
+        )
+        # The team leaves coming tournaments, and its roster goes with the entry.
+        entries = TeamEntry.objects.filter(team=row, tournament__starts_at__gt=now)
+        organizers = list(entries.values_list("tournament__organizer_id", flat=True))
+        entries.delete()
+        members = list(row.memberships.filter(left_at__isnull=True).values_list("player_id", flat=True))
+        removal_notice([*members, *organizers], row.name, "/community/teams", data["reason"])
+        audit(request.user, "TEAM_REMOVED", "team", row.pk, "ACTIVE", "REMOVED", data["reason"])
+        return Response(team_record(row))
+
+
 def filtered(rows, key, value, options):
     if value:
         if value not in options:
@@ -140,6 +279,9 @@ class AdminTable(AdminView):
     def get(self, request, resource):
         data = parsed(TableQuery, request.query_params.dict())
         q, status = data["q"], data["state"]
+        if resource in ("player-matches", "tournaments", "teams"):
+            rows, serialize = community_rows(resource, q, status)
+            return paginated(request, rows, serialize)
         if resource == "owners":
             rows = User.objects.filter(owner_status__isnull=False).order_by("display_name", "id")
             if q:

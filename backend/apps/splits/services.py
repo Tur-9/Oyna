@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core import signing
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -12,7 +13,19 @@ from apps.operations.models import NoticeKind
 from apps.operations.notifications import notify
 from config.errors import DomainError
 
-from .models import EventKind, InvitationState, PaymentState, SplitEvent, SplitGroup, SplitMode, SplitPayment
+from .models import (
+    EventKind,
+    InvitationState,
+    PaymentState,
+    SplitCandidate,
+    SplitEvent,
+    SplitGroup,
+    SplitMode,
+    SplitPayment,
+)
+
+LINK_SALT = "oyna.split.join"
+LINK_AGE = 60 * 24 * 60 * 60
 
 
 def allocation(mode, total, organizer, invitees, custom):
@@ -48,6 +61,31 @@ def idempotency(actor, operation, key, data):
     return lookup, digest, replay(lookup, digest)
 
 
+def link_code(booking_id):
+    return signing.dumps(str(booking_id), salt=LINK_SALT)
+
+
+def linked_booking(code):
+    """The reservation an invitation link points at, while it can still be split."""
+    try:
+        booking_id = signing.loads(code, salt=LINK_SALT, max_age=LINK_AGE)
+    except signing.BadSignature:
+        raise DomainError(404, "NOT_FOUND", "This invitation link is not valid.") from None
+    booking = get_object_or_404(Booking.objects.select_related("claim", "player"), pk=booking_id)
+    open_booking(booking)
+    if SplitGroup.objects.filter(booking=booking).exists():
+        raise DomainError(409, "SPLIT_EXISTS", "The invitations for this booking have already been sent.")
+    return booking
+
+
+@transaction.atomic
+def accept_link(actor, code):
+    booking = linked_booking(code)
+    if booking.player_id != actor:
+        SplitCandidate.objects.get_or_create(booking=booking, player_id=actor)
+    return booking
+
+
 @transaction.atomic
 def create(actor, booking_id, data, key):
     lookup, digest, cached = idempotency(actor, "split_create", key, {"booking_id": booking_id, **data})
@@ -64,8 +102,12 @@ def create(actor, booking_id, data, key):
             409, "SPLIT_EXISTS", "This booking already has a split. Allocations are fixed once sent."
         )
     shares = allocation(data["mode"], booking.total_price_kzt, actor, data["invitees"], data["shares"])
-    if public_profiles().filter(pk__in=data["invitees"]).count() != len(data["invitees"]):
-        raise ValidationError({"invitees": ["Choose available players from the Community directory."]})
+    invitees = set(data["invitees"])
+    known = set(public_profiles().filter(pk__in=invitees).values_list("pk", flat=True))
+    known |= set(booking.split_candidates.filter(player_id__in=invitees, player__is_active=True)
+                 .values_list("player_id", flat=True))
+    if known != invitees:
+        raise ValidationError({"invitees": ["Choose players from the Community directory or from your invitation link."]})
     group = SplitGroup.objects.create(booking=booking, mode=data["mode"])
     now = timezone.now()
     for index, (player_id, amount) in enumerate(shares):

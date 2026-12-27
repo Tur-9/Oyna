@@ -26,16 +26,17 @@ from apps.facilities.management_api import parsed
 from apps.facilities.models import Facility, Slot, SlotClaim
 from apps.facilities.schedule import day_bounds, iso_utc
 from apps.facilities.serializers import CatalogDate
+from apps.operations.models import NoticeKind
 from apps.payments import demo
 from apps.payments.providers import provider
 from config.errors import DomainError
 
+from . import notices
 from .models import GameFormat, GamePayment, PlayerGame, PlayerSeat, SeatStatus
+from .notices import ACTIVE_SEATS
 from .roster import roster
 
 BOOKING_FIELDS = {"booking_id", "slot_id", "duration_minutes", "expected_total_price_kzt"}
-ACTIVE_SEATS = (SeatStatus.CONFIRMED, SeatStatus.PENDING, SeatStatus.RESERVE)
-
 
 class GameFields(StrictSerializer):
     title = serializers.CharField(max_length=100)
@@ -193,7 +194,9 @@ def data(row, user=None, viewer=None):
     result = {
         "id": str(row.pk), "title": row.title, "capacity": row.capacity,
         "player_count": row.seat_count + hosting(row), "host_plays": row.host_plays, "own_venue": own_venue(row), "free_count": available,
-        "players": roster(confirmed_players(row), viewer or user),
+        # Signed-in players see who is organising. The public list and guests see only published profiles.
+        "players": roster(confirmed_players(row), viewer or user,
+                          named={row.booking.player_id} if row.host_plays and user and user.is_authenticated else ()),
         "starts_at": iso_utc(claim.starts_at), "ends_at": iso_utc(claim.ends_at),
         "duration_minutes": int((claim.ends_at - claim.starts_at).total_seconds() // 60),
         "facility_name": row.booking.venue_snapshot["name"], "facility_id": str(claim.facility_id),
@@ -432,7 +435,22 @@ def promote_reserves(row, now):
     if free > 0:
         next_ids = list(row.seats.filter(status=SeatStatus.RESERVE).order_by("created_at", "pk")
                         .values_list("pk", flat=True)[:free])
-        row.seats.filter(pk__in=next_ids).update(status=SeatStatus.CONFIRMED)
+        promoted = row.seats.filter(pk__in=next_ids)
+        players = list(promoted.values_list("player_id", flat=True))
+        promoted.update(status=SeatStatus.CONFIRMED)
+        notices.tell(row, players, NoticeKind.PLAYER_GAME_CONFIRMED)
+
+
+def cancel_game(row, now, tell=True):
+    """Cancel a locked match. An owner's match also frees the field, so its venue must be locked first."""
+    row.cancelled_at = now
+    row.save(update_fields=["cancelled_at"])
+    if tell:
+        notices.cancelled(row)
+    if own_venue(row):
+        claim = SlotClaim.objects.select_for_update().get(pk=row.booking.claim_id)
+        row.booking.claim = claim
+        release_booking(row.booking, claim, now)
 
 
 class GameAction(AccountView):
@@ -454,18 +472,14 @@ class GameAction(AccountView):
             raise DomainError(404, "NOT_FOUND", "This player match is unavailable.")
         if action == "cancel" and host:
             if row.cancelled_at is None and booking_live(row, now):
-                row.cancelled_at = now
-                row.save(update_fields=["cancelled_at"])
-                if own_venue(row):
-                    claim = SlotClaim.objects.select_for_update().get(pk=row.booking.claim_id)
-                    row.booking.claim = claim
-                    release_booking(row.booking, claim, now)
+                cancel_game(row, now)
         elif action in {"close", "reopen", "approve", "remove", "decline"} and host:
             self.manage(request, row, action, now)
         elif action == "leave" and not host:
             if now >= leave_cutoff(row) and row.seats.filter(player=player, status__in=ACTIVE_SEATS).exists():
                 raise DomainError(409, "CANCELLATION_TOO_LATE", "The participation cancellation deadline has passed.")
-            row.seats.filter(player=player, status__in=ACTIVE_SEATS).update(status=SeatStatus.LEFT)
+            if row.seats.filter(player=player, status__in=ACTIVE_SEATS).update(status=SeatStatus.LEFT):
+                notices.tell(row, [row.booking.player_id], NoticeKind.PLAYER_GAME_LEFT, player.display_name)
             promote_reserves(row, now)
         elif action == "join" and not host:
             if not can_book(player):
@@ -495,6 +509,8 @@ class GameAction(AccountView):
             seat.save(update_fields=["status", "created_at", "paid_at", "paid_kzt"])
         else:
             PlayerSeat.objects.create(game=row, player=player, status=status, paid_at=paid[0], paid_kzt=paid[1])
+        kind = NoticeKind.PLAYER_GAME_REQUEST if status == SeatStatus.PENDING else NoticeKind.PLAYER_GAME_JOINED
+        notices.tell(row, [row.booking.player_id], kind, player.display_name)
 
     def charge(self, row, form, now):
         price = seat_price(row)
@@ -533,7 +549,13 @@ class GameAction(AccountView):
                 if not joining_open(row, now):
                     raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
                 seat.status = self.next_status(row)
-            elif action == "remove" or (action == "decline" and seat.status == SeatStatus.PENDING):
+                kind = (NoticeKind.PLAYER_GAME_CONFIRMED if seat.status == SeatStatus.CONFIRMED
+                        else NoticeKind.PLAYER_GAME_RESERVED)
+                notices.tell(row, [seat.player_id], kind)
+            elif (action == "remove" and seat.status in ACTIVE_SEATS) or (
+                action == "decline" and seat.status == SeatStatus.PENDING
+            ):
+                notices.tell(row, [seat.player_id], NoticeKind.PLAYER_GAME_DECLINED)
                 seat.status = SeatStatus.REMOVED
             else:
                 return

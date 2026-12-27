@@ -33,13 +33,40 @@ const amountLabels: Record<PaymentStatus, string> = {
 }
 const noticeText = 'No real money will be charged. These mock payments track participant shares of a private reservation.'
 
-function DirectoryPicker({ selected, add, own }: { selected: Profile[]; add: (value: Profile) => void; own: string }) {
+type Candidates = { group: Split | null; invite_code?: string; candidates?: Profile[] }
+
+/** Friends without a public profile join through a link, and then appear here. */
+function LinkPicker({ booking, selected, add }: { booking: string; selected: Profile[]; add: (value: Profile) => void }) {
+  const resource = useResource<Candidates>(`/bookings/${booking}/split/`)
+  const [copied, setCopied] = useState(false)
+  const data = resource.result.status === 'ready' ? resource.result.data : undefined
+  const link = data?.invite_code ? `${window.location.origin}/splits/join/${data.invite_code}` : ''
+  return <div className="split-link">
+    <h3>{t("Invite by link")}</h3>
+    <p className="muted">{t("Send this link to a friend. When they agree, press Refresh and add them.")}</p>
+    <Field label={t("Invitation link")}>{id => <input id={id} readOnly value={link} onFocus={event => event.currentTarget.select()} />}</Field>
+    <div className="action-row">
+      <button type="button" className="button button-outline" disabled={!link} onClick={() => { void navigator.clipboard?.writeText(link).then(() => setCopied(true)) }}>{t(copied ? "Link copied" : "Copy link")}</button>
+      <button type="button" className="button button-outline" onClick={resource.retry}>{t("Refresh")}</button>
+    </div>
+    <ul className="community-roster">
+      {data?.candidates?.map(player => <li key={player.id}><Avatar player={player} />
+        <span>{player.display_name}</span>
+        <button type="button" className="button button-outline" disabled={selected.length >= 29 || selected.some(item => item.id === player.id)} onClick={() => add(player)}>
+          {selected.some(item => item.id === player.id) ? t("Selected") : t("Add")}<span className="sr-only"> {player.display_name}</span>
+        </button>
+      </li>)}
+    </ul>
+  </div>
+}
+
+function DirectoryPicker({ selected, add, own, booking }: { selected: Profile[]; add: (value: Profile) => void; own: string; booking: string }) {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const resource = useResource<Page<Profile>>(`/community/players/?q=${encodeURIComponent(query)}&page=${page}&page_size=8`)
   return <section className="community-section surface">
-    <div><h2>{t("Invite players")}</h2><p className="muted">{t("Choose players with published Community profiles.")}</p></div>
+    <div><h2>{t("Invite players")}</h2><p className="muted">{t("Choose players with published Community profiles, or send your link to a friend.")}</p></div>
     <form className="picker-search" onSubmit={event => { event.preventDefault(); setQuery(search.trim()); setPage(1) }}>
       <Field label={t("Search player names")}>{id => <input id={id} maxLength={80} value={search} onChange={e => setSearch(e.target.value)} />}</Field>
       <button className="button button-outline" type="submit">{t("Search")}</button>
@@ -53,12 +80,13 @@ function DirectoryPicker({ selected, add, own }: { selected: Profile[]; add: (va
           </button>
         </li>)}
       </ul>
-      {!result.results.some(player => player.id !== own) && <p className="muted">{t("No other players on this page. Try a different name.")}</p>}
+      {!result.results.some(player => player.id !== own) && <p className="muted">{t("No players with a public profile found. Send your link to a friend below.")}</p>}
       {(result.previous || result.next) && <div className="action-row">
         {result.previous && <button className="button button-outline" onClick={() => setPage(page - 1)}>{t("Previous players")}</button>}
         {result.next && <button className="button button-outline" onClick={() => setPage(page + 1)}>{t("Next players")}</button>}
       </div>}
     </>}</ResourcePanel>
+    <LinkPicker booking={booking} selected={selected} add={add} />
   </section>
 }
 
@@ -90,7 +118,7 @@ function ConfigureSplit({ booking, actor }: { booking: Booking; actor: PlayerStu
   }
 
   return <div className="community-columns split-configure">
-    <DirectoryPicker selected={selected} add={profile => setSelected(previous => [...previous, profile])} own={actor.id} />
+    <DirectoryPicker selected={selected} add={profile => setSelected(previous => [...previous, profile])} own={actor.id} booking={booking.id} />
     <form className="surface community-section" data-unsaved={selected.length ? 'changed' : ''} onSubmit={event => { event.preventDefault(); if (valid) dialog.current?.showModal() }}>
       <div><h2>{t("Share allocation")}</h2><p className="muted">{counted(players.length, 'person', 'people')} {t("including you")}</p></div>
       <fieldset className="community-options"><legend>{t("Split method")}</legend><div className="community-checks">
@@ -170,6 +198,33 @@ function SplitList() {
     </> : <Feedback title={t("No booking splits yet")}><p>{t("Open an upcoming private reservation to invite players.")}</p>
       <Link className="button button-primary" to="/bookings">{t("My bookings")}</Link></Feedback>}</ResourcePanel>
   </section>
+}
+
+type Invitation = { venue: string; starts_at: string; organizer_name: string; own: boolean; joined: boolean }
+
+function SplitJoin({ code }: { code: string }) {
+  const endpoint = `/splits/join/${encodeURIComponent(code)}/`
+  const resource = useResource<Invitation>(endpoint)
+  const mutation = useMutation()
+  return <section className="booking-shell community-shell">
+    <h1>{t("Invitation to split a booking")}</h1>
+    <ResourcePanel resource={resource} label={t("invitation")}>{data => <div className="surface community-section">
+      <h2>{data.venue}</h2>
+      <p className="muted"><SplitDate startsAt={data.starts_at} /></p>
+      <p>{tf("Organizer: {0}", data.organizer_name)}</p>
+      <p className="message">{t(noticeText)}</p>
+      <MutationFeedback {...mutation} />
+      {data.own ? <p>{t("This is your own link. Send it to the players you want to invite.")}</p>
+        : data.joined ? <p role="status">{t("Done. The organizer can now send you a share, and it will appear in your splits.")}</p>
+          : <><p>{t("The organizer will see your name and can send you a share of this booking to accept or decline.")}</p>
+            <button type="button" className="button button-primary" disabled={mutation.busy} onClick={async () => { if (await mutation.submit(endpoint, {})) resource.retry() }}>{t("Allow invitation")}</button></>}
+    </div>}</ResourcePanel>
+  </section>
+}
+
+export function SplitJoinPage() {
+  const { code } = useParams()
+  return <PlayerAccess>{code && <SplitJoin code={code} />}</PlayerAccess>
 }
 
 export function SplitsPage() {

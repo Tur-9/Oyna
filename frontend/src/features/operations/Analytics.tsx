@@ -147,7 +147,7 @@ function AnalyticsContent({ admin }: { admin: boolean }) {
       setQuery(next)
     }}>
       <Field label={t("Start date")}>{id => <input type="date" id={id} name="start" required defaultValue={range.get('start') ?? shiftDay(today, -29)} />}</Field>
-      <Field label={t("End date")}>{id => <input type="date" id={id} name="end" required defaultValue={range.get('end') ?? today} />}</Field>
+      <Field label={t("End date")}>{id => <input type="date" id={id} name="end" required defaultValue={range.get('end') ?? shiftDay(today, 30)} />}</Field>
       <Field label={t("Facility")}>{id => <select name="facility" id={id} defaultValue={range.get('facility') ?? ''} key={choices.length}>
         <option value="">{t('All facilities')}</option>
         {range.get('facility') && !choices.some(item => item.id === range.get('facility')) && <option value={range.get('facility')!}>{t('Selected facility')}</option>}

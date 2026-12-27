@@ -42,6 +42,7 @@ const HalykPaymentPage = lazyPage(() => import('../features/bookings/HalykPaymen
 const PricingPage = lazyPage(() => import('../features/pricing/Pricing').then(module => module.PricingPage))
 const ConfigureSplitPage = lazyPage(() => import('../features/splits/Splits').then(module => module.ConfigureSplitPage))
 const SplitDetailPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitDetailPage))
+const SplitJoinPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitJoinPage))
 const SplitsPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitsPage))
 const OwnerMatchPage = lazyPage(() => import('../features/business/OwnerMatch').then(module => module.OwnerMatchPage))
 const PlayerProfilePage = lazyPage(() => import('../features/community/Details').then(module => module.PlayerProfilePage))
@@ -131,6 +132,9 @@ const titles: Record<string, string> = {
   '/admin/match-payments': 'Match mock payments',
   '/admin/split-payments': 'Split mock payments',
   '/admin/audit': 'Audit log',
+  '/admin/player-matches': 'Player matches',
+  '/admin/tournaments': 'Tournament moderation',
+  '/admin/teams': 'Team moderation',
   '/admin/owners': 'Owner verification',
   '/admin/facilities': 'Facility verification',
 }
@@ -140,6 +144,7 @@ const routeTitles: [RegExp, string][] = [
   [/^\/community\/players\/[^/]+$/, 'Player profile'],
   [/^\/community\/teams\/[^/]+\/edit$/, 'Edit team'],
   [/^\/community\/teams\/[^/]+$/, 'Team profile'],
+  [/^\/splits\/join\/[^/]+$/, 'Invitation to split a booking'],
   [/^\/splits\/[^/]+$/, 'Booking split'],
   [/^\/bookings\/[^/]+\/split$/, 'Split this booking'],
   [/^\/bookings\/[^/]+$/, 'Reservation details'],
@@ -279,6 +284,7 @@ export function App() {
             <Route path="/booking-payment/:id" element={<HalykPaymentPage />} />
             <Route path="/bookings/:id/split" element={<ConfigureSplitPage />} />
             <Route path="/splits" element={<SplitsPage />} />
+            <Route path="/splits/join/:code" element={<SplitJoinPage />} />
             <Route path="/splits/:id" element={<SplitDetailPage />} />
             <Route path="/community" element={<Navigate to="/community/players" replace />} />
             <Route path="/community/players" element={<CommunityPage kind="players" />} />

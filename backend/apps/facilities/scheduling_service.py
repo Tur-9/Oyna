@@ -30,7 +30,8 @@ def owner_and_venue_approved(owner, facility):
 
 
 def owner_lock(owner_id):
-    return User.objects.select_for_update().get(pk=owner_id)
+    # no_key still serializes the owner's changes, without blocking rows that only refer to the account.
+    return User.objects.select_for_update(no_key=True).get(pk=owner_id)
 
 
 def facility_lock(owner_id, pk):
