@@ -66,6 +66,7 @@
 .detail-panel { display: grid; gap: var(--space-3); }
 .tournament-panel { padding: var(--space-5); align-content: start; }
 .tournament-panel .pill { justify-self: start; }
+.tournament-tabs { margin-bottom: var(--space-5); }
 .detail-flow > * { padding: clamp(var(--space-5), 2.2vw, var(--space-7)); margin: 0; border: 0; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-card); }
 .detail-flow > .match-preview { --card: var(--bg); }
 .availability-panel, .checkout-summary { box-shadow: var(--shadow-card); }
