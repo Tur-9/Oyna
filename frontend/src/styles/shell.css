@@ -111,3 +111,4 @@ html, body { overflow-x: clip; }
   .profile-player .profile-card > :not(.profile-photo) { grid-column: 1; }
   .profile-photo { grid-row: auto; height: 190px; object-position: 50% 72%; }
 }
+.profile-content > .form-panel { margin-top: var(--space-5); }
