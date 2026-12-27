@@ -146,3 +146,19 @@ class AuditEntry(models.Model):
     class Meta:
         ordering = ("-created_at", "-id")
         indexes = [models.Index(fields=["-created_at", "-id"], name="audit_recent")]
+
+
+class DemoReview(models.Model):
+    """A made-up review that fills the ratings of a demo site. It has no author account and no booking,
+    is always shown as a demo one, and seed_demo_reviews can remove every row."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    facility = models.ForeignKey("facilities.Facility", on_delete=models.CASCADE, related_name="demo_reviews")
+    rating = models.PositiveSmallIntegerField()
+    text = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(rating__range=(1, 5)), name="demo_review_rating_one_to_five"),
+        ]

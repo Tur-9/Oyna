@@ -9,7 +9,7 @@ import { useResource } from '../../shared/useResource'
 import { BookingSteps } from '../bookings/BookingSteps'
 import { DateControl, SlotStatus, SlotTime } from './Calendar'
 import { DayStrip } from './DayStrip'
-import { VenueRate } from './Facilities'
+import { VenueRate, VenueRating } from './Facilities'
 import { coverFor, isIllustrative, VenueImage } from '../../shared/VenueImage'
 import { DemoNotice } from '../bookings/DemoNotice'
 import { amenityFlags, fieldTypes, surfaces } from './types'
@@ -166,6 +166,7 @@ export function FacilityDetailPage() {
         <h1>{venue.name}</h1>
         <div className="detail-tags">{venue.sports.map(sport => <span className="pill" key={sport.slug}>{t(sport.name)}</span>)}{venue.is_sample && <span className="pill pill-pending">{t("Sample venue")}</span>}</div>
         <p className="venue-address"><LocationPin /> {t(venue.city.name)} · {venue.address}</p>
+        <VenueRating venue={venue} />
       </div>
       <div><VenueRate venue={venue} />{venue.demo_price && <small className="muted">{t("Demo price set by Oyna for testing")}</small>}</div>
     </div>
@@ -196,7 +197,7 @@ export function FacilityDetailPage() {
             : <p className="muted">{t("Amenities have not been listed.")}</p>}
         </section>
         <Location detail={venue} />
-        {(venue.has_operator || venue.demo_booking) && <FacilityReviewLink id={venue.id} reportable={venue.has_operator} />}
+        {(venue.has_operator || venue.demo_booking) && <FacilityReviewLink id={venue.id} reportable={venue.has_operator} demo={venue.rating?.demo} />}
         {venue.has_operator && venue.sports.some(sport => sport.slug === 'football') && <MatchPreview facilityId={venue.id} />}
       </div>
     </div>

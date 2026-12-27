@@ -12,6 +12,7 @@ from apps.accounts.serializers import StrictSerializer
 from apps.bookings.models import Booking, BookingStatus
 from apps.bookings.services import venue_lock
 from apps.community.models import MembershipRequest, RequestState, Team
+from apps.facilities.catalog_cache import invalidate_catalog
 from apps.facilities.management_api import AdminView, facility_review, owner_summary, parsed
 from apps.facilities.models import Facility, SlotClaim, VerificationStatus
 from apps.matches import notices
@@ -439,6 +440,7 @@ class ModerateReview(AdminView):
                 raise DomainError(409, "REVIEW_REMOVED", "Removal is final.")
             row.state = data["state"]
             row.save(update_fields=["state"])
+            invalidate_catalog()
             entry = audit(
                 request.user, "REVIEW_MODERATION", "review", row.pk, previous, row.state, data["reason"]
             )
