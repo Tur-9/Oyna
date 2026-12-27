@@ -5,7 +5,7 @@ import { ParticipationPage, PaymentPage } from '../features/matches/Payments'
 import { Component, Suspense, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AuthPage, ProfilePage } from '../features/accounts/AccountPages'
+import { AuthPage, PasswordResetPage, ProfilePage } from '../features/accounts/AccountPages'
 import { roleLabels, useSession } from '../features/accounts/Session'
 import { CheckoutPage } from '../features/bookings/Checkout'
 import { FacilityDetailPage } from '../features/facilities/FacilityDetail'
@@ -99,6 +99,7 @@ const titles: Record<string, string> = {
   '/facilities': 'Sports venues',
   '/register': 'Create your account',
   '/login': 'Sign in',
+  '/reset-password': 'Reset your password',
   '/profile': 'My account',
   '/verification': 'Verification',
   '/admin/verification': 'Verification requests',
@@ -317,6 +318,7 @@ export function App() {
             <Route path="/admin/owners" element={<AdminPage />} />
             <Route path="/admin/facilities" element={<AdminPage />} />
             <Route path="/login" element={<AuthPage key="login" mode="login" />} />
+            <Route path="/reset-password" element={<PasswordResetPage />} />
             <Route path="/register" element={<AuthPage key="register" mode="register" />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/verification" element={<VerificationPage />} />

@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -84,16 +85,52 @@ class RegistrationSerializer(LoginSerializer):
             raise serializers.ValidationError({"password": exc.messages}) from exc
         return attrs
 
-    @transaction.atomic
+    def pending(self):
+        """What is kept until the emailed code arrives: the form as sent, the password hashed."""
+        data = self.validated_data
+        pending = {key: data[key] for key in ("email", "display_name", "role")}
+        pending["password"] = make_password(data["password"])
+        if "verification" in data:
+            pending["verification"] = self.initial_data.get("verification", {})
+        return pending
+
     def create(self, validated_data):
         application = validated_data.pop("verification", None)
-        role = validated_data["role"]
-        user = User.objects.create_user(
-            **validated_data,
-            owner_status=OwnerStatus.PENDING if role == Role.OWNER else None,
-            organizer_status=OwnerStatus.PENDING if role == Role.ORGANIZER else None,
-        )
-        if application is not None:
-            submit(user.pk, role, application)
-            user.refresh_from_db()
-        return user
+        password = make_password(validated_data.pop("password"))
+        return create_account(password_hash=password, application=application, **validated_data)
+
+
+@transaction.atomic
+def create_account(*, email, display_name, role, password_hash, application):
+    user = User(
+        email=User.objects.normalize_email(email),
+        display_name=display_name,
+        role=role,
+        password=password_hash,
+        owner_status=OwnerStatus.PENDING if role == Role.OWNER else None,
+        organizer_status=OwnerStatus.PENDING if role == Role.ORGANIZER else None,
+    )
+    user.save()
+    if application is not None:
+        submit(user.pk, role, application)
+        user.refresh_from_db()
+    return user
+
+
+class CodeRequestInput(StrictSerializer):
+    email = serializers.EmailField(max_length=254)
+
+    def validate_email(self, email):
+        return User.objects.normalize_email(email)
+
+
+class ResendInput(StrictSerializer):
+    verification_id = serializers.UUIDField()
+
+
+class CodeInput(ResendInput):
+    code = serializers.RegexField(r"^[0-9]{6}$", max_length=6)
+
+
+class ResetInput(CodeInput):
+    new_password = serializers.CharField(trim_whitespace=False, max_length=128, write_only=True)

@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.utils.timezone import now
 
+from apps.accounts.codes import purge_expired
 from apps.accounts.models import AuthAttempt
 from apps.matches.models import MatchStatus, OpenMatch
 from apps.matches.services import expire_match
@@ -17,3 +18,4 @@ def expire_due_matches(at=None):
 def maintain_reservations():
     remind()
     AuthAttempt.objects.filter(expires_at__lt=now() - timedelta(hours=1)).delete()
+    purge_expired()

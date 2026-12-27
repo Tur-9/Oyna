@@ -41,6 +41,9 @@ services:
       OYNA_DEMO_BOOKING: ${OYNA_DEMO_BOOKING:-0}
       OYNA_DEV_SEED: ${OYNA_DEV_SEED:-0}
       OYNA_DEMO_PASSWORD: ${OYNA_DEMO_PASSWORD:-}
+      OYNA_MAIL_CONSOLE: ${OYNA_MAIL_CONSOLE:-0}
+      OYNA_MAIL_URL: ${OYNA_MAIL_URL:-}
+      OYNA_MAIL_KEY: ${OYNA_MAIL_KEY:-}
     depends_on:
       db:
         condition: service_healthy

@@ -20,6 +20,19 @@ With demo booking on, setting `OYNA_MANAGER_PASSWORD` creates `manager1@oyna.exa
 
 The mode is off by default locally and in CI, and on in `render.yaml`.
 
+## Email codes
+
+With `OYNA_MAIL_URL` and `OYNA_MAIL_KEY` set, a new account is created only after the six digit code sent to its email is entered, and a forgotten password can be reset the same way. Accounts that already exist are not affected. With neither set, registration is immediate and password reset is unavailable.
+
+Free Render services block SMTP, so mail goes through a Google Apps Script that sends from the Gmail account that deploys it.
+
+1. Create a project at [script.google.com](https://script.google.com) and paste [deployment/mail_script.gs](deployment/mail_script.gs).
+2. In Project Settings, add the script property `OYNA_MAIL_KEY` with a random string of at least 32 characters.
+3. Run `authorize` once, then deploy as a Web app: execute as **Me**, access **Anyone**.
+4. On Render, set `OYNA_MAIL_URL` to the web app URL (ending in `/exec`) and `OYNA_MAIL_KEY` to the same string.
+
+To try it locally, set `OYNA_DEV_MODE=1` and `OYNA_MAIL_CONSOLE=1`, then read the code in `docker compose logs backend`.
+
 ## Architecture
 
 React, TypeScript, Vite and Tailwind CSS power the frontend. Nginx serves it and proxies the Django REST Framework API on the same origin. Django uses session authentication and CSRF protection. PostgreSQL stores bookings, exclusive slot claims and payment events. Redis caches public catalog and lookup responses. Celery Worker and Beat process match expiry and upcoming reservation reminders. The API uses Asia/Almaty as its business timezone.

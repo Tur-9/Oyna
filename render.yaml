@@ -15,6 +15,10 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      - key: OYNA_MAIL_URL
+        sync: false
+      - key: OYNA_MAIL_KEY
+        sync: false
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: RENDER_REDIS_URL

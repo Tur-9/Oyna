@@ -78,6 +78,7 @@ export function localizedError(message: string, code: string) {
   if (active === 'en') return message
   const translated = t(message)
   if (translated !== message) return translated
+  if (code === 'RATE_LIMITED') return t('Too many requests. Try again shortly.')
   if (code === 'NOT_FOUND' || code === 'VALIDATION_ERROR' || code === 'FORBIDDEN' || code === 'AUTH_REQUIRED') {
     return t({
       NOT_FOUND: 'This resource could not be found.',
