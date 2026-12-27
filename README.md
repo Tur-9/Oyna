@@ -12,6 +12,12 @@ Oyna is an academic sports venue and community platform for Kazakhstan. Players 
 - **Review completed bookings** and track booking, payment and community activity in the notification center.
 - **Use the platform in English, Russian or Kazakh**, with light and dark themes.
 
+## Demo booking mode
+
+Set `OYNA_DEMO_BOOKING=1` to open testing. Any user account can then book any published venue, including directory listings that no operator runs on Oyna. A booking holds the time for ten minutes, takes a simulated payment and is marked as a demo. No money moves and no venue operator confirms anything. Listings without a published price or hours use 10 000 ₸ per hour and 09:00–22:00. An approved owner's new fields and edits go live without a second review.
+
+The mode is off by default locally and in CI, and on in `render.yaml`.
+
 ## Architecture
 
 React, TypeScript, Vite and Tailwind CSS power the frontend. Nginx serves it and proxies the Django REST Framework API on the same origin. Django uses session authentication and CSRF protection. PostgreSQL stores bookings, exclusive slot claims and payment events. Redis caches public catalog and lookup responses. Celery Worker and Beat process match expiry and upcoming reservation reminders. The API uses Asia/Almaty as its business timezone.

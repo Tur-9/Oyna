@@ -1,4 +1,6 @@
+from django.conf import settings
 from django.db import transaction
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -8,12 +10,15 @@ from rest_framework.response import Response
 from apps.accounts.models import OwnerStatus, Role, User
 from apps.accounts.serializers import UserSerializer
 from apps.accounts.views import AccountView
+from apps.bookings.models import BookingStatus
 from apps.operations.models import NoticeKind
 from apps.operations.notifications import audit, notify
+from apps.payments.holds import release_expired_holds
 from apps.verification.models import RequestKind, VerificationRequest
 from apps.verification.services import decide, facility_changed
 from config.errors import DomainError
 
+from .autoslots import resync, sync_day
 from .models import Facility, VerificationStatus
 from .schedule import ALMATY, active_claims, calendar_data
 from .scheduling_service import (
@@ -45,11 +50,25 @@ class AdminOnly(BasePermission):
         return request.user.is_authenticated and request.user.role == Role.ADMIN and request.user.is_staff
 
 
+# Changing these never alters what was verified about the venue or what a customer already booked.
+OPERATIONAL_FIELDS = {"slot_minutes", "working_days", "closed_dates", "bookings_enabled", "auto_schedule"}
+
+
+def publishes_directly(owner):
+    """In demo mode an approved owner's venue changes go live without a second review."""
+    return settings.DEMO_BOOKING and owner.owner_status == OwnerStatus.APPROVED
+
+
 def own_facilities(request):
+    upcoming = Q(
+        claims__booking__status=BookingStatus.CONFIRMED, claims__ends_at__gt=timezone.now()
+    )
     return (
         Facility.objects.filter(owner_id=request.user.pk)
         .select_related("city")
         .prefetch_related("sports", "photos")
+        .annotate(upcoming_bookings=Count("claims__booking", filter=upcoming))
+        .order_by("created_at", "id")
     )
 
 
@@ -71,7 +90,8 @@ class OwnerFacilities(OwnerView):
     def post(self, request):
         data = parsed(FacilityInput, request.data)
         sports = data.pop("sports")
-        venue = Facility.objects.create(owner=request.user, **data)
+        live = VerificationStatus.APPROVED if publishes_directly(request.user) else VerificationStatus.PENDING
+        venue = Facility.objects.create(owner=request.user, verification_status=live, **data)
         venue.sports.set(sports)
         return Response(OwnedFacilitySerializer(venue).data, status=201)
 
@@ -82,22 +102,24 @@ class OwnerFacility(OwnerView):
 
     @transaction.atomic
     def patch(self, request, pk):
-        owner_lock(request.user.pk)
+        owner = owner_lock(request.user.pk)
         venue = facility_lock(request.user.pk, pk)
         data = parsed(FacilityInput, request.data, instance=venue, partial=True)
         sports = data.pop("sports", None)
         sports_changed = sports is not None and set(venue.sports.all()) != set(sports)
         edits = {field: value for field, value in data.items() if value != getattr(venue, field)}
         if edits or sports_changed:
-            upcoming = timezone.now()
-            if active_claims(venue.pk).filter(ends_at__gt=upcoming).exists():
+            now = timezone.now()
+            direct = publishes_directly(owner)
+            reviewed = not direct and (sports_changed or edits.keys() - OPERATIONAL_FIELDS)
+            if reviewed and active_claims(venue.pk).filter(ends_at__gt=now).exists():
                 raise slot_conflict(
                     "Release upcoming blocks or resolve other active claims before editing the venue."
                 )
             for field, value in edits.items():
                 setattr(venue, field, value)
             if {"opens_at", "closes_at"} & edits.keys():
-                for slot in venue.slots.filter(starts_at__gt=upcoming, is_published=True):
+                for slot in venue.slots.filter(starts_at__gt=now, is_published=True, generated=False):
                     if (
                         slot.starts_at.astimezone(ALMATY).time() < venue.opens_at
                         or slot.ends_at.astimezone(ALMATY).time() > venue.closes_at
@@ -105,20 +127,26 @@ class OwnerFacility(OwnerView):
                         raise slot_conflict(
                             "Update or withdraw published slots outside the proposed working hours first."
                         )
-            if {"name", "address", "city", "latitude", "longitude"} & edits.keys():
-                facility_changed(venue, request.user)
-            venue.verification_status = VerificationStatus.PENDING
-            venue.review_reason = ""
+            if reviewed:
+                if {"name", "address", "city", "latitude", "longitude"} & edits.keys():
+                    facility_changed(venue, request.user)
+                venue.verification_status = VerificationStatus.PENDING
+                venue.review_reason = ""
             venue.save()
             if sports_changed:
                 venue.sports.set(sports)
-        return Response(OwnedFacilitySerializer(venue).data)
+            if {"opens_at", "closes_at", "slot_minutes", "working_days", "closed_dates",
+                    "bookings_enabled", "auto_schedule"} & edits.keys():
+                resync(venue)
+        return Response(OwnedFacilitySerializer(own_facilities(request).get(pk=venue.pk)).data)
 
 
 class OwnerCalendar(OwnerView):
     def get(self, request, pk):
         venue = get_object_or_404(Facility, pk=pk, owner_id=request.user.pk)
         day = parsed(CalendarQuery, request.query_params.dict())["date"]
+        release_expired_holds(venue.pk)
+        sync_day(venue.pk, day)
         return Response(calendar_data(venue, day, private=True))
 
 

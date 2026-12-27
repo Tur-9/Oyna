@@ -13,9 +13,12 @@ from .management_api import (
     OwnerSlot,
     OwnerSlots,
 )
+from .photos import OwnerPhoto, OwnerPhotos
 from .views import CityList, FacilityAvailability, FacilityDetail, FacilityList, SportList
 
 urlpatterns = [
+    path("owner/facilities/<uuid:pk>/photos/", OwnerPhotos.as_view()),
+    path("owner/facilities/<uuid:pk>/photos/<int:photo>/", OwnerPhoto.as_view()),
     path("cities/", CityList.as_view()),
     path("sports/", SportList.as_view()),
     path("facilities/", FacilityList.as_view()),

@@ -9,6 +9,7 @@ import { Feedback, LocationPin } from '../../shared/Feedback'
 import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
 import { BookingPhoto, BookingSkeleton, BookingStatus, BookingTime, CancellationDeadline, periodLabels } from './BookingUI'
+import { DemoNotice } from './DemoNotice'
 import type { Booking, BookingPage, Period } from './types'
 
 export function periodFrom(value: string | null): Period {
@@ -39,7 +40,7 @@ export function PlayerAccess({ children }: { children: ReactNode }) {
     <p>{session.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
   </Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search }} />
-  if (session.user.role !== 'PLAYER') return <Feedback page title={t("Player account required")} error>
+  if (!session.user.can_book) return <Feedback page title={t("Player account required")} error>
     <Link className="button button-outline" to="/profile">{t("My account")}</Link>
   </Feedback>
   return children
@@ -53,6 +54,7 @@ function BookingCard({ booking }: { booking: Booking }) {
         <BookingStatus booking={booking} />
         {booking.type === 'GROUP' && <span className="pill">{t("Group booking")}</span>}
         {booking.facility.is_sample && <span className="pill pill-pending">{t("Sample venue")}</span>}
+        {booking.is_demo && <span className="pill pill-pending">{t("DEMO")}</span>}
       </div>
       <h2>{booking.facility.name}</h2>
       <p className="venue-address"><LocationPin /> <span>{booking.facility.city} · {booking.facility.address}</span></p>
@@ -100,6 +102,9 @@ export function BookingsPage() {
 }
 
 function ReservationDetails({ initial, confirmed }: { initial: Booking; confirmed: boolean }) {
+  const { session } = useSession()
+  // Splits are a player feature, even though any account can hold a demo booking.
+  const isPlayer = session.status === 'authenticated' && session.user.role === 'PLAYER'
   const [booking, setBooking] = useState(initial)
   const [pending, setPending] = useState(false)
   const [failure, setFailure] = useState<ApiError | null>(null)
@@ -157,6 +162,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
             <BookingStatus booking={booking} />
         {booking.type === 'GROUP' && <span className="pill">{t("Group booking")}</span>}
             {booking.facility.is_sample && <span className="pill pill-pending">{t("Sample venue")}</span>}
+            {booking.is_demo && <span className="pill pill-pending">{t("DEMO")}</span>}
           </div>
           <h2>{booking.facility.name}</h2>
           <p className="venue-address"><LocationPin /> <span>{booking.facility.city} · {booking.facility.address}</span></p>
@@ -169,6 +175,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
       </section>
       <section className="surface checkout-summary" aria-label={t("Reservation summary")}>
         <h2>{t("Reservation summary")}</h2>
+        {booking.is_demo && <DemoNotice />}
         <div className="checkout-total"><span>{t("Agreed total")}</span><strong>{money(booking.total_price_kzt)}</strong></div>
         {booking.period === 'upcoming' && booking.type === 'PRIVATE' && <p className="muted">
           {eligible && booking.cancel_until ? <>{t("Cancel until")} <CancellationDeadline timestamp={booking.cancel_until} />.</> : t("The two-hour cancellation deadline has passed.")}
@@ -180,7 +187,7 @@ function ReservationDetails({ initial, confirmed }: { initial: Booking; confirme
         }}>{t("Cancel reservation")}</button>}
         {booking.match_id && <><p className="muted">{t("Individual cancellation is unavailable for confirmed group bookings.")}</p>
           <Link className="button button-primary" to={`/matches/${booking.match_id}`}>{t("View match")}</Link></>}
-        {booking.split_payment_enabled && <Link className="button button-outline" to={`/bookings/${booking.id}/split`}>{t("Split payment")}</Link>}
+        {booking.split_payment_enabled && isPlayer && <Link className="button button-outline" to={`/bookings/${booking.id}/split`}>{t("Split payment")}</Link>}
         <Link className="button button-outline" to="/bookings">{t("My bookings")}</Link>
       </section>
     </div>

@@ -244,3 +244,23 @@ Public facility review rows return a nullable `author` display name. A null valu
 Authenticated complaint submissions are limited to 12 new cases per account per 15-minute window across both facility and review targets. An existing open case still returns `200` on retry. Requests over the limit return `429 RATE_LIMITED` with `Retry-After`. The proxy can reject request payloads above 32 KiB with HTTP 413 before parsing. The production proxy also imposes an IP request budget.
 
 In production, mock settlement requires both isolated demo flags. A recognized split simulation receipt still returns `403 MOCK_PAYMENTS_DISABLED` after settlement is disabled. Mock histories and non-settlement transitions continue respecting their original permissions.
+
+## In-platform booking and owner management
+
+All paths are under `/api/v1/`. Writes need a session and CSRF token.
+
+| Method and path | Access | Purpose |
+| --- | --- | --- |
+| `GET facilities/{id}/availability/?date=` | public | Slots with `availability`. Creates slots from working hours for automatic venues, up to 60 days ahead. |
+| `POST demo-checkouts/` `{slot_id, expected_total_price_kzt?}` | user, `Idempotency-Key` | Hold a slot for ten minutes. At most three open holds per account. |
+| `GET demo-checkouts/{id}/` | buyer | State (`HELD`, `PAID`, `FAILED`, `EXPIRED`, `CANCELLED`, `REFUNDED`) and every payment attempt. |
+| `POST demo-checkouts/{id}/pay/` `{method, outcome}` | buyer, `Idempotency-Key` | Simulate success or decline. A decline releases the time. |
+| `POST demo-checkouts/{id}/cancel/` | buyer | Release the hold. |
+| `POST owner/facilities/{id}/manual-bookings/` | approved owner, `Idempotency-Key` | Record an in-person or phone booking. |
+| `PATCH owner/bookings/{id}/` | approved owner | Edit or move a manual booking. |
+| `POST owner/bookings/{id}/cancel/` | approved owner | Cancel a manual or customer booking. The record is kept. |
+| `GET owner/stats/` | approved owner | Counts and booking value by field and source. None of it is revenue. |
+| `POST owner/facilities/{id}/photos/` (multipart `file`) | owner | Add a JPG, PNG or WebP photo up to 2 MB, eight per venue. |
+| `DELETE owner/facilities/{id}/photos/{photo}/` | owner | Remove a photo. |
+
+With demo mode on, `POST bookings/` answers `409 PAYMENT_REQUIRED` and the checkout above replaces it. Payment providers implement `apps/payments/providers.py`.

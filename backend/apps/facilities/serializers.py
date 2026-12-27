@@ -2,13 +2,14 @@ from datetime import time
 from decimal import Decimal
 from re import fullmatch
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from rest_framework import serializers
 
 from apps.accounts.serializers import StrictSerializer
 
-from .models import City, Facility, Sport, local_photo
-from .schedule import local_today
+from .models import GAME_FORMATS, City, Facility, FieldType, Sport, Surface, local_photo
+from .schedule import local_today, working_hours
 
 
 def safe_photos(facility):
@@ -44,7 +45,20 @@ class FacilitySerializer(serializers.ModelSerializer):
         return next((photo.url for photo in safe_photos(facility)), None)
 
     def get_online_booking(self, facility):
-        return facility.owner_id is not None
+        return settings.DEMO_BOOKING or facility.owner_id is not None
+
+    def to_representation(self, facility):
+        data = super().to_representation(facility)
+        demo_listing = settings.DEMO_BOOKING and facility.owner_id is None
+        data["demo_booking"] = settings.DEMO_BOOKING
+        data["has_operator"] = facility.owner_id is not None
+        data["demo_price"] = demo_listing and facility.hourly_price_kzt is None
+        if data["demo_price"]:
+            data["hourly_price_kzt"] = settings.DEMO_HOURLY_PRICE_KZT
+        if demo_listing and "opens_at" in data:
+            opens_at, closes_at = working_hours(facility)
+            data["opens_at"], data["closes_at"] = f"{opens_at:%H:%M}", f"{closes_at:%H:%M}"
+        return data
 
     class Meta:
         model = Facility
@@ -131,6 +145,21 @@ class BlockInput(StrictSerializer):
     reason = serializers.CharField(required=False, allow_blank=True, max_length=240, default="")
 
 
+CHARACTERISTICS = (
+    "field_type",
+    "surface",
+    "length_m",
+    "width_m",
+    "game_formats",
+    "max_players",
+    "has_changing_rooms",
+    "has_showers",
+    "has_lighting",
+    "has_parking",
+)
+BOOKING_SETTINGS = ("slot_minutes", "working_days", "closed_dates", "bookings_enabled", "auto_schedule")
+
+
 class FacilityDetailSerializer(FacilitySerializer):
     photos = serializers.SerializerMethodField()
     opens_at = serializers.TimeField(format="%H:%M", allow_null=True)
@@ -159,15 +188,25 @@ class FacilityDetailSerializer(FacilitySerializer):
             "opens_at",
             "closes_at",
             "source_note",
-        )
+        ) + CHARACTERISTICS + BOOKING_SETTINGS
 
 
 class OwnedFacilitySerializer(FacilityDetailSerializer):
     city_id = serializers.IntegerField(read_only=True)
     sport_ids = serializers.SerializerMethodField()
 
+    upcoming_bookings = serializers.SerializerMethodField()
+    images = serializers.SerializerMethodField()
+
     def get_sport_ids(self, facility):
         return [sport.pk for sport in facility.sports.all()]
+
+    def get_upcoming_bookings(self, facility):
+        return getattr(facility, "upcoming_bookings", 0)
+
+    def get_images(self, facility):
+        # Owners manage photos by id, so they need more than the public gallery.
+        return [{"id": photo.pk, "url": photo.url, "alt_text": photo.alt_text} for photo in safe_photos(facility)]
 
     class Meta(FacilityDetailSerializer.Meta):
         fields = FacilityDetailSerializer.Meta.fields + (
@@ -176,6 +215,8 @@ class OwnedFacilitySerializer(FacilityDetailSerializer):
             "is_active",
             "verification_status",
             "review_reason",
+            "upcoming_bookings",
+            "images",
         )
 
 
@@ -210,6 +251,34 @@ class FacilityInput(StrictSerializer):
     opens_at = serializers.TimeField(input_formats=["%H:%M"], required=False)
     closes_at = serializers.TimeField(input_formats=["%H:%M"], required=False)
     is_active = serializers.BooleanField(required=False)
+    field_type = serializers.ChoiceField(choices=FieldType.values, required=False, allow_blank=True)
+    surface = serializers.ChoiceField(choices=Surface.values, required=False, allow_blank=True)
+    length_m = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=300)
+    width_m = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=200)
+    game_formats = serializers.ListField(
+        child=serializers.ChoiceField(choices=GAME_FORMATS), max_length=len(GAME_FORMATS), required=False
+    )
+    max_players = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=200)
+    has_changing_rooms = serializers.BooleanField(required=False)
+    has_showers = serializers.BooleanField(required=False)
+    has_lighting = serializers.BooleanField(required=False)
+    has_parking = serializers.BooleanField(required=False)
+    slot_minutes = serializers.ChoiceField(choices=(30, 60, 90, 120), required=False)
+    working_days = serializers.ListField(
+        child=serializers.IntegerField(min_value=0, max_value=6), max_length=7, required=False
+    )
+    closed_dates = serializers.ListField(child=serializers.DateField(), max_length=100, required=False)
+    bookings_enabled = serializers.BooleanField(required=False)
+    auto_schedule = serializers.BooleanField(required=False)
+
+    def validate_game_formats(self, value):
+        return [item for item in GAME_FORMATS if item in value]
+
+    def validate_working_days(self, value):
+        return sorted(set(value))
+
+    def validate_closed_dates(self, value):
+        return sorted({day.isoformat() for day in value})
 
     def validate(self, attrs):
         def value(field, default=None):

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils.timezone import now as business_now
@@ -5,11 +6,12 @@ from django.utils.timezone import now as business_now
 from apps.accounts.models import Role, User
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.models import ClaimKind, Facility, Slot, SlotClaim
-from apps.facilities.schedule import active_claims, overlaps, slot_price, validate_interval
+from apps.facilities.schedule import ALMATY, accepting, active_claims, overlaps, slot_price, validate_interval
 from apps.facilities.scheduling_service import facility_lock, owner_lock, save_interval, slot_conflict
 from apps.facilities.serializers import safe_photos
 from apps.operations.models import NoticeKind
 from apps.operations.notifications import notify
+from apps.payments.holds import release_expired_holds
 from config.errors import DomainError
 
 from .models import Booking, BookingStatus
@@ -22,9 +24,25 @@ def player_lock(player_id):
         raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
 
 
+def can_book(user):
+    """Demo mode opens booking to every user account. Otherwise it stays with players."""
+    if settings.DEMO_BOOKING:
+        return user.role != Role.ADMIN
+    return user.role == Role.PLAYER
+
+
+def booker_lock(user_id):
+    user = User.objects.select_for_update(no_key=True).get(pk=user_id)
+    if not user.is_active or not can_book(user):
+        raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
+
+
 def venue_lock(facility_id):
     # Ownership is immutable in the current API. Follow the scheduling write order.
-    venue = get_object_or_404(Facility.objects.only("owner_id"), pk=facility_id, owner__isnull=False)
+    venue = get_object_or_404(Facility.objects.only("owner_id"), pk=facility_id)
+    if venue.owner_id is None:
+        # Directory listings have no operator account to serialize on.
+        return get_object_or_404(Facility.objects.select_for_update(), pk=facility_id)
     owner_lock(venue.owner_id)
     return facility_lock(venue.owner_id, facility_id)
 
@@ -43,11 +61,14 @@ def snapshot(venue):
 def reservable_slot(data, now):
     reference = get_object_or_404(Slot.objects.only("facility_id"), pk=data["slot_id"])
     venue = venue_lock(reference.facility_id)
-    if not Facility.objects.public().filter(pk=venue.pk).exists():
+    release_expired_holds(venue.pk)
+    if not Facility.objects.bookable().filter(pk=venue.pk).exists():
         raise DomainError(404, "NOT_FOUND", "This facility is not available.")
     slot = get_object_or_404(Slot.objects.select_for_update(), pk=reference.pk, facility=venue)
     slot.facility = venue
     validate_interval(venue, slot.starts_at, slot.ends_at, now=now)
+    if not accepting(venue, slot.starts_at.astimezone(ALMATY).date()):
+        raise slot_conflict("This venue is not taking bookings for that day.")
     if not slot.is_published or overlaps(active_claims(venue.pk), slot.starts_at, slot.ends_at).exists():
         raise slot_conflict("This time is no longer available. Choose another slot.")
     _, total = slot_price(slot)
@@ -61,9 +82,10 @@ def reservable_slot(data, now):
     return venue, slot, total
 
 
-def confirm_booking(claim, player_id, total, venue):
+def confirm_booking(claim, player_id, total, venue, *, is_demo=False):
     booking = Booking.objects.create(
         claim=claim, player_id=player_id, total_price_kzt=total, venue_snapshot=snapshot(venue),
+        is_demo=is_demo,
     )
     notify(
         [player_id], NoticeKind.BOOKING_CONFIRMED, f"booking-confirmed:{booking.pk}",
@@ -76,7 +98,7 @@ def confirm_booking(claim, player_id, total, venue):
 def reserve(player_id, data, key):
     lookup = {"actor_id": player_id, "operation": "private_booking", "key": request_key(key)}
     digest = fingerprint(data)
-    player_lock(player_id)
+    booker_lock(player_id)
     if cached := replay(lookup, digest):
         return cached
     now = business_now()
@@ -89,15 +111,39 @@ def reserve(player_id, data, key):
         kind=ClaimKind.PRIVATE,
     )
     save_interval(claim)
-    booking = confirm_booking(claim, player_id, total, venue)
+    booking = confirm_booking(claim, player_id, total, venue, is_demo=settings.DEMO_BOOKING)
     return remember(lookup, digest, booking_data(booking, now), 201)
+
+
+def release_booking(booking, claim, now):
+    """Cancel a locked, confirmed booking and free its time. The record stays as history."""
+    from apps.payments.models import DemoCheckout, DemoState, Payment, PaymentState
+    from apps.splits.services import close_for_cancellation
+
+    claim.released_at = now
+    claim.save(update_fields=["released_at"])
+    booking.status = BookingStatus.CANCELLED
+    booking.cancelled_at = now
+    booking.save(update_fields=["status", "cancelled_at"])
+    Payment.objects.filter(booking=booking, state=PaymentState.PAID).update(
+        state=PaymentState.REFUND_PENDING, checked_at=None,
+    )
+    DemoCheckout.objects.filter(booking=booking, state=DemoState.PAID).update(state=DemoState.REFUNDED)
+    close_for_cancellation(booking, now)
+    notify(
+        [booking.player_id],
+        NoticeKind.BOOKING_CANCELLED,
+        f"booking-cancelled:{booking.pk}",
+        booking.venue_snapshot["name"],
+        f"/bookings/{booking.pk}",
+    )
 
 
 @transaction.atomic
 def cancel(player_id, booking_id, key):
     lookup = {"actor_id": player_id, "operation": "cancel_private_booking", "key": request_key(key)}
     digest = fingerprint({"booking_id": booking_id})
-    player_lock(player_id)
+    booker_lock(player_id)
     ref = get_object_or_404(Booking.objects.select_related("claim"), pk=booking_id, player_id=player_id)
     if cached := replay(lookup, digest):
         return cached
@@ -107,25 +153,7 @@ def cancel(player_id, booking_id, key):
     booking.claim = claim
     now = business_now()
     if booking.status == BookingStatus.CONFIRMED:
-        from apps.payments.models import Payment, PaymentState
-        from apps.splits.services import close_for_cancellation
-
         if now > claim.starts_at - CANCELLATION_WINDOW:
             raise DomainError(409, "CANCELLATION_TOO_LATE", "The two-hour cancellation deadline has passed.")
-        claim.released_at = now
-        claim.save(update_fields=["released_at"])
-        booking.status = BookingStatus.CANCELLED
-        booking.cancelled_at = now
-        booking.save(update_fields=["status", "cancelled_at"])
-        Payment.objects.filter(booking=booking, state=PaymentState.PAID).update(
-            state=PaymentState.REFUND_PENDING, checked_at=None,
-        )
-        close_for_cancellation(booking, now)
-        notify(
-            [player_id],
-            NoticeKind.BOOKING_CANCELLED,
-            f"booking-cancelled:{booking.pk}",
-            booking.venue_snapshot["name"],
-            f"/bookings/{booking.pk}",
-        )
+        release_booking(booking, claim, now)
     return remember(lookup, digest, booking_data(booking, now), 200)

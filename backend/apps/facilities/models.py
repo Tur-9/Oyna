@@ -32,6 +32,28 @@ class VerificationStatus(models.TextChoices):
     REJECTED = "REJECTED", "Rejected"
 
 
+class FieldType(models.TextChoices):
+    OUTDOOR = "OUTDOOR", "Outdoor"
+    INDOOR = "INDOOR", "Indoor"
+    COVERED = "COVERED", "Covered"
+
+
+class Surface(models.TextChoices):
+    ARTIFICIAL = "ARTIFICIAL", "Artificial turf"
+    NATURAL = "NATURAL", "Natural grass"
+    PARQUET = "PARQUET", "Parquet"
+    RUBBER = "RUBBER", "Rubber"
+    HARD = "HARD", "Hard court"
+    OTHER = "OTHER", "Other"
+
+
+GAME_FORMATS = ("3v3", "5v5", "7v7", "11v11")
+
+
+def every_day():
+    return list(range(7))
+
+
 class FacilityQuerySet(models.QuerySet):
     def published(self):
         eligible = self.filter(is_active=True, verification_status=VerificationStatus.APPROVED).filter(
@@ -48,6 +70,10 @@ class FacilityQuerySet(models.QuerySet):
 
     def catalog(self):
         return self.published().filter(self.approved_owner() | models.Q(owner__isnull=True))
+
+    def bookable(self):
+        # Demo mode also takes test bookings for directory listings nobody operates on Oyna.
+        return self.catalog() if settings.DEMO_BOOKING else self.public()
 
 
 class Facility(models.Model):
@@ -77,6 +103,23 @@ class Facility(models.Model):
         default=VerificationStatus.PENDING,
     )
     is_sample = models.BooleanField(default=False)
+    field_type = models.CharField(max_length=8, choices=FieldType, blank=True)
+    surface = models.CharField(max_length=10, choices=Surface, blank=True)
+    length_m = models.PositiveSmallIntegerField(null=True, blank=True)
+    width_m = models.PositiveSmallIntegerField(null=True, blank=True)
+    game_formats = models.JSONField(default=list, blank=True)
+    max_players = models.PositiveSmallIntegerField(null=True, blank=True)
+    has_changing_rooms = models.BooleanField(default=False)
+    has_showers = models.BooleanField(default=False)
+    has_lighting = models.BooleanField(default=False)
+    has_parking = models.BooleanField(default=False)
+    # Booking settings. Days are Monday=0 to Sunday=6, closed dates are ISO strings.
+    slot_minutes = models.PositiveSmallIntegerField(default=60)
+    working_days = models.JSONField(default=every_day)
+    closed_dates = models.JSONField(default=list, blank=True)
+    bookings_enabled = models.BooleanField(default=True)
+    # Slots follow the working hours instead of being published one by one.
+    auto_schedule = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -87,6 +130,9 @@ class Facility(models.Model):
         indexes = [models.Index(fields=["is_active", "verification_status", "city", "hourly_price_kzt"])]
         constraints = [
             models.CheckConstraint(condition=models.Q(hourly_price_kzt__gt=0), name="positive_hourly_price"),
+            models.CheckConstraint(
+                condition=models.Q(slot_minutes__range=(30, 240)), name="valid_slot_minutes"
+            ),
             models.CheckConstraint(
                 condition=models.Q(closes_at__gt=models.F("opens_at")), name="valid_working_hours"
             ),
@@ -145,6 +191,16 @@ class FacilityPhoto(models.Model):
         ordering = ("display_order", "pk")
 
 
+class FacilityImage(models.Model):
+    """An owner upload. Kept in the database because the hosting disk is not persistent."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    facility = models.ForeignKey(Facility, on_delete=models.CASCADE, related_name="images")
+    content_type = models.CharField(max_length=20)
+    data = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class Interval(models.Model):
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
@@ -172,6 +228,8 @@ class Slot(Interval):
     facility = models.ForeignKey(Facility, on_delete=models.PROTECT, related_name="slots")
     price_override_kzt = models.PositiveIntegerField(null=True, blank=True)
     is_published = models.BooleanField(default=True)
+    # Created from the working hours. An unpublished generated slot is retired, not withdrawn.
+    generated = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -185,7 +243,7 @@ class Slot(Interval):
                 condition=models.Q(price_override_kzt__gt=0) | models.Q(price_override_kzt__isnull=True),
                 name="valid_slot_override",
             ),
-            exclusive_interval("exclusive_facility_slots"),
+            exclusive_interval("exclusive_facility_slots", ~models.Q(generated=True, is_published=False)),
         ]
 
 
@@ -196,6 +254,7 @@ class ClaimKind(models.TextChoices):
     MATCH_BOOKING = "MATCH_BOOKING", "Match reservation"
     TOURNAMENT = "TOURNAMENT", "Tournament reservation"
     PAYMENT_HOLD = "PAYMENT_HOLD", "Payment hold"
+    MANUAL = "MANUAL", "Manual booking"
 
 
 class SlotClaim(Interval):
@@ -221,7 +280,7 @@ class SlotClaim(Interval):
             ),
             models.CheckConstraint(condition=models.Q(kind__in=ClaimKind.values), name="valid_claim_kind"),
             models.CheckConstraint(
-                condition=models.Q(kind=ClaimKind.OWNER_BLOCK) | models.Q(slot__isnull=False),
+                condition=models.Q(kind__in=[ClaimKind.OWNER_BLOCK, ClaimKind.MANUAL]) | models.Q(slot__isnull=False),
                 name="claim_slot_required",
             ),
             exclusive_interval("exclusive_active_claims", models.Q(released_at__isnull=True)),

@@ -6,6 +6,9 @@ export default defineConfig({
   plugins: [react(), tailwind()],
   build: { assetsInlineLimit: 0 },
   server: {
-    proxy: { '/api': { target: 'http://127.0.0.1:8080', changeOrigin: false } },
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:8080', changeOrigin: false },
+      '/media': { target: 'http://127.0.0.1:8080', changeOrigin: false },
+    },
   },
 })

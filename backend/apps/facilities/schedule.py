@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from datetime import timezone as utc_timezone
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
@@ -19,6 +19,7 @@ CLAIM_STATE = {
     ClaimKind.MATCH_HOLD: "MATCH_HOLD",
     ClaimKind.TOURNAMENT: "BOOKED",
     ClaimKind.PAYMENT_HOLD: "PAYMENT_HOLD",
+    ClaimKind.MANUAL: "BOOKED",
 }
 STATE_PRIORITY = {"BOOKED": 0, "OWNER_BLOCK": 1, "MATCH_HOLD": 2, "PAYMENT_HOLD": 3}
 
@@ -31,6 +32,19 @@ def day_bounds(day):
     return (
         datetime.combine(day, datetime.min.time(), ALMATY),
         datetime.combine(day + timedelta(days=1), datetime.min.time(), ALMATY),
+    )
+
+
+def working_hours(facility):
+    # Some directory listings publish no hours. Demo booking assumes these.
+    return facility.opens_at or time(9), facility.closes_at or time(22)
+
+
+def accepting(facility, day):
+    return (
+        facility.bookings_enabled
+        and day.weekday() in facility.working_days
+        and day.isoformat() not in facility.closed_dates
     )
 
 
@@ -65,7 +79,8 @@ def validate_interval(facility, starts_at, ends_at, *, now=None):
         raise ValidationError({"starts_at": ["Choose a future start time in Almaty."]})
     if start >= end:
         raise ValidationError({"ends_at": ["End time must be after the start time."]})
-    if start.date() != end.date() or start.time() < facility.opens_at or end.time() > facility.closes_at:
+    opens_at, closes_at = working_hours(facility)
+    if start.date() != end.date() or start.time() < opens_at or end.time() > closes_at:
         raise ValidationError(
             {"ends_at": ["The interval must be within the facility’s daily working hours."]}
         )
@@ -87,7 +102,7 @@ def slot_data(slot, claims, now, rules=None):
     matches = [claim for claim in claims if claim.starts_at < slot.ends_at and claim.ends_at > slot.starts_at]
     if slot.starts_at <= now:
         state = "PAST"
-    elif not slot.is_published:
+    elif not slot.is_published or not accepting(slot.facility, slot.starts_at.astimezone(ALMATY).date()):
         state = "UNAVAILABLE"
     else:
         state = min(
@@ -121,6 +136,8 @@ def block_data(claim):
 def calendar_data(facility, day, private=False):
     start, end = day_bounds(day)
     slots = facility.slots.filter(starts_at__gte=start, starts_at__lt=end).select_related("facility")
+    # Retired generated slots are bookkeeping and are not part of anyone's schedule.
+    slots = slots.exclude(generated=True, is_published=False)
     if not private:
         slots = slots.filter(is_published=True)
     claims = list(overlaps(active_claims(facility.pk), start, end))

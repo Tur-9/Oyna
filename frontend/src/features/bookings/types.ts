@@ -8,12 +8,13 @@ export type BookingVenue = {
 }
 export type Booking = {
   id: string
-  type: 'PRIVATE' | 'GROUP'
+  type: 'PRIVATE' | 'GROUP' | 'MANUAL'
+  is_demo: boolean
   match_id: string | null
   status: 'CONFIRMED' | 'CANCELLED'
   period: Period
   facility_id: string
-  slot_id: string
+  slot_id: string | null
   starts_at: string
   ends_at: string
   duration_minutes: number
@@ -25,7 +26,30 @@ export type Booking = {
   cancelled_at: string | null
   facility: BookingVenue
 }
-export type OwnerBooking = Booking & { player_display_name: string | null }
+export type OwnerBooking = Booking & {
+  player_display_name: string | null
+  source: 'ONLINE' | 'OFFLINE'
+  customer_name: string
+  customer_phone: string
+  comment: string
+  can_edit: boolean
+  can_owner_cancel: boolean
+}
+export type DemoCheckout = {
+  id: string
+  state: 'HELD' | 'PAID' | 'FAILED' | 'EXPIRED' | 'CANCELLED' | 'REFUNDED'
+  amount_kzt: number
+  expires_at: string
+  server_time: string
+  booking_id: string | null
+  facility_id: string
+  facility_name: string
+  facility_address: string
+  starts_at: string
+  ends_at: string
+  methods: string[]
+  attempts: { id: string; method: string; status: 'SUCCEEDED' | 'FAILED'; reference: string; failure_reason: string; created_at: string }[]
+}
 export type BookingPage<T extends Booking = Booking> = {
   count: number
   next: string | null

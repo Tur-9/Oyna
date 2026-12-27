@@ -11,6 +11,8 @@ import { DateControl, SlotStatus, SlotTime } from './Calendar'
 import { DayStrip } from './DayStrip'
 import { VenueRate } from './Facilities'
 import { coverFor, isIllustrative, VenueImage } from '../../shared/VenueImage'
+import { DemoNotice } from '../bookings/DemoNotice'
+import { amenityFlags, fieldTypes, surfaces } from './types'
 import type { Calendar, Detail } from './types'
 
 const MapCanvas = lazy(() => import('./MapCanvas').then(module => ({ default: module.MapCanvas })))
@@ -61,8 +63,25 @@ function Location({ detail }: { detail: Detail }) {
   </section>
 }
 
+function Characteristics({ venue }: { venue: Detail }) {
+  const rows: [string, string][] = []
+  if (venue.field_type) rows.push(['Field type', t(fieldTypes[venue.field_type])])
+  if (venue.surface) rows.push(['Surface', t(surfaces[venue.surface])])
+  if (venue.length_m && venue.width_m) rows.push(['Dimensions', `${venue.length_m} × ${venue.width_m} ${t("m")}`])
+  if (venue.game_formats.length) rows.push(['Game format', venue.game_formats.join(', ')])
+  if (venue.max_players) rows.push(['Maximum players', String(venue.max_players)])
+  const extras = amenityFlags.filter(([flag]) => venue[flag]).map(([, label]) => t(label))
+  if (extras.length) rows.push(['Facilities on site', extras.join(', ')])
+  if (!rows.length) return null
+  return <>
+    <h3>{t("Field characteristics")}</h3>
+    <dl className="booking-facts">{rows.map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{value}</dd></div>)}</dl>
+  </>
+}
+
 function Schedule({ id, date }: { id: string; date: string }) {
-  const { result, retry } = useResource<Calendar>(`/facilities/${id}/availability/?date=${encodeURIComponent(date)}`)
+  // Polling shows other people's holds and bookings without reloading the page.
+  const { result, retry } = useResource<Calendar>(`/facilities/${id}/availability/?date=${encodeURIComponent(date)}`, 5000)
   const [selected, select] = useState<string | null>(null)
   if (result.status === 'loading') return <p className="schedule-notice muted" role="status">{t("Loading times…")}</p>
   if (result.status === 'error') return <Feedback title={t("Schedule unavailable")} error>
@@ -112,7 +131,7 @@ export function FacilityDetailPage() {
         <div className="detail-tags">{venue.sports.map(sport => <span className="pill" key={sport.slug}>{t(sport.name)}</span>)}{venue.is_sample && <span className="pill pill-pending">{t("Sample venue")}</span>}</div>
         <p className="venue-address"><LocationPin /> {t(venue.city.name)} · {venue.address}</p>
       </div>
-      <VenueRate venue={venue} />
+      <div><VenueRate venue={venue} />{venue.demo_price && <small className="muted">{t("Demo price set by Oyna for testing")}</small>}</div>
     </div>
     <div className="detail-grid">
       <Gallery key={venue.id} detail={venue} />
@@ -123,6 +142,7 @@ export function FacilityDetailPage() {
           <p>{t("This venue has not published any time slots on Oyna yet.")}</p>
           <Link className="button button-outline" to="/facilities?listing=online">{t("Find other bookable venues")}</Link>
         </> : <>
+          {venue.demo_booking && <DemoNotice />}
           <BookingSteps current={1} />
           <DayStrip value={date} onChange={chooseDay} label={t("Day")} />
           <DateControl date={date} onChange={chooseDay} />
@@ -133,16 +153,16 @@ export function FacilityDetailPage() {
         <section className="surface detail-panel">
           <h2>{t("About the venue")}</h2>
           <p className="muted preserve-lines">{venue.description || t("A venue description has not been provided.")}</p>
+          <Characteristics venue={venue} />
           <h3>{t("Amenities")}</h3>
           {venue.amenities.length
             ? <ul className="amenities">{venue.amenities.map((amenity, index) => <li key={index}>{amenity}</li>)}</ul>
             : <p className="muted">{t("Amenities have not been listed.")}</p>}
           {venue.source_note && <p className="muted">{venue.source_note}</p>}
-          {venue.source_url && <a className="text-link" href={venue.source_url} target="_blank" rel="noopener noreferrer">{t("Venue website (new tab)")}</a>}
         </section>
         <Location detail={venue} />
-        {venue.online_booking && <FacilityReviewLink id={venue.id} />}
-        {venue.online_booking && venue.sports.some(sport => sport.slug === 'football') && <MatchPreview facilityId={venue.id} />}
+        {venue.has_operator && <FacilityReviewLink id={venue.id} />}
+        {venue.has_operator && venue.sports.some(sport => sport.slug === 'football') && <MatchPreview facilityId={venue.id} />}
       </div>
     </div>
   </div>

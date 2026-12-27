@@ -49,7 +49,11 @@ def save_interval(record):
 
 def validate_slot_change(slot):
     validate_interval(slot.facility, slot.starts_at, slot.ends_at)
-    siblings = Slot.objects.filter(facility_id=slot.facility_id).exclude(pk=slot.pk)
+    siblings = (
+        Slot.objects.filter(facility_id=slot.facility_id)
+        .exclude(pk=slot.pk)
+        .exclude(generated=True, is_published=False)
+    )
     if overlaps(siblings, slot.starts_at, slot.ends_at).exists():
         raise slot_conflict()
     if overlaps(active_claims(slot.facility_id), slot.starts_at, slot.ends_at).exists():
@@ -84,6 +88,8 @@ def change_slot(owner_id, slot_id, data):
             raise slot_conflict("This slot is protected by an active claim.")
         for field, value in data.items():
             setattr(slot, field, value)
+        # Once the owner edits a generated slot, the working hours no longer overwrite it.
+        slot.generated = False
         validate_slot_change(slot)
         save_interval(slot)
     return slot_details(slot, list(overlaps(claims, slot.starts_at, slot.ends_at)))

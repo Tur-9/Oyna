@@ -110,6 +110,12 @@ REST_FRAMEWORK = {
 }
 
 MOCK_PAYMENTS = os.environ.get("OYNA_MOCK_PAYMENTS") == "1"
+# Open testing mode: any account can book with a simulated payment. No money moves and no
+# venue operator confirms anything.
+DEMO_BOOKING = os.environ.get("OYNA_DEMO_BOOKING") == "1"
+DEMO_HOURLY_PRICE_KZT = 10000
+DEMO_HOLD_MINUTES = 10
+BOOKING_HORIZON_DAYS = 60
 HALYK_SANDBOX = os.environ.get("OYNA_HALYK_SANDBOX") == "1"
 HALYK_CHECKOUT_MODE = os.environ.get("OYNA_HALYK_CHECKOUT_MODE", "INVOICE")
 HALYK_CLIENT_ID = os.environ.get("HALYK_CLIENT_ID", "")
@@ -157,6 +163,16 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.operations.tasks.release_expired_matches",
         "schedule": 10.0,
         "options": {"expires": 20},
+    },
+    "release-expired-holds": {
+        "task": "apps.operations.tasks.release_expired_holds",
+        "schedule": 15.0,
+        "options": {"expires": 30},
+    },
+    "generate-schedules": {
+        "task": "apps.operations.tasks.generate_schedules",
+        "schedule": 3600.0,
+        "options": {"expires": 600},
     },
     "reservation-maintenance": {
         "task": "apps.operations.tasks.reservation_maintenance",

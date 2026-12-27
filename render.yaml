@@ -9,6 +9,8 @@ services:
     healthCheckPath: /api/v1/health/
     autoDeployTrigger: "checksPass"
     envVars:
+      - key: OYNA_DEMO_BOOKING
+        value: "1"
       - key: DATABASE_URL
         sync: false
       - key: DJANGO_SECRET_KEY
