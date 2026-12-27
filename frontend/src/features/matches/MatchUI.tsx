@@ -71,7 +71,7 @@ export function MatchCard({ match }: { match: Match }) {
     <div className="match-card-main">
       <div className="match-card-line"><MatchBadge status={match.status} /><span className="muted text-sm">{t("5 vs 5")}{match.is_sample ? ` · ${t("Sample")}` : ''}</span></div>
       <h2>{match.title}</h2>
-      <p className="muted">{match.facility_name} · {t(match.city)}</p>
+      <p className="muted">{match.facility_name}</p>
       <p className="sr-only"><BookingTime slot={match} /></p>
     </div>
     <div className="match-card-places">

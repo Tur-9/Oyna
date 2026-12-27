@@ -31,7 +31,6 @@ const AdminOverviewPage = lazyPage(() => import('../features/operations/AdminWor
 const AdminRecordsPage = lazyPage(() => import('../features/operations/AdminWorkspace').then(module => module.AdminRecordsPage))
 const ReviewsPage = lazyPage(() => import('../features/reviews/Reviews').then(module => module.ReviewsPage))
 const OwnerMatchesPage = lazyPage(() => import('../features/matches/OwnerMatches').then(module => module.OwnerMatchesPage))
-const PlayerGamesPage = lazyPage(() => import('../features/matches/PlayerGames').then(module => module.PlayerGamesPage))
 const PlayerGameDetailPage = lazyPage(() => import('../features/matches/PlayerGames').then(module => module.PlayerGameDetailPage))
 const HostPlayerGamePage = lazyPage(() => import('../features/matches/PlayerGames').then(module => module.HostPlayerGamePage))
 const TournamentsPage = lazyPage(() => import('../features/tournaments/Tournaments').then(module => module.TournamentsPage))
@@ -107,11 +106,10 @@ const titles: Record<string, string> = {
   '/owner/bookings': 'Facility reservations',
   '/bookings': 'My bookings',
   '/matches': 'Open matches',
-  '/player-games': 'Player matches',
   '/player-games/host': 'Host a match',
   '/tournaments': 'Tournaments',
   '/organizer/tournaments': 'Manage tournaments',
-  '/owner/tournaments': 'Tournament requests',
+  '/owner/tournaments': 'Tournaments',
   '/community/players': 'Find players',
   '/community/teams': 'Find teams',
   '/community/teams/new': 'Create a team',
@@ -292,7 +290,7 @@ export function App() {
             <Route path="/owner/pricing" element={<PricingPage />} />
             <Route path="/matches" element={<DiscoveryPage />} />
             <Route path="/matches/:id" element={<MatchDetailPage />} />
-            <Route path="/player-games" element={<PlayerGamesPage />} />
+            <Route path="/player-games" element={<Navigate to="/matches" replace />} />
             <Route path="/player-games/host" element={<HostPlayerGamePage />} />
             <Route path="/player-games/:id" element={<PlayerGameDetailPage />} />
             <Route path="/tournaments" element={<TournamentsPage />} />

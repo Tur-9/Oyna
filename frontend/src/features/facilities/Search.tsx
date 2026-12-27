@@ -5,9 +5,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { almatyToday } from '../../shared/almaty'
 import { Field } from '../../shared/Form'
 import { useResource } from '../../shared/useResource'
+import { gameFormats } from './types'
 import type { Lookup } from './types'
 
-export const searchKeys = ['q', 'city', 'sport', 'listing', 'min_price_kzt', 'max_price_kzt', 'date', 'available', 'sort'] as const
+export const searchKeys = ['q', 'game_format', 'sport', 'listing', 'min_price_kzt', 'max_price_kzt', 'date', 'available', 'sort'] as const
 
 /** Filters most people never need; they stay folded until asked for or already in use. */
 export const extraKeys = ['min_price_kzt', 'max_price_kzt', 'available', 'listing', 'sort'] as const
@@ -20,7 +21,6 @@ export function Search({ params, sports, expanded, setExpanded }: {
   setExpanded: (value: boolean) => void
 }) {
   const navigate = useNavigate()
-  const cities = useResource<Lookup[]>('/cities/')
   const filterId = useId()
   const [minPrice, setMinPrice] = useState(params.get('min_price_kzt') ?? '')
   const [date, setDate] = useState(params.get('date') ?? '')
@@ -62,10 +62,9 @@ export function Search({ params, sports, expanded, setExpanded }: {
       </div>
       <div id={filterId} className={`catalog-filter-content ${expanded ? "catalog-filters-open" : ""}`}>
       <div className="search-fields search-primary">
-        <Field label={t("City")}>{id => <select id={id} name="city" defaultValue={defaults('city')} key={cities.result.status}>
-          <option value="">{t("All cities")}</option>
-          {cities.result.status !== 'ready' && defaults('city') && <option value={defaults('city')}>{defaults('city')}</option>}
-          {cities.result.status === 'ready' && cities.result.data.map(city => <option value={city.slug} key={city.id}>{t(city.name)}</option>)}
+        <Field label={t("Football format")} help="Shows venues that list their formats.">{id => <select id={id} name="game_format" defaultValue={defaults('game_format')}>
+          <option value="">{t("Any format")}</option>
+          {gameFormats.map(format => <option key={format}>{format}</option>)}
         </select>}</Field>
         <Field label={t("Date (Almaty)")}>{id => <input id={id} name="date" type="date" min={almatyToday()} value={date} onChange={event => {
           const next = event.currentTarget.value
@@ -93,8 +92,8 @@ export function Search({ params, sports, expanded, setExpanded }: {
             <option value="price_desc">{t("Highest price")}</option><option value="name">{t("Venue name")}</option>
           </select>}</Field>
       </div>
-      {(cities.result.status === 'error' || sports.result.status === 'error') && <div className="message message-error" role="alert">
-        {t("Filter options could not load.")} <button type="button" className="text-link" onClick={() => { cities.retry(); sports.retry() }}>{t("Retry options")}</button>
+      {sports.result.status === 'error' && <div className="message message-error" role="alert">
+        {t("Filter options could not load.")} <button type="button" className="text-link" onClick={sports.retry}>{t("Retry options")}</button>
       </div>}
       <div className="search-actions">
         <Link className="button button-outline" to={resetTarget} state={{ focusCatalogResults: true }} onClick={event => {

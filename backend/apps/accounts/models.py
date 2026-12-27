@@ -113,3 +113,22 @@ class AuthAttempt(models.Model):
     key = models.CharField(primary_key=True, max_length=64)
     expires_at = models.DateTimeField(db_index=True)
     count = models.PositiveSmallIntegerField()
+
+
+class Avatar(models.Model):
+    """A profile picture. A new upload gets a new id, so its URL can be cached."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    user = models.OneToOneField(User, related_name="avatar_image", on_delete=models.CASCADE)
+    content_type = models.CharField(max_length=20)
+    data = models.BinaryField()
+
+    @property
+    def url(self):
+        return f"/api/v1/auth/avatars/{self.pk}/"
+
+
+def avatar_url(user_id):
+    """The picture's address, or an empty string. Reads the id only, never the bytes."""
+    avatar = Avatar.objects.only("pk").filter(user_id=user_id).first()
+    return avatar.url if avatar else ""

@@ -20,7 +20,9 @@ class Preferences(StrictSerializer):
 
 class ProfileInput(Preferences):
     display_name = serializers.CharField(max_length=80)
-    city = serializers.SlugRelatedField(slug_field="slug", queryset=City.objects.all(), allow_null=True)
+    city = serializers.SlugRelatedField(
+        slug_field="slug", queryset=City.objects.all(), allow_null=True, required=False
+    )
     sports = serializers.ListField(
         child=serializers.SlugRelatedField(slug_field="slug", queryset=Sport.objects.all()),
         default=list,
@@ -35,7 +37,7 @@ class ProfileInput(Preferences):
 class TeamInput(Preferences):
     name = serializers.CharField(max_length=80)
     description = serializers.CharField(max_length=500, allow_blank=True, default="")
-    city = serializers.SlugRelatedField(slug_field="slug", queryset=City.objects.all())
+    city = serializers.SlugRelatedField(slug_field="slug", queryset=City.objects.all(), required=False)
     sport = serializers.SlugRelatedField(slug_field="slug", queryset=Sport.objects.all())
     recruiting = serializers.BooleanField(default=True)
 

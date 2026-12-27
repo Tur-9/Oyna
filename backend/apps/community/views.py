@@ -5,10 +5,11 @@ from django.utils import timezone
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.models import Role, User
+from apps.accounts.models import Role, User, avatar_url
 from apps.accounts.views import AccountView
 from apps.bookings.views import PlayerView
 from apps.facilities.management_api import parsed
+from apps.facilities.taxonomy import home_city
 from apps.facilities.views import CatalogPagination
 from apps.operations.models import NoticeKind
 from apps.operations.notifications import notify
@@ -27,6 +28,7 @@ def profile_data(profile, *, private=False):
         "display_name": profile.display_name,
         "verified": profile.player.is_verified,
         "avatar": profile.avatar,
+        "avatar_url": avatar_url(profile.pk),
         "about": profile.about if details else "",
         "city": profile.city.slug if details and profile.city else None,
         "sports": [sport.slug for sport in profile.sports.all()] if details else [],
@@ -58,11 +60,12 @@ def team_data(team):
 def abbreviated_player(player, profiles):
     profile = profiles.get(player)
     if not profile:
-        return {"id": None, "display_name": "Private player", "avatar": "", "is_sample": False}
+        return {"id": None, "display_name": "Private player", "avatar": "", "avatar_url": "", "is_sample": False}
     return {
         "id": str(player),
         "display_name": profile.display_name,
         "avatar": profile.avatar,
+        "avatar_url": avatar_url(player),
         "is_sample": profile.is_sample,
     }
 
@@ -138,6 +141,7 @@ class OwnProfile(PlayerView):
                     "positions": [],
                     "about": "",
                     "avatar": "",
+                    "avatar_url": avatar_url(request.user.pk),
                     "is_public": False,
                     "show_details": True,
                     "is_sample": False,
@@ -149,6 +153,7 @@ class OwnProfile(PlayerView):
     def put(self, request):
         data = parsed(ProfileInput, request.data)
         sports = data.pop("sports")
+        data["city"] = data.get("city") or home_city()
         User.objects.select_for_update(no_key=True).get(pk=request.user.pk)
         profile, _ = Profile.objects.update_or_create(player=request.user, defaults=data)
         profile.sports.set(sports)
@@ -179,6 +184,7 @@ class CreateTeam(PlayerView):
     @transaction.atomic
     def post(self, request):
         data = parsed(TeamInput, request.data)
+        data.setdefault("city", home_city())
         team = Team.objects.create(captain=request.user, **data)
         Membership.objects.create(team=team, player=request.user, role=MemberRole.CAPTAIN)
         return Response(dict(team_data(team), member_count=1), status=201)

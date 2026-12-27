@@ -158,6 +158,14 @@ class CommunityTests(APITestCase):
         self.assertEqual(self.decision(self.member, invite.json(), "accept").json()["status"], "ACCEPTED")
         self.assertEqual(Membership.objects.filter(player=self.players[1], left_at__isnull=True).count(), 1)
 
+    def test_city_is_filled_in_because_only_almaty_is_served(self):
+        body = fields("No city")
+        del body["city"]
+        saved = mutate(client_for(self.players[0]), "put", PLAYERS + "me/", body)
+        self.assertEqual(saved.json()["city"], "almaty")
+        team = mutate(self.captain, "post", TEAMS + "create/", {"name": "Home", "sport": "football"})
+        self.assertEqual(team.json()["city"], "almaty")
+
     def test_a49_explainable_rank_ties_missing_values_filters_and_private_profiles(self):
         self.profile(0)
         self.profile(1)
@@ -174,12 +182,12 @@ class CommunityTests(APITestCase):
             [row["player"]["display_name"] for row in result],
             ["Player 1", "Player 2", "Player 3", "Player 5"],
         )
-        self.assertEqual([row["score"] for row in result], [79, 79, 0, 0])
+        self.assertEqual([row["score"] for row in result], [72, 72, 0, 0])
         self.assertEqual(
-            result[0]["breakdown"], {"city": 30, "availability": 12, "level": 20, "positions": 7, "sport": 10}
+            result[0]["breakdown"], {"availability": 17, "level": 30, "positions": 10, "sport": 15}
         )
         self.assertEqual(result[0]["reasons"]["availability"], "Matched 1 of 2 preferred time windows.")
-        self.assertEqual(result[3]["reasons"]["city"], "The player keeps this preference private.")
+        self.assertEqual(result[3]["reasons"]["level"], "The player keeps this preference private.")
         self.assertEqual(self.captain.get(path).json()["results"], result)
         city = City.objects.create(name="Another city", slug="another")
         self.assertEqual(self.captain.get(path, {"city": city.slug}).json()["count"], 0)

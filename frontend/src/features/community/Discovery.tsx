@@ -10,7 +10,7 @@ import { CommunityHeading, CommunityShell, PlayerCard, TeamCard, useTaxonomy } f
 import { days, human, levels, periods } from './types'
 import type { Page, Profile, Team } from './types'
 
-export const queryKeys = ['q', 'city', 'sport', 'level', 'availability'] as const
+export const queryKeys = ['q', 'sport', 'level', 'availability'] as const
 
 export function DirectoryPagination<T>({ result, params }: { result: Page<T>; params: URLSearchParams }) {
   if (!result.next && !result.previous) return null
@@ -31,19 +31,15 @@ export function DirectoryPagination<T>({ result, params }: { result: Page<T>; pa
 export function DirectoryFilters({ params, submit, label = t("Search by name") }: {
   params: URLSearchParams; submit: (filters: URLSearchParams) => void; label?: string
 }) {
-  const { cities, sports } = useTaxonomy()
+  const { sports } = useTaxonomy()
   const [value, setValue] = useState(Object.fromEntries(queryKeys.map(key => [key, params.get(key) ?? ''])))
   const set = (name: string, input: string) => setValue(previous => ({ ...previous, [name]: input }))
-  const listError = cities.result.status === 'error' || sports.result.status === 'error'
+  const listError = sports.result.status === 'error'
   return <form className="search-panel community-filters" onSubmit={event => {
     event.preventDefault()
     submit(new URLSearchParams(Object.entries(value).map(([key, val]) => [key, val.trim()]).filter(([, val]) => val)))
   }}>
     <Field label={label}>{id => <input id={id} value={value.q} maxLength={80} onChange={e => set('q', e.target.value)} />}</Field>
-    <Field label={t("City")}>{id => <select id={id} value={value.city} onChange={e => set('city', e.target.value)}>
-      <option value="">{t("Any city")}</option>
-      {cities.result.status === 'ready' && cities.result.data.map(city => <option key={city.slug} value={city.slug}>{t(city.name)}</option>)}
-    </select>}</Field>
     <Field label={t("Sport")}>{id => <select id={id} value={value.sport} onChange={e => set('sport', e.target.value)}>
       <option value="">{t("Any sport")}</option>
       {sports.result.status === 'ready' && sports.result.data.map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}
@@ -64,7 +60,7 @@ export function DirectoryFilters({ params, submit, label = t("Search by name") }
         submit(new URLSearchParams())
       }}>{t("Reset")}</button>
     </div>
-    {listError && <p className="message message-error" role="alert">{t("City and sport filters are unavailable.")} <button type="button" className="text-link" onClick={() => { cities.retry(); sports.retry() }}>{t("Retry filters")}</button></p>}
+    {listError && <p className="message message-error" role="alert">{t("The sport filter is unavailable.")} <button type="button" className="text-link" onClick={sports.retry}>{t("Retry filters")}</button></p>}
   </form>
 }
 
@@ -94,7 +90,7 @@ export function CommunityPage({ kind }: { kind: 'players' | 'teams' }) {
   const [query, setQuery] = useSearchParams()
   const filterKey = queryKeys.map(key => query.get(key)).join('|')
   return <CommunityShell head={<CommunityHeading photo={kind === 'teams' ? 'court5' : 'keeper'} title={kind === 'teams' ? t("Find your team") : t("Find people to play with")}>
-      <p>{kind === 'teams' ? t("Browse clubs by sport, city and playing level.") : t("Meet players who share your sport, schedule and playing level.")}</p>
+      <p>{kind === 'teams' ? t("Browse clubs by sport and playing level.") : t("Meet players who share your sport, schedule and playing level.")}</p>
       {player && <Link className="button button-primary" to={kind === 'teams' ? '/community/teams/new' : '/community/profile'}>{kind === 'teams' ? t("Create a team") : t("Edit my player profile")}</Link>}
     </CommunityHeading>}>
     <DirectoryFilters key={kind + filterKey} params={query} submit={setQuery} />

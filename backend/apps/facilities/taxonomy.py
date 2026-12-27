@@ -21,3 +21,8 @@ def ensure_taxonomies():
         for slug, name in SPORT_NAMES.items()
     }
     return cities, sports
+
+
+def home_city():
+    """Oyna runs in Almaty only; records that need a city get this one."""
+    return City.objects.get_or_create(slug="almaty", defaults={"name": CITY_NAMES["almaty"]})[0]

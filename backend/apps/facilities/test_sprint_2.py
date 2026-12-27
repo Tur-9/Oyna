@@ -85,6 +85,14 @@ class DiscoveryTests(APITestCase):
             kind=kind,
         )
 
+    def test_catalog_filters_by_game_format(self):
+        five = self.venue("Five", game_formats=["5v5", "7v7"])
+        self.venue("Unspecified")
+        found = self.client.get(VENUES, {"game_format": "5v5"}).json()["results"]
+        self.assertEqual([row["id"] for row in found], [str(five.pk)])
+        self.assertEqual(self.client.get(VENUES, {"game_format": "11v11"}).json()["count"], 0)
+        self.assertEqual(self.client.get(VENUES, {"game_format": "9v9"}).status_code, 400)
+
     def test_a06_city_sport_text_price_and_sort_filter_before_pagination(self):
         other_city = City.objects.create(slug="astana", name="Astana")
         other_sport = Sport.objects.create(slug="basketball", name="Basketball")

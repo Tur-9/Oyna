@@ -98,6 +98,7 @@ class CatalogQuery(serializers.Serializer):
     q = serializers.CharField(required=False, max_length=120, allow_blank=True)
     city = serializers.SlugField(required=False, max_length=50)
     sport = serializers.SlugField(required=False, max_length=50)
+    game_format = serializers.ChoiceField(choices=GAME_FORMATS, required=False)
     min_price_kzt = serializers.IntegerField(required=False, min_value=0, max_value=2**31 - 1)
     max_price_kzt = serializers.IntegerField(required=False, min_value=0, max_value=2**31 - 1)
     date = CatalogDate(required=False)
@@ -227,7 +228,8 @@ class FacilityInput(StrictSerializer):
     name = serializers.CharField(max_length=120)
     address = serializers.CharField(max_length=200)
     description = serializers.CharField(max_length=5000, allow_blank=True, required=False)
-    city_id = serializers.PrimaryKeyRelatedField(queryset=City.objects.all(), source="city")
+    # Oyna runs in Almaty only, so a new venue gets it without asking.
+    city_id = serializers.PrimaryKeyRelatedField(queryset=City.objects.all(), source="city", required=False)
     sport_ids = serializers.PrimaryKeyRelatedField(
         queryset=Sport.objects.all(), source="sports", many=True, allow_empty=False
     )

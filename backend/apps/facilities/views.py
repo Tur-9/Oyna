@@ -88,6 +88,8 @@ class FacilityList(PublicList):
             query = query.filter(city__slug=city)
         if sport := filters.get("sport"):
             query = query.filter(sports__slug=sport)
+        if game_format := filters.get("game_format"):
+            query = query.filter(game_formats__contains=[game_format])
         if listing := filters.get("listing"):
             # In demo mode every listing takes test bookings, so "online" no longer narrows.
             online = {} if settings.DEMO_BOOKING else {"owner__isnull": False}

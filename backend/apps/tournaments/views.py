@@ -6,7 +6,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.models import OwnerStatus, Role
+from apps.accounts.models import Role
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.services import player_lock
@@ -60,15 +60,20 @@ def data(row):
         "sport_name": row.sport.name,
         "facility_id": str(row.slot.facility_id),
         "facility_name": row.slot.facility.name,
-        "organizer_verified": row.organizer.organizer_status == OwnerStatus.APPROVED,
+        "organizer_verified": row.organizer.is_verified,
     }
 
 
-def organizer_only(user, *, verified=False):
-    if not user.is_authenticated or not user.is_organizer:
-        raise DomainError(403, "FORBIDDEN", "A tournament organizer account is required.")
-    if verified and user.organizer_status != OwnerStatus.APPROVED:
-        raise DomainError(403, "ORGANIZER_NOT_VERIFIED", "Complete organizer verification first.")
+def host_only(user, *, verified=False):
+    if not user.is_authenticated or not (user.is_organizer or user.is_venue_owner):
+        raise DomainError(403, "FORBIDDEN", "An organizer or venue owner account is required.")
+    if verified and not user.is_verified:
+        raise DomainError(403, "ORGANIZER_NOT_VERIFIED", "Complete organizer or owner verification first.")
+
+
+def host_venues():
+    # A venue needs an approved operator to confirm the time, so directory listings without one are left out.
+    return Facility.objects.public().filter(is_sample=False)
 
 
 class TournamentList(AccountView):
@@ -101,18 +106,34 @@ class TournamentDetail(AccountView):
         return Response(result)
 
 
+class TournamentVenues(AccountView):
+    def get(self, request):
+        host_only(request.user)
+        venues = host_venues().prefetch_related("sports").order_by("name", "pk")
+        rows = [
+            {
+                "id": str(venue.pk),
+                "name": venue.name,
+                "own": request.user.is_venue_owner and venue.owner_id == request.user.pk,
+                "sports": [{"slug": sport.slug, "name": sport.name} for sport in venue.sports.all()],
+            }
+            for venue in venues
+        ]
+        return Response(sorted(rows, key=lambda row: not row["own"]))
+
+
 class OrganizerTournaments(AccountView):
     def get(self, request):
-        organizer_only(request.user)
+        host_only(request.user)
         return Response([data(row) for row in tournament_rows().filter(organizer=request.user)[:100]])
 
     @transaction.atomic
     def post(self, request):
-        organizer_only(request.user, verified=True)
+        host_only(request.user, verified=True)
         form = parsed(TournamentInput, request.data)
         slot = get_object_or_404(
             Slot.objects.select_related("facility"), pk=form["slot_id"], is_published=True,
-            facility__in=Facility.objects.public().filter(is_sample=False),
+            facility__in=host_venues(),
         )
         validate_interval(slot.facility, slot.starts_at, slot.ends_at)
         sport = get_object_or_404(slot.facility.sports, slug=form["sport"])
@@ -120,6 +141,9 @@ class OrganizerTournaments(AccountView):
             organizer=request.user, slot=slot, sport=sport, starts_at=slot.starts_at, ends_at=slot.ends_at,
             name=form["name"], description=form["description"], capacity=form["capacity"],
         )
+        # An owner hosting on their own venue has nobody else to ask.
+        if request.user.is_venue_owner and slot.facility.owner_id == request.user.pk:
+            approve(row, request.user)
         row.entry_count = 0
         return Response(data(row), status=201)
 
@@ -141,10 +165,10 @@ def approve(row, user):
     owner = owner_lock(user.pk)
     venue = facility_lock(owner.pk, row.slot.facility_id)
     owner_and_venue_approved(owner, venue)
-    slot = Slot.objects.select_for_update().get(pk=row.slot_id)
-    if not slot.is_published or (slot.starts_at, slot.ends_at) != (row.starts_at, row.ends_at):
+    slot = Slot.objects.select_for_update().filter(pk=row.slot_id).first()
+    if slot is None or not slot.is_published or (slot.starts_at, slot.ends_at) != (row.starts_at, row.ends_at):
         raise slot_conflict("The requested slot has changed. Submit a new request.")
-    organizer_ok = row.organizer.is_active and row.organizer.organizer_status == OwnerStatus.APPROVED
+    organizer_ok = row.organizer.is_active and row.organizer.is_verified
     if venue.is_sample or not venue.sports.filter(pk=row.sport_id).exists() or not organizer_ok:
         raise DomainError(409, "INVALID_STATE", "This tournament can no longer be approved.")
     validate_interval(venue, slot.starts_at, slot.ends_at)

@@ -60,7 +60,7 @@ test('R2-02 and S6 locale filter multi-sport venues and persist Russian, Kazakh 
   await expect(page.getByRole('link', { name: 'Find a team' })).toBeVisible()
   await capture(page, 'homepage-1440')
   await page.getByRole('navigation', { name: 'Browse sports' }).getByRole('link', { name: 'Padel' }).click()
-  await page.getByLabel('City', { exact: true }).selectOption('astana')
+  await page.getByLabel('Search venue').fill('Astana')
   await page.getByRole('button', { name: 'Apply filters' }).click()
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   await expect(page.getByRole('article')).toHaveCount(1)

@@ -44,12 +44,11 @@ async function checkAxe(page: Page) {
   expect(results.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(node => node.target) }))).toEqual([])
 }
 
-test('US-03 catalog filters by city, sport, price, date and availability and keeps URL state', async ({ page }) => {
+test('US-03 catalog filters by sport, price, date and availability and keeps URL state', async ({ page }) => {
   await page.goto('/facilities')
   await expect(page.getByText('20 venues')).toBeVisible()
   await page.getByLabel('Search venue').fill('medeU')
   await page.getByRole('button', { name: 'Advanced filters' }).click()
-  await page.getByLabel('City', { exact: true }).selectOption('almaty')
   await page.getByLabel('Sport', { exact: true }).selectOption('football')
   await page.getByLabel('Min hourly price (₸)').fill('8000')
   await page.getByLabel('Max hourly price (₸)').fill('8000')
@@ -61,7 +60,7 @@ test('US-03 catalog filters by city, sport, price, date and availability and kee
   await expect(page.getByRole('heading', { name: 'Urban Pitch' })).toBeVisible()
   const search = new URL(page.url()).searchParams
   expect(Object.fromEntries(search)).toEqual({
-    q: 'medeU', city: 'almaty', sport: 'football', min_price_kzt: '8000',
+    q: 'medeU', sport: 'football', min_price_kzt: '8000',
     max_price_kzt: '8000', date: tomorrow(), available: 'true', sort: 'price_asc',
   })
   await page.reload()

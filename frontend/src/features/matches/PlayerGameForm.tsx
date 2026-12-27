@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { markSaved } from '../../app/unsaved'
 import { almatyDate, almatyToday, localTime, money, utcFromLocal } from '../../shared/almaty'
 import { Field, RequestError } from '../../shared/Form'
-import { dateTime, t } from '../../shared/i18n'
+import { dateTime, t, tf } from '../../shared/i18n'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
 import type { Calendar, Page } from '../facilities/types'
@@ -14,7 +14,7 @@ export const formats = ['3x3', '4x4', '5x5', '6x6', '7x7', '11x11']
 export const fieldTypes = { INDOOR: 'Indoor', OUTDOOR: 'Outdoor' }
 export const surfaces = { ARTIFICIAL_GRASS: 'Artificial grass', NATURAL_GRASS: 'Natural grass', HARD_COURT: 'Hard court' }
 export const levels = { ANY: 'Any skill level', BEGINNER: 'Beginner', INTERMEDIATE: 'Intermediate', ADVANCED: 'Advanced' }
-export const paymentMethods = { CASH: 'Cash', TRANSFER: 'Bank transfer', ONLINE: 'Online payment' }
+export const paymentMethods = { CASH: 'Cash', TRANSFER: 'Bank transfer', ONLINE: 'Online (mock payment)' }
 
 export type SeatStatus = 'CONFIRMED' | 'PENDING' | 'RESERVE' | 'REMOVED' | 'LEFT'
 export type JoinAction = 'JOIN' | 'RESERVE' | 'REQUEST' | 'REQUEST_RESERVE'
@@ -38,9 +38,11 @@ export type Game = {
   can_leave?: boolean
   can_reopen?: boolean
   seat_status?: SeatStatus
+  seat_payment?: 'PAID' | 'REFUNDED' | null
+  seat_paid_kzt?: number | null
   booking_id?: string
   invite_code?: string | null
-  roster?: { id: number; display_name: string; status: SeatStatus; can_approve: boolean }[]
+  roster?: { id: number; display_name: string; status: SeatStatus; can_approve: boolean; paid: boolean }[]
   game_format: string
   field_type: keyof typeof fieldTypes | ''
   surface: keyof typeof surfaces | ''
@@ -119,7 +121,7 @@ function optionsLabel(options: Record<string, string>, value: string) {
   return value && options[value] ? t(options[value]) : ''
 }
 
-function ReviewCard({ review }: { review: MatchReview }) {
+function ReviewCard({ review, demoBooking }: { review: MatchReview; demoBooking: boolean }) {
   const { fields, total } = review
   const stake = fields.automatic_split ? Math.floor(total / fields.capacity) : fields.player_price_kzt
   return <div className="game-review">
@@ -139,13 +141,14 @@ function ReviewCard({ review }: { review: MatchReview }) {
     </dl>
     {fields.require_approval && <p>{t("Players need your approval to join.")}</p>}
     {fields.comment && <p className="preserve-lines">{fields.comment}</p>}
-    <p className="muted">{'slot_id' in review.source ? t("Publishing reserves this time in your name. No online payment is collected.") :
-      t("Your confirmed reservation will be used for this match.")}</p>
+    <p className="muted">{!('slot_id' in review.source) ? t("Your confirmed reservation will be used for this match.") :
+      demoBooking ? t("Publishing pays for the field with a mock payment and reserves it in your name. No real money is charged.") :
+        t("Publishing reserves this time in your name. No online payment is collected.")}</p>
   </div>
 }
 
-export function PlayerGameForm({ game, bookings = [], saved }: {
-  game?: Game; bookings?: ReservationChoice[]; saved?: () => void
+export function PlayerGameForm({ game, bookings = [], saved, mockPayments = true, demoBooking = false }: {
+  game?: Game; bookings?: ReservationChoice[]; saved?: () => void; mockPayments?: boolean; demoBooking?: boolean
 }) {
   const navigate = useNavigate()
   const [booking, selectBooking] = useState('')
@@ -266,10 +269,10 @@ export function PlayerGameForm({ game, bookings = [], saved }: {
     <Group title="Cost and deadlines">
       {total !== undefined && <p>{t("Venue cost")} <strong>{money(total)}</strong></p>}
       <div className="game-form-grid">
-        <Field label={t("Payment method")}>{id => <select id={id} name="payment_method" defaultValue={game?.payment_method ?? 'CASH'}>
+        <Field label={t("Payment method")}>{id => <select id={id} name="payment_method" defaultValue={game?.payment_method ?? (mockPayments ? 'ONLINE' : 'CASH')}>
           <option value="CASH">{t(paymentMethods.CASH)}</option>
           <option value="TRANSFER">{t(paymentMethods.TRANSFER)}</option>
-          <option value="ONLINE" disabled>{t("Online payment unavailable")}</option>
+          <option value="ONLINE" disabled={!mockPayments}>{t(paymentMethods.ONLINE)}</option>
         </select>}</Field>
         {!automatic && <Field label={t("Price per player (₸)")}>{id => <input id={id} name="player_price_kzt" type="number"
           min={0} max={total} defaultValue={game?.player_price_kzt ?? 0} required />}</Field>}
@@ -282,7 +285,7 @@ export function PlayerGameForm({ game, bookings = [], saved }: {
       {automatic && share !== null && total !== undefined &&
         <p>{t("Per player")} <strong>{money(share)}</strong> · {t("Host share")} <strong>{money(total - share * (capacity - 1))}</strong></p>}
       <p className="muted">{t("Cash and transfers are arranged with the host. Oyna does not collect them.")}</p>
-      <p className="muted">{t("Paying for a place online is not available yet.")}</p>
+      <p className="muted">{t("Online places are paid with a mock payment. No real money is charged.")}</p>
       <p className="muted">{t("Registration closes when all places are filled, at the deadline, or at kickoff.")}</p>
     </Group>
     {!review && <RequestError error={mutation.error} />}
@@ -294,13 +297,13 @@ export function PlayerGameForm({ game, bookings = [], saved }: {
     </div>
   </form>
     {review && <OpsDialog title={t("Match preview")} close={() => setReview(null)} pending={mutation.busy}>
-      <ReviewCard review={review} />
+      <ReviewCard review={review} demoBooking={demoBooking} />
       <RequestError error={mutation.error} />
       <div className="action-row game-review-actions">
         <button type="button" className="button button-outline" data-dialog-initial disabled={mutation.busy}
           onClick={() => setReview(null)}>{t("Back to editing")}</button>
         <button type="button" className="button button-primary" disabled={mutation.busy}
-          onClick={() => void publish()}>{t("Publish player match")}</button>
+          onClick={() => void publish()}>{demoBooking && 'slot_id' in review.source ? tf("Pay {0} and publish", money(review.total)) : t("Publish player match")}</button>
       </div>
     </OpsDialog>}
   </>

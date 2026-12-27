@@ -30,7 +30,6 @@ function FacilityForm({ venue, done, cancel, changed }: {
   venue: OwnedFacility | null; done: (message: string) => void; cancel: () => void; changed: () => void
 }) {
   const options = useResource<{ demo_booking: boolean }>('/booking-payments/options/')
-  const cities = useResource<Lookup[]>('/cities/')
   const sports = useResource<Lookup[]>('/sports/')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiError | null>(null)
@@ -46,7 +45,7 @@ function FacilityForm({ venue, done, cancel, changed }: {
         method: venue ? 'PATCH' : 'POST',
         body: {
           name: value('name'), address: value('address'), description: value('description'),
-          city_id: Number(value('city')), sport_ids: form.getAll('sport').map(Number),
+          sport_ids: form.getAll('sport').map(Number),
           hourly_price_kzt: Number(value('price')),
           opens_at: value('opens'), closes_at: value('closes'),
           amenities: value('amenities').split(',').map(item => item.trim()).filter(Boolean),
@@ -69,25 +68,21 @@ function FacilityForm({ venue, done, cancel, changed }: {
       setBusy(false)
     }
   }
-  const lookupError = cities.result.status === 'error' || sports.result.status === 'error'
-  const cityOptions = cities.result.status === 'ready' ? cities.result.data : null
+  const lookupError = sports.result.status === 'error'
   const sportOptions = sports.result.status === 'ready' ? sports.result.data : null
-  const ready = cityOptions !== null && sportOptions !== null && options.result.status !== 'loading'
+  const ready = sportOptions !== null && options.result.status !== 'loading'
   const demo = options.result.status === 'ready' && options.result.data.demo_booking
   return <section className="surface workspace-panel form-panel" aria-labelledby="facility-form-title">
     <h2 id="facility-form-title">{venue ? tf("Edit {0}", venue.name) : t("New facility")}</h2>
     <p className="muted">{t("New venues and changes to approved listings go through verification.")}</p>
     <RequestError error={failure} />
-    {lookupError && <Feedback title={t("City or sport options unavailable")} error>
-      <button className="button button-outline" onClick={() => { cities.retry(); sports.retry() }}>{t("Retry options")}</button>
+    {lookupError && <Feedback title={t("Sport options unavailable")} error>
+      <button className="button button-outline" onClick={sports.retry}>{t("Retry options")}</button>
     </Feedback>}
-    {!ready && !lookupError && <p role="status">{t("Loading city and sport options…")}</p>}
+    {!ready && !lookupError && <p role="status">{t("Loading sport options…")}</p>}
     {ready && <form data-unsaved="" onSubmit={submit}>
       <fieldset disabled={busy} className="editor-grid" aria-label={t("Facility details")}>
         <Field label={t("Venue name")}>{id => <input id={id} name="name" required maxLength={120} defaultValue={venue?.name} />}</Field>
-        <Field label={t("City")}>{id => <select id={id} name="city" required defaultValue={venue?.city_id ?? cityOptions[0]?.id}>
-          {cityOptions.map(city => <option value={city.id} key={city.id}>{t(city.name)}</option>)}
-        </select>}</Field>
         <Field label={t("Address")}>{id => <input id={id} name="address" required maxLength={200} defaultValue={venue?.address} />}</Field>
         <Field label={t("Hourly price (₸)")}>{id => <input id={id} name="price" required type="number" min="1" max="2147483647" defaultValue={venue?.hourly_price_kzt} />}</Field>
         <Field label={t("Opening time")}>{id => <input id={id} name="opens" type="time" required defaultValue={venue?.opens_at ?? '09:00'} />}</Field>

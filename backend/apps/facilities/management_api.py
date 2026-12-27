@@ -38,6 +38,7 @@ from .serializers import (
     ReviewInput,
     SlotInput,
 )
+from .taxonomy import home_city
 
 
 class OwnerOnly(BasePermission):
@@ -89,6 +90,7 @@ class OwnerFacilities(OwnerView):
     @transaction.atomic
     def post(self, request):
         data = parsed(FacilityInput, request.data)
+        data.setdefault("city", home_city())
         sports = data.pop("sports")
         live = VerificationStatus.APPROVED if publishes_directly(request.user) else VerificationStatus.PENDING
         venue = Facility.objects.create(owner=request.user, verification_status=live, **data)

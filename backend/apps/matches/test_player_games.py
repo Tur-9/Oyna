@@ -3,10 +3,11 @@ from datetime import timedelta
 from io import StringIO
 from threading import Barrier
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from django.core.management import call_command
 from django.db import close_old_connections
-from django.test import TransactionTestCase
+from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -15,6 +16,8 @@ from apps.bookings.models import Booking
 from apps.bookings.tests import make_slot, reserve
 from apps.facilities.models import Facility, VerificationStatus
 from apps.facilities.test_sprint_2 import client_for, mutate
+from apps.matches.models import PlayerSeat
+from apps.payments.models import PaymentAttempt
 
 PATH = "/api/v1/me/player-games/"
 
@@ -132,10 +135,69 @@ class FootballGameTests(APITestCase):
         self.assertEqual(mutate(first, "post", path + "leave/", {}).json()["join_action"], "RESERVE")
         self.assertEqual(second.get(path).json()["seat_status"], "CONFIRMED")
 
+    @override_settings(MOCK_PAYMENTS=False, DEMO_BOOKING=False)
     def test_online_match_payment_is_rejected_without_creating_a_booking(self):
         response = mutate(self.actor, "post", PATH, {**self.payload, "payment_method": "ONLINE"}, key="online")
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(Booking.objects.exists())
+
+    @override_settings(MOCK_PAYMENTS=True)
+    def test_online_places_are_paid_with_a_mock_payment_and_returned_on_leaving(self):
+        path = game_path(self.create(payment_method="ONLINE", reserve_capacity=0))
+        first = client_for(self.players[0])
+        price = first.get(path).json()["player_price_kzt"]
+        self.assertEqual(mutate(first, "post", path + "join/", {}).status_code, 402)
+        for body, code in (
+            ({"outcome": "success", "amount_kzt": price + 1}, "PRICE_CHANGED"),
+            ({"outcome": "failure", "amount_kzt": price}, "PAYMENT_FAILED"),
+        ):
+            self.assertEqual(mutate(first, "post", path + "join/", body).json()["error"]["code"], code)
+        self.assertFalse(PlayerSeat.objects.exists())
+        joined = mutate(first, "post", path + "join/", {"outcome": "success", "amount_kzt": price}).json()
+        self.assertEqual((joined["seat_status"], joined["seat_payment"], joined["seat_paid_kzt"]),
+                         ("CONFIRMED", "PAID", price))
+        changed = mutate(self.actor, "patch", path, {"payment_method": "CASH"})
+        self.assertEqual(changed.json()["error"]["code"], "PRICE_CHANGED")
+        mine = first.get(PATH).json()["participations"]
+        self.assertEqual([row["seat_payment"] for row in mine], ["PAID"])
+        left = mutate(first, "post", path + "leave/", {}).json()
+        self.assertEqual((left["seat_status"], left["seat_payment"]), ("LEFT", "REFUNDED"))
+        mine = first.get(PATH).json()["participations"]
+        self.assertEqual([row["seat_payment"] for row in mine], ["REFUNDED"])
+
+    @override_settings(DEMO_BOOKING=True)
+    def test_demo_publication_pays_for_the_field_with_a_mock_payment(self):
+        game = self.create()
+        booking = Booking.objects.get(pk=game["booking_id"])
+        self.assertTrue(booking.is_demo)
+        self.assertEqual(PaymentAttempt.objects.get().amount_kzt, booking.total_price_kzt)
+
+    @override_settings(DEMO_BOOKING=True)
+    def test_refused_demo_publication_books_and_pays_nothing(self):
+        response = mutate(self.actor, "post", PATH, {**self.payload, "player_price_kzt": 10**6,
+                                                     "automatic_split": False}, key="refused")
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Booking.objects.exists())
+        self.assertFalse(PaymentAttempt.objects.exists())
+
+    def test_public_list_filters_by_format_and_day(self):
+        game = self.create()
+        day = self.slot.starts_at.astimezone(ZoneInfo("Asia/Almaty")).date()
+        for query, expected in (
+            ({}, 1), ({"game_format": "4x4"}, 1), ({"game_format": "5x5"}, 0), ({"date": day.isoformat()}, 1),
+            ({"date": (day + timedelta(days=1)).isoformat()}, 0),
+        ):
+            rows = self.client.get("/api/v1/player-games/", query).json()
+            self.assertEqual([row["id"] for row in rows], [game["id"]] * expected, query)
+        self.assertEqual(self.client.get("/api/v1/player-games/", {"game_format": "2x2"}).status_code, 400)
+        self.assertEqual(self.client.get("/api/v1/matches/", {"game_format": "4x4"}).json()["count"], 0)
+
+    @override_settings(MOCK_PAYMENTS=True)
+    def test_price_cannot_change_under_a_pending_request(self):
+        path = game_path(self.create(require_approval=True))
+        mutate(client_for(self.players[0]), "post", path + "join/", {})
+        changed = mutate(self.actor, "patch", path, {"payment_method": "ONLINE"})
+        self.assertEqual(changed.json()["error"]["code"], "PRICE_CHANGED")
 
     def test_full_match_stops_applications_and_distinguishes_reserve_requests(self):
         game = self.create(require_approval=True, reserve_capacity=1)

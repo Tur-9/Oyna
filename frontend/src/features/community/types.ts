@@ -6,7 +6,7 @@ export const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Sa
 export const periods = ['morning', 'afternoon', 'evening']
 export const positions = ['goalkeeper', 'defender', 'midfielder', 'forward', 'flexible']
 export type Preferences = { level: Level | ''; positions: string[]; availability: string[] }
-export type PlayerStub = { id: string | null; display_name: string; avatar: string; is_sample: boolean }
+export type PlayerStub = { id: string | null; display_name: string; avatar: string; avatar_url?: string; is_sample: boolean }
 export type Profile = Preferences & PlayerStub & {
   id: string
   verified?: boolean
@@ -20,7 +20,7 @@ export type Team = Preferences & {
   id: string
   name: string
   description: string
-  city: string
+  city?: string
   sport: string
   recruiting: boolean
   is_sample: boolean

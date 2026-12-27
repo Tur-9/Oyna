@@ -8,6 +8,8 @@ import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
 import { BookingSkeleton } from '../bookings/BookingUI'
 import { MatchBadge, MatchPagination, participationLabels, paymentLabels, SandboxNotice } from './MatchUI'
+import { GameCards } from './PlayerGames'
+import type { Game } from './PlayerGameForm'
 import type { HistoryParticipation, Payment, ResultPage } from './types'
 
 function PaymentCheckout({ initial }: { initial: Payment }) {
@@ -85,9 +87,24 @@ export function PaymentPage() {
   return <PlayerGate>{id && <PaymentContent id={id} />}</PlayerGate>
 }
 
+/** Matches that players host, both joined and run by this player. */
+function MyPlayerGames({ games }: { games: ReturnType<typeof useResource<{ games: Game[]; participations: Game[] }>> }) {
+  const { result, retry } = games
+  if (result.status === 'loading') return <p role="status">{t("Loading matches…")}</p>
+  if (result.status === 'error') return <Feedback title={t("Could not load matches")} error>
+    <p>{result.error.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
+  </Feedback>
+  return <>
+    {result.data.participations.length > 0 && <section className="match-players"><h2>{t("Matches I joined")}</h2><GameCards games={result.data.participations} /></section>}
+    {result.data.games.length > 0 && <section className="match-players"><h2>{t("My hosted matches")}</h2><GameCards games={result.data.games} /></section>}
+  </>
+}
+
 function ParticipationContent() {
   const [params] = useSearchParams()
   const { result, retry } = useResource<ResultPage<HistoryParticipation>>(`/me/participations/?${params}`)
+  const games = useResource<{ games: Game[]; participations: Game[] }>(params.has('status') ? null : '/me/player-games/')
+  const hasGames = games.result.status === 'ready' && games.result.data.games.length + games.result.data.participations.length > 0
   return <section className="booking-shell match-page">
     <div className="booking-heading"><h1>{t("My matches")}</h1><p className="muted">{t("Track your places, mock payments and group bookings.")}</p></div>
     <SandboxNotice />
@@ -95,6 +112,7 @@ function ParticipationContent() {
       <Link to="/participations" aria-current={!params.has('status') ? 'page' : undefined}>{t("All")}</Link>
       {Object.entries(participationLabels).map(([key, label]) => <Link key={key} to={`?status=${key}`} aria-current={params.get('status') === key ? 'page' : undefined}>{t(label)}</Link>)}
     </nav>
+    {!params.has('status') && <MyPlayerGames games={games} />}
     {result.status === 'loading' && <BookingSkeleton label={t("Loading match history…")} compact />}
     {result.status === 'error' && <Feedback title={t("Could not load match history")} error><p>{result.error.message}</p><button className="button button-outline" onClick={retry}>{t("Try again")}</button></Feedback>}
     {result.status === 'ready' && (result.data.results.length ? <>
@@ -107,7 +125,7 @@ function ParticipationContent() {
           <Link className="button button-outline" to={`/matches/${entry.match_id}`}>{t("Match details")}</Link></div>
       </article>)}</div>
       <MatchPagination page={result.data} params={params} />
-    </> : <Feedback title={t("No match participation to show")}><Link className="button button-primary" to="/matches">{t("Browse open matches")}</Link></Feedback>)}
+    </> : !hasGames && <Feedback title={t("No match participation to show")}><Link className="button button-primary" to="/matches">{t("Browse open matches")}</Link></Feedback>)}
   </section>
 }
 

@@ -105,3 +105,8 @@
 .row-title { font-size: var(--step-1); letter-spacing: -.014em; line-height: 1.2; }
 
 .community-options legend { overflow-wrap: anywhere; }
+.community-avatar { overflow: hidden; }
+.community-avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.avatar-upload { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.avatar-upload .community-avatar { inline-size: 96px; block-size: 96px; }
+.avatar-upload label:focus-within { outline: 2px solid var(--text); outline-offset: 2px; }
