@@ -82,7 +82,7 @@ class CommunityTests(APITestCase):
             self.assertEqual(mutate(self.member, "put", home, payload).status_code, 400)
         self.assertEqual(self.profile(1)["display_name"], "Player 1")
         self.assertEqual(Profile.objects.count(), 1)
-        self.assertEqual(mutate(client_for(self.owner), "put", home, fields("Owner")).status_code, 403)
+        self.assertEqual(mutate(client_for(self.owner), "put", home, fields("Owner")).status_code, 200)
 
     def test_a45_discovery_and_privacy(self):
         visible = self.profile(1)

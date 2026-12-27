@@ -2,6 +2,7 @@ from datetime import time, timedelta
 from io import StringIO
 
 from django.core.management import call_command
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -370,6 +371,7 @@ class VenueQa(APITestCase):
         self.assertNotIn("missing", self.client.get(path).json()["teams"][0])
         self.assertEqual(captain.get(path).json()["entry_count"], 1)
 
+    @override_settings(MOCK_PAYMENTS=True)
     def test_a_paid_place_exists_only_after_a_successful_mock_payment(self):
         owner, player = client_for(self.owner), client_for(self.player)
         dto = {**self.dto("Paid"), "entry_fee_kzt": 3000}
@@ -388,6 +390,7 @@ class VenueQa(APITestCase):
         changed = mutate(owner, "patch", path, {**dto, "entry_fee_kzt": 5000})
         self.assertEqual(changed.json()["error"]["code"], "ENTRIES_EXIST")
 
+    @override_settings(MOCK_PAYMENTS=True)
     def test_a_captain_pays_one_fee_for_the_team(self):
         owner, captain = client_for(self.owner), client_for(self.player)
         dto = {**self.dto("Paid teams"), "by_teams": True, "entry_fee_kzt": 9000}

@@ -3,7 +3,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils.timezone import now as business_now
 
-from apps.accounts.capabilities import can_book, require_play
+from apps.accounts.capabilities import PLAYER_ROLES, can_book, require_play
 from apps.accounts.models import Role, User
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.models import ClaimKind, Facility, Slot, SlotClaim
@@ -21,7 +21,7 @@ from .representation import CANCELLATION_WINDOW, booking_data
 
 def player_lock(player_id):
     player = User.objects.select_for_update(no_key=True).get(pk=player_id)
-    if not player.is_active or player.role != Role.PLAYER:
+    if not player.is_active or player.role not in PLAYER_ROLES:
         raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
 
 

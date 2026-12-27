@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -9,8 +10,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.capabilities import playing_q, require_play
-from apps.accounts.models import Role
+from apps.accounts.capabilities import PLAYER_ROLES, playing_q, require_play
 from apps.accounts.private_access import (
     PasswordInput,
     make_password,
@@ -35,7 +35,6 @@ from apps.facilities.scheduling_service import (
 )
 from apps.facilities.sport_rules import FORMAT_SPORTS, TEAM_SPORTS
 from apps.matches.models import GameFormat
-from apps.matches.player_games import mock_payments
 from apps.operations.models import NoticeKind
 from apps.operations.notifications import notify
 from apps.payments.holds import release_expired_holds
@@ -78,6 +77,10 @@ def sport_options(form, sport, row=None):
     if game_format and sport.slug not in FORMAT_SPORTS:
         raise DomainError(409, "NO_GAME_FORMAT", "Only football has a game format.")
     return by_teams, game_format
+
+
+def mock_payments():
+    return settings.DEMO_BOOKING or settings.MOCK_PAYMENTS
 
 
 def fee_option(form, row=None):
@@ -504,7 +507,7 @@ def require_registration_open(row, join):
 
 
 def change_registration(row, user, join, form):
-    if user.role != Role.PLAYER:
+    if user.role not in PLAYER_ROLES:
         raise DomainError(403, "FORBIDDEN", "A player account is required to enter a tournament.")
     if row.by_teams:
         raise DomainError(409, "TEAMS_ONLY", "This tournament is entered by teams. The captain registers the team.")

@@ -323,6 +323,7 @@ export function ProfilePage() {
               <nav className="profile-links" aria-label={t("My account")}><Link to="/bookings">{t("My bookings")}<Arrow /></Link><Link to="/participations">{t("My matches")}<Arrow /></Link>
                 <Link to="/community/profile">{t("My player profile")}<Arrow /></Link></nav></>}
             {((user.role !== 'PLAYER' && user.can_book) || user.has_history) && <nav className="profile-links" aria-label={t("Playing")}><Link to="/bookings">{t("My bookings")}<Arrow /></Link><Link to="/participations">{t("My matches")}<Arrow /></Link>
+              {user.role === 'OWNER' && user.can_play && <Link to="/community/profile">{t("My player profile")}<Arrow /></Link>}
               {!user.can_play && <Link to="/community/requests">{t("Invitations & applications")}<Arrow /></Link>}</nav>}
             {user.role !== 'ADMIN' && <Link className="button button-outline" to="/verification">{t("Verification")}</Link>}
             {!editing && <button className="button button-outline" type="button" onClick={() => setEditing(true)}>{t("Edit account")}</button>}
