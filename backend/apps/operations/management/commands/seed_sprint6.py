@@ -17,7 +17,6 @@ from apps.facilities.taxonomy import CITY_NAMES, SPORT_NAMES, ensure_taxonomies
 from apps.matches.models import MatchStatus, OpenMatch
 from apps.operations.models import Complaint, NoticeKind, Review
 from apps.operations.notifications import notify, remind
-from apps.splits.models import InvitationState, SplitShare
 
 SPORT_AMENITIES = {
     "football": ("Floodlights", "Five-a-side markings"),
@@ -93,21 +92,6 @@ class Command(BaseCommand):
                     team.name,
                     "/community/requests",
                 )
-        shares = SplitShare.objects.filter(
-            player=invitee,
-            group__booking__player=captain,
-            group__booking__claim__facility__is_sample=True,
-            group__booking__status="CONFIRMED",
-            invitation_status=InvitationState.INVITED,
-        ).select_related("group__booking")
-        for share in shares:
-            notify(
-                [invitee.pk],
-                NoticeKind.SPLIT_INVITED,
-                f"split-invited:{share.pk}",
-                share.group.booking.venue_snapshot["name"],
-                f"/splits/{share.group_id}",
-            )
 
     def catalog(self, owner):
         cities, sports = ensure_taxonomies()

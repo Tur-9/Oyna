@@ -26,7 +26,6 @@ const sections = {
   reviews: { title: 'Review moderation', statuses: ['VISIBLE', 'HIDDEN', 'REMOVED'] },
   reports: { title: 'Complaints and reports', statuses: ['OPEN', 'RESOLVED', 'DISMISSED'] },
   'match-payments': { title: 'Match mock payments', statuses: ['PENDING', 'SUCCESS', 'FAILED', 'REFUNDED'] },
-  'split-payments': { title: 'Split mock payments', statuses: ['OUTSTANDING', 'PENDING', 'PAID', 'FAILED', 'REFUNDED', 'VOID'] },
   audit: { title: 'Audit log', statuses: [] },
   'player-matches': { title: 'Player matches', statuses: ['UPCOMING', 'FINISHED', 'CANCELLED'] },
   tournaments: { title: 'Tournament moderation', statuses: ['PENDING', 'OPEN', 'CLOSED', 'FINISHED', 'CANCELLED'] },

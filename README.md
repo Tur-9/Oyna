@@ -91,7 +91,7 @@ Run `qa exec -T backend python manage.py demo_matches --run`. The command prints
 
 ### Demonstrate Sprint 5
 
-Run `qa exec -T backend python manage.py seed_sprint5`. Open **Community → Teams → Demo City Rovers** and sign in as the synthetic captain to inspect compatibility recommendations. Use the links printed by the seed command to inspect the split-payment workflow as an invited payer and the effective tariff preview as an owner. The [Sprint 5 report](docs/reports/SPRINT_5_REPORT.md) documents the fixture.
+Run `qa exec -T backend python manage.py seed_sprint5`. Open **Community → Teams → Demo City Rovers** and sign in as the synthetic captain to inspect compatibility recommendations. Use the links printed by the seed command to inspect the effective tariff preview as an owner. The [Sprint 5 report](docs/reports/SPRINT_5_REPORT.md) documents the fixture.
 
 ## Final release verification
 

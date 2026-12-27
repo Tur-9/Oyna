@@ -20,7 +20,6 @@ export type Booking = {
   duration_minutes: number
   total_price_kzt: number
   can_cancel: boolean
-  split_payment_enabled?: boolean
   cancel_until: string | null
   created_at: string
   cancelled_at: string | null
