@@ -1,5 +1,7 @@
 // English source phrases map to Russian and Kazakh translations.
 export const translations: Record<string, readonly [string, string]> = {
+  "This email is reserved.": ["Этот адрес зарезервирован.", "Бұл мекенжай сақтаулы."],
+  "This account is not active.": ["Аккаунт отключён.", "Аккаунт өшірулі."],
   "This is your venue": ["Это ваша площадка", "Бұл сіздің алаңыңыз"],
   "You cannot book your own venue. Add an offline booking in your workspace.": ["Свою площадку забронировать нельзя. Офлайн-бронь добавьте в кабинете владельца.", "Өз алаңыңызды брондауға болмайды. Офлайн бронды иесінің кабинетінде қосыңыз."],
   "Edit account": ["Редактировать аккаунт", "Аккаунтты өңдеу"],

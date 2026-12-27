@@ -14,6 +14,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.facilities.management.commands.seed_managers import EMAILS as MANAGER_EMAILS
 from config.errors import EmailExists, InvalidCredentials
 
 from .models import User
@@ -33,12 +34,19 @@ def unique_email():
         raise
 
 
-def editable_account(request):
-    """The signed-in account, locked for a change to its own sign-in data."""
+def check_editable(request, operation):
     if settings.ISOLATED_DEMO:
         raise PermissionDenied("Account changes are disabled in the public demonstration.")
-    enforce_account_limit(request.user.pk, "account", 20)
-    return request.user.pk
+    enforce_account_limit(request.user.pk, operation, 20)
+
+
+def locked_account(user_id):
+    """Call inside a transaction."""
+    user = User.objects.select_for_update(no_key=True).get(pk=user_id)
+    # An administrator may have suspended the account since the request was authenticated.
+    if not user.is_active:
+        raise PermissionDenied("This account is not active.")
+    return user
 
 
 def confirm_password(user, password):
@@ -104,14 +112,17 @@ class MeView(AccountView):
 
     def patch(self, request):
         # Name and phone on a verification application are separate and stay as they were reviewed.
-        user_id = editable_account(request)
+        check_editable(request, "account")
         form = AccountInput(data=request.data, partial=True)
         form.is_valid(raise_exception=True)
         data = dict(form.validated_data)
         password = data.pop("current_password", "")
         with unique_email():
-            user = User.objects.select_for_update(no_key=True).get(pk=user_id)
+            user = locked_account(request.user.pk)
             if data.get("email", user.email) != user.email:
+                # Startup seeding finds the demo manager accounts by these addresses.
+                if {user.email, data["email"]} & set(MANAGER_EMAILS):
+                    raise ValidationError({"email": ["This email is reserved."]})
                 confirm_password(user, password)
             for field, value in data.items():
                 setattr(user, field, value)
@@ -122,11 +133,12 @@ class MeView(AccountView):
 
 class PasswordView(AccountView):
     def post(self, request):
-        user_id = editable_account(request)
+        # A separate budget: profile edits must not use up the attempts needed to secure an account.
+        check_editable(request, "password")
         form = PasswordInput(data=request.data)
         form.is_valid(raise_exception=True)
         with transaction.atomic():
-            user = User.objects.select_for_update(no_key=True).get(pk=user_id)
+            user = locked_account(request.user.pk)
             confirm_password(user, form.validated_data["current_password"])
             try:
                 validate_password(form.validated_data["new_password"], user)

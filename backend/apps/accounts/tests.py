@@ -225,6 +225,11 @@ class AccountEditTests(APITestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json()["error"]["code"], "EMAIL_EXISTS")
 
+    def test_demo_manager_addresses_are_reserved(self):
+        response = self.send("patch", "me", {"email": "manager1@oyna.example", "current_password": PASSWORD})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("email", response.json()["error"]["fields"])
+
     def test_role_and_status_cannot_be_set(self):
         for body in ({"role": Role.ADMIN}, {"owner_status": OwnerStatus.APPROVED}):
             self.assertEqual(self.send("patch", "me", body).status_code, 400)
