@@ -374,18 +374,20 @@ export function TournamentDetailPage() {
         {Boolean(paidByMe) && <p className="message" role="status">{tf(row.state === 'CANCELLED' ? "Mock payment of {0} returned." : "Mock payment of {0} received.", money(paidByMe ?? 0))}</p>}
         <div className="action-row">
           {row.state === 'OPEN' && upcoming && session.status === 'anonymous' && <Link className="button button-primary" to="/login" state={{ returnTo: location.pathname }}>{t("Sign in")}</Link>}
-          {row.state === 'OPEN' && upcoming && !row.by_teams && session.status === 'authenticated' && isPlayerRole(session.user.role) && (session.user.can_play || row.joined) &&
+          {row.state === 'OPEN' && upcoming && !row.by_teams && session.status === 'authenticated' && isPlayerRole(session.user.role) && (row.joined || (session.user.can_play && !row.can_manage)) &&
             <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => { if (row.joined) void act('leave'); else register('join') }}>{t(row.joined ? "Withdraw entry" : "Enter tournament")}</button>}
           {!row.by_teams && row.joined && row.state === 'PENDING' && upcoming && <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void act('leave')}>{t("Withdraw entry")}</button>}
-          {upcoming && row.my_teams?.filter(team => team.registered ? row.state === 'OPEN' || row.state === 'PENDING' : mayPlay && row.state === 'OPEN' && !row.joined).map(team =>
+          {upcoming && row.my_teams?.filter(team => team.registered ? row.state === 'OPEN' || row.state === 'PENDING' : mayPlay && !row.can_manage && row.state === 'OPEN' && !row.joined).map(team =>
             <button key={team.id} type="button" className={`button ${team.registered ? 'button-outline' : 'button-primary'}`} disabled={mutation.busy} onClick={() => { if (team.registered) void act('leave-team', team.id); else register('join-team', team.id) }}>
               {tf(team.registered ? "Withdraw {0}" : "Register {0}", team.name)}</button>)}
           {mayPlay && upcoming && row.state === 'OPEN' && row.my_teams?.filter(team => team.outdated).map(team =>
             <button key={team.id} type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act('join-team', team.id)}>
               {tf("Update roster of {0}", team.name)}</button>)}
           {row.by_teams && upcoming && row.joined && <p className="muted">{t("You are entered with your team.")}</p>}
-          {row.by_teams && upcoming && row.state === 'OPEN' && !row.joined && row.my_teams?.length === 0 && mayPlay && session.status === 'authenticated' && isPlayerRole(session.user.role) &&
+          {row.by_teams && upcoming && row.state === 'OPEN' && !row.joined && !row.can_manage && row.my_teams?.length === 0 && mayPlay && session.status === 'authenticated' && isPlayerRole(session.user.role) &&
             <Link className="button button-outline" to="/community/teams/new">{t("Create a team")}</Link>}
+          {row.can_manage && !row.joined && mayPlay && upcoming && row.state === 'OPEN' &&
+            <p className="muted">{t("You organize this tournament, so you cannot take part in it.")}</p>}
           {row.can_review && row.state === 'PENDING' && upcoming && <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act('approve')}>{t("Approve and reserve days")}</button>}
           {row.can_edit && <button type="button" className="button button-outline" aria-expanded={editing} onClick={() => setEditing(open => !open)}>{t(editing ? "Close editing" : "Edit tournament")}</button>}
           {row.can_manage && row.state === 'OPEN' && <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void act('close')}>{t("Close registration")}</button>}

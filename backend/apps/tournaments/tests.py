@@ -441,6 +441,31 @@ class VenueQa(APITestCase):
         opened = mutate(owner, "patch", path, {**dto, "is_private": False})
         self.assertFalse(opened.json()["is_private"])
 
+    def test_nobody_takes_part_in_their_own_tournament(self):
+        owner, captain = client_for(self.owner), client_for(self.player)
+        route = "/api/v1/organizer/tournaments/"
+
+        def create(**extra):
+            key = mutate(owner, "post", route, {**self.dto(extra.pop("name")), **extra}).json()["id"]
+            return f"/api/v1/tournaments/{key}/"
+
+        solo = create(name="Own solo")
+        refused = mutate(owner, "post", solo + "join/", {})
+        self.assertEqual(refused.json()["error"]["code"], "ORGANIZER_CANNOT_ENTER")
+
+        self.slot.starts_at += timedelta(days=1)
+        teams = create(name="Own teams", by_teams=True)
+        own = self.make_team(self.owner, self.other, name="Hosts")
+        refused = mutate(owner, "post", teams + "join-team/", {"team_id": str(own.pk)})
+        self.assertEqual(refused.json()["error"]["code"], "ORGANIZER_CANNOT_ENTER")
+        # Another captain's team enters without the organizer who belongs to it.
+        guests = self.make_team(self.player, self.owner, name="Guests")
+        joined = mutate(captain, "post", teams + "join-team/", {"team_id": str(guests.pk)})
+        self.assertEqual(joined.status_code, 200)
+        seen = owner.get(teams).json()
+        self.assertEqual((seen["joined"], seen["teams"][0]["player_count"]), (False, 1))
+        self.assertFalse(captain.get(teams).json()["my_teams"][0]["outdated"])
+
     def test_formats_and_teams_exist_only_in_sports_that_have_them(self):
         owner = client_for(self.owner)
         route = "/api/v1/organizer/tournaments/"

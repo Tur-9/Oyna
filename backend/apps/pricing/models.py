@@ -18,6 +18,8 @@ class RateRule(models.Model):
     hourly_price_kzt = models.PositiveIntegerField()
     priority = models.PositiveSmallIntegerField()
     enabled = models.BooleanField(default=True)
+    # Set by the venue form's peak-hour choice, one rule a weekday.
+    peak = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         ordering = ("weekday", "start_minute", "-priority", "id")

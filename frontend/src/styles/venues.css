@@ -110,6 +110,8 @@
 .slot-choice strong { font-size: var(--text-l); letter-spacing: -.014em; font-variant-numeric: tabular-nums; }
 .slot-choice .pill { padding: 0; background: none; font-weight: 520; color: var(--muted); border: 0; }
 .slot-choice .status-available { color: var(--text); }
+.slot-price { font-size: var(--text-m); font-variant-numeric: tabular-nums; }
+.slot-choice .slot-price strong { font-size: inherit; }
 .slot-choice .status-available::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 1px var(--night-a35); }
 .slot-choice:not(:disabled):hover { border-color: var(--text); background: var(--soft); }
 .slot-choice:not(:disabled):active { transform: scale(.98); }

@@ -1,3 +1,4 @@
+import { money } from '../../shared/almaty'
 import { t } from '../../shared/i18n'
 import { almatyToday, displayDay, localTime, shiftDay } from '../../shared/almaty'
 import { Field } from '../../shared/Form'
@@ -20,6 +21,10 @@ export function DateControl({ date, onChange }: { date: string; onChange: (day: 
 
 export function SlotStatus({ state }: { state: Slot['availability'] }) {
   return <span className={`pill status-${state.toLowerCase()}`}>{t(stateLabels[state])}</span>
+}
+
+export function SlotPrice({ slot }: { slot: Pick<Slot, 'total_price_kzt' | 'peak'> }) {
+  return <span className="slot-price">{money(slot.total_price_kzt)}{slot.peak && <> · <strong>{t("Peak")}</strong></>}</span>
 }
 
 export function SlotTime({ slot }: { slot: Pick<Slot, 'starts_at' | 'ends_at'> }) {
