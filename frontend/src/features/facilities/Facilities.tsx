@@ -212,6 +212,7 @@ function SportChips({ params, sports }: { params: URLSearchParams; sports: Retur
     query.delete('page')
     if (sport) query.set('sport', sport)
     else query.delete('sport')
+    if (!['', 'football', 'futsal'].includes(sport)) query.delete('game_format')
     return query.size ? `/facilities?${query}` : '/facilities'
   }
   return <nav className="chips" aria-label={t('Browse sports')}>

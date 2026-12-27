@@ -13,7 +13,7 @@ from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.services import player_lock
 from apps.facilities.management_api import OwnerOnly, parsed
-from apps.facilities.models import ClaimKind, Facility, SlotClaim
+from apps.facilities.models import ClaimKind, Facility, SlotClaim, Sport
 from apps.facilities.schedule import ALMATY, accepting, active_claims, iso_utc, overlaps, working_hours
 from apps.facilities.scheduling_service import (
     facility_lock,
@@ -183,7 +183,8 @@ class OrganizerTournaments(AccountView):
         held_from, ends_at = whole_days(venue, form["start_date"], form["end_date"])
         starts_at = announced_start(venue, form["start_date"], form["start_time"])
         require_free(venue, held_from, ends_at)
-        sport = get_object_or_404(venue.sports, slug=form["sport"])
+        # Any sport may be proposed: the venue owner decides by approving the request.
+        sport = get_object_or_404(Sport, slug=form["sport"])
         row = Tournament.objects.create(
             organizer=request.user, facility=venue, sport=sport, starts_at=starts_at, ends_at=ends_at,
             name=form["name"], description=form["description"], capacity=form["capacity"],
@@ -219,7 +220,7 @@ def approve(row, user):
     venue = facility_lock(owner.pk, row.facility_id)
     owner_and_venue_approved(owner, venue)
     organizer_ok = row.organizer.is_active and row.organizer.is_verified
-    if venue.is_sample or not venue.sports.filter(pk=row.sport_id).exists() or not organizer_ok:
+    if venue.is_sample or not organizer_ok:
         raise DomainError(409, "INVALID_STATE", "This tournament can no longer be approved.")
     # Recomputed, because the working hours may have changed since the request.
     start = row.starts_at.astimezone(ALMATY)
