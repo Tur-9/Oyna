@@ -47,8 +47,10 @@ export function DiscoveryPage() {
   const [params, setParams] = useSearchParams()
   const { session } = useSession()
   const player = session.status === 'authenticated' && session.user.role === 'PLAYER'
-  const { result, retry } = useResource<ResultPage<Match>>(`/matches/?${params}`)
-  const gameQuery = new URLSearchParams(params)
+  const query = new URLSearchParams(params)
+  query.delete('city') // Old links may carry a city, which no longer has a control to clear it.
+  const { result, retry } = useResource<ResultPage<Match>>(`/matches/?${query}`)
+  const gameQuery = new URLSearchParams(query)
   gameQuery.delete('page')
   const games = useResource<Game[]>(`/player-games/?${gameQuery}`, 15000)
   const empty = result.status === 'ready' && games.result.status === 'ready' &&

@@ -297,13 +297,14 @@ class GameDetail(AccountView):
         confirmed = row.seats.filter(status=SeatStatus.CONFIRMED).count()
         if fields.get("capacity", row.capacity) <= confirmed:
             raise DomainError(409, "CAPACITY_FULL", "Capacity cannot be smaller than the confirmed roster.")
-        paid = row.seats.filter(status__in=ACTIVE_SEATS, paid_at__isnull=False).exists()
-        if (confirmed or paid) and any(
+        # A requested or reserve place was taken at the advertised price too, and may already be paid.
+        taken = row.seats.filter(status__in=ACTIVE_SEATS).exists()
+        if taken and any(
             field in fields and fields[field] != getattr(row, field)
             for field in ("payment_method", "player_price_kzt", "automatic_split")
         ):
             raise DomainError(409, "PRICE_CHANGED", "Pricing cannot change after a player has confirmed.")
-        if (confirmed or paid) and row.automatic_split and fields.get("capacity", row.capacity) != row.capacity:
+        if taken and row.automatic_split and fields.get("capacity", row.capacity) != row.capacity:
             raise DomainError(409, "PRICE_CHANGED", "Capacity cannot change an agreed automatic split.")
         if fields.get("reserve_capacity", row.reserve_capacity) < row.seats.filter(status=SeatStatus.RESERVE).count():
             raise DomainError(409, "CAPACITY_FULL", "Reserve capacity cannot be smaller than the reserve list.")
@@ -320,10 +321,15 @@ class HostedGames(PlayerView):
         return Response({
             "mock_payments": mock_payments(),
             "demo_booking": settings.DEMO_BOOKING,
-            "games": [data(row) for row in game_rows().filter(booking__player=request.user)[:100]],
+            # Latest first, so upcoming matches are never pushed out of the page by old ones.
+            "games": [data(row) for row in game_rows().filter(booking__player=request.user)
+                      .order_by("-booking__claim__starts_at", "pk")[:100]],
+            # A paid place stays listed after leaving, so the refund can still be seen.
             "participations": [data(row, request.user) for row in game_rows().filter(
-                pk__in=PlayerSeat.objects.filter(player=request.user, status__in=ACTIVE_SEATS).values("game_id"),
-            )[:100]],
+                pk__in=PlayerSeat.objects.filter(
+                    Q(status__in=ACTIVE_SEATS) | Q(paid_at__isnull=False), player=request.user,
+                ).values("game_id"),
+            ).order_by("-booking__claim__starts_at", "pk")[:100]],
             "bookings": [
                 {"id": str(row.pk), "facility_name": row.venue_snapshot["name"],
                  "starts_at": iso_utc(row.claim.starts_at), "ends_at": iso_utc(row.claim.ends_at),

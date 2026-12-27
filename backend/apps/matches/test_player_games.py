@@ -162,6 +162,8 @@ class FootballGameTests(APITestCase):
         self.assertEqual([row["seat_payment"] for row in mine], ["PAID"])
         left = mutate(first, "post", path + "leave/", {}).json()
         self.assertEqual((left["seat_status"], left["seat_payment"]), ("LEFT", "REFUNDED"))
+        mine = first.get(PATH).json()["participations"]
+        self.assertEqual([row["seat_payment"] for row in mine], ["REFUNDED"])
 
     @override_settings(DEMO_BOOKING=True)
     def test_demo_publication_pays_for_the_field_with_a_mock_payment(self):
@@ -189,6 +191,13 @@ class FootballGameTests(APITestCase):
             self.assertEqual([row["id"] for row in rows], [game["id"]] * expected, query)
         self.assertEqual(self.client.get("/api/v1/player-games/", {"game_format": "2x2"}).status_code, 400)
         self.assertEqual(self.client.get("/api/v1/matches/", {"game_format": "4x4"}).json()["count"], 0)
+
+    @override_settings(MOCK_PAYMENTS=True)
+    def test_price_cannot_change_under_a_pending_request(self):
+        path = game_path(self.create(require_approval=True))
+        mutate(client_for(self.players[0]), "post", path + "join/", {})
+        changed = mutate(self.actor, "patch", path, {"payment_method": "ONLINE"})
+        self.assertEqual(changed.json()["error"]["code"], "PRICE_CHANGED")
 
     def test_full_match_stops_applications_and_distinguishes_reserve_requests(self):
         game = self.create(require_approval=True, reserve_capacity=1)
