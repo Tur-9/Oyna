@@ -199,9 +199,14 @@ def pay(payment, action, attempt):
     record(payment, EventKind.SUCCESS if action == "success" else EventKind.FAILURE, target)
 
 
+def mock_payments():
+    """Shares are paid by simulation on the demo site as well, like the booking itself."""
+    return settings.DEMO_BOOKING or settings.MOCK_PAYMENTS
+
+
 @transaction.atomic
 def change_share(actor, share_id, data, key, *, invitation):
-    if not invitation and not settings.MOCK_PAYMENTS:
+    if not invitation and not mock_payments():
         raise DomainError(403, "MOCK_PAYMENTS_DISABLED", "Mock payments are disabled.")
     operation = "split_invitation" if invitation else "split_payment"
     lookup, digest, cached = idempotency(actor, operation, key, {"share_id": share_id, **data})

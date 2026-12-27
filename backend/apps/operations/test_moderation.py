@@ -96,3 +96,21 @@ class MatchNoticeAndModerationTests(APITestCase):
         self.assertEqual(sent.status_code, 201, sent.json())
         self.assertEqual(client_for(self.players[2]).get(join).status_code, 409)
         self.assertEqual(client_for(self.players[2]).get(f"{API}/splits/join/forged/").status_code, 404)
+
+    @override_settings(DEMO_BOOKING=True, MOCK_PAYMENTS=False)
+    def test_demo_site_lets_an_invited_player_pay_a_share(self):
+        game = self.create()
+        booking = client_for(self.host).get(game_path(game)).json()["booking_id"]
+        self.assertTrue(client_for(self.host).get(f"{API}/bookings/{booking}/").json()["split_payment_enabled"])
+        split = f"{API}/bookings/{booking}/split/"
+        code = client_for(self.host).get(split).json()["invite_code"]
+        invited = client_for(self.players[1])
+        mutate(invited, "post", f"{API}/splits/join/{code}/", {})
+        invite = {"mode": "EQUAL", "invitees": [str(self.players[1].pk)], "shares": []}
+        group = mutate(client_for(self.host), "post", split, invite, key="demo-split").json()["id"]
+        share = next(row for row in invited.get(f"{API}/splits/{group}/").json()["shares"] if row["mine"])
+        path = f"{API}/splits/shares/{share['id']}"
+        mutate(invited, "post", f"{path}/decision/", {"action": "accept"}, key="accept")
+        mutate(invited, "post", f"{path}/simulate/", {"action": "start", "attempt": 1}, key="start")
+        paid = mutate(invited, "post", f"{path}/simulate/", {"action": "success", "attempt": 1}, key="pay")
+        self.assertEqual(paid.json()["group"]["amounts"]["PAID"], share["amount_kzt"], paid.json())

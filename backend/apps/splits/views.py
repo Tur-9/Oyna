@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -14,7 +13,7 @@ from apps.facilities.management_api import parsed
 from apps.facilities.schedule import iso_utc
 
 from .models import PaymentState, SplitCandidate, SplitGroup, SplitMode, SplitShare
-from .services import accept_link, change_share, create, link_code, linked_booking
+from .services import accept_link, change_share, create, link_code, linked_booking, mock_payments
 
 
 class Allocation(StrictSerializer):
@@ -84,7 +83,7 @@ def split_data(group, actor):
         "total_price_kzt": booking.total_price_kzt if organizer else None,
         "cancelled": booking.status == BookingStatus.CANCELLED,
         "open": booking.status == BookingStatus.CONFIRMED and booking.claim.starts_at > timezone.now(),
-        "mock_enabled": settings.MOCK_PAYMENTS,
+        "mock_enabled": mock_payments(),
         "amounts": amounts,
         "shares": [
             {
