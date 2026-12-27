@@ -113,14 +113,14 @@ function TournamentForm({ created }: { created: () => void }) {
   </form>
 }
 
-function HostTournaments() {
+function HostTournaments({ onCreated }: { onCreated?: () => void }) {
   const { session } = useSession()
   const [revision, refresh] = useState(0)
   if (session.status !== 'authenticated') return null
   const approved = [session.user.organizer_status, session.user.owner_status].includes('APPROVED')
   return <>
     {approved
-      ? <TournamentForm created={() => refresh(value => value + 1)} />
+      ? <TournamentForm created={() => { refresh(value => value + 1); onCreated?.() }} />
       : <div className="message verification-banner"><span>{t("Complete verification to create tournaments.")}</span>
         <Link className="button button-primary" to="/verification">{t("Verification")}</Link></div>}
     <h2>{t("My tournaments")}</h2>
@@ -141,11 +141,12 @@ export function OrganizerTournamentsPage() {
 }
 
 export function OwnerTournamentsPage() {
+  const [revision, refresh] = useState(0)
   return <BusinessLayout role="OWNER">
     <h1>{t("Tournaments")}</h1>
-    <HostTournaments />
+    <HostTournaments onCreated={() => refresh(value => value + 1)} />
     <h2>{t("At my venues")}</h2>
-    <TournamentCards endpoint="/owner/tournaments/" />
+    <TournamentCards key={revision} endpoint="/owner/tournaments/" />
   </BusinessLayout>
 }
 

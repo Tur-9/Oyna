@@ -165,8 +165,8 @@ def approve(row, user):
     owner = owner_lock(user.pk)
     venue = facility_lock(owner.pk, row.slot.facility_id)
     owner_and_venue_approved(owner, venue)
-    slot = Slot.objects.select_for_update().get(pk=row.slot_id)
-    if not slot.is_published or (slot.starts_at, slot.ends_at) != (row.starts_at, row.ends_at):
+    slot = Slot.objects.select_for_update().filter(pk=row.slot_id).first()
+    if slot is None or not slot.is_published or (slot.starts_at, slot.ends_at) != (row.starts_at, row.ends_at):
         raise slot_conflict("The requested slot has changed. Submit a new request.")
     organizer_ok = row.organizer.is_active and row.organizer.is_verified
     if venue.is_sample or not venue.sports.filter(pk=row.sport_id).exists() or not organizer_ok:
