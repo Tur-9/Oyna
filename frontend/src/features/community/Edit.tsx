@@ -123,7 +123,7 @@ function TeamForm({ initial }: { initial?: Team }) {
       <div className="community-pair">
         <Field label={t("Sport")}>{id => <select id={id} required value={team.sport} onChange={e => patch({ sport: e.target.value })}>
           <option value="">{t("Choose a sport")}</option>
-          {sports.result.status === 'ready' && sports.result.data.map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}
+          {sports.result.status === 'ready' && sports.result.data.filter(sport => sport.team_sport || sport.slug === initial?.sport).map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}
         </select>}</Field>
       </div>
       {sports.result.status === 'error' && <button type="button" className="text-link" onClick={sports.retry}>{t("Retry sport list")}</button>}

@@ -14,7 +14,7 @@ import { coverFor, isIllustrative, VenueImage } from '../../shared/VenueImage'
 import { DemoNotice } from '../bookings/DemoNotice'
 import { amenityFlags, fieldTypes, surfaces } from './types'
 import { MAX_SLOTS, slotRun } from './slots'
-import type { Slot, Calendar, Detail } from './types'
+import type { Slot, Calendar, Detail, Sport } from './types'
 import { useOwnVenue } from './useOwnVenue'
 
 const MapCanvas = lazy(() => import('./MapCanvas').then(module => ({ default: module.MapCanvas })))
@@ -70,7 +70,9 @@ function Characteristics({ venue }: { venue: Detail }) {
   if (venue.field_type) rows.push(['Field type', t(fieldTypes[venue.field_type])])
   if (venue.surface) rows.push(['Surface', t(surfaces[venue.surface])])
   if (venue.length_m && venue.width_m) rows.push(['Dimensions', `${venue.length_m} × ${venue.width_m} ${t("m")}`])
-  if (venue.game_formats.length) rows.push(['Game format', venue.game_formats.join(', ')])
+  const sports = useResource<Sport[]>('/sports/')
+  const formats = sports.result.status === 'ready' && sports.result.data.some(sport => sport.has_formats && venue.sports.some(own => own.slug === sport.slug))
+  if (formats && venue.game_formats.length) rows.push(['Game format', venue.game_formats.join(', ')])
   if (venue.max_players) rows.push(['Maximum players', String(venue.max_players)])
   const extras = amenityFlags.filter(([flag]) => venue[flag]).map(([, label]) => t(label))
   if (extras.length) rows.push(['Facilities on site', extras.join(', ')])

@@ -10,6 +10,7 @@ from apps.accounts.serializers import StrictSerializer
 
 from .models import GAME_FORMATS, City, Facility, FieldType, Sport, Surface, local_photo
 from .schedule import local_today, working_hours
+from .sport_rules import FORMAT_SPORTS, TEAM_SPORTS
 
 
 def safe_photos(facility):
@@ -317,5 +318,14 @@ class CityLookupSerializer(CitySerializer):
 
 
 class SportLookupSerializer(SportSerializer):
+    team_sport = serializers.SerializerMethodField()
+    has_formats = serializers.SerializerMethodField()
+
+    def get_team_sport(self, sport):
+        return sport.slug in TEAM_SPORTS
+
+    def get_has_formats(self, sport):
+        return sport.slug in FORMAT_SPORTS
+
     class Meta(SportSerializer.Meta):
-        fields = ("id",) + SportSerializer.Meta.fields
+        fields = ("id",) + SportSerializer.Meta.fields + ("team_sport", "has_formats")

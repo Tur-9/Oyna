@@ -226,7 +226,9 @@ class EditTeam(PlayerView):
     def put(self, request, pk):
         team = get_object_or_404(Team.objects.select_for_update(no_key=True), pk=pk)
         require_captain(team, request.user.pk)
-        for field, value in parsed(TeamInput, request.data).items():
+        form = TeamInput(data=request.data, context={"current_sport": team.sport})
+        form.is_valid(raise_exception=True)
+        for field, value in form.validated_data.items():
             setattr(team, field, value)
         team.save()
         return Response(team_data(team))

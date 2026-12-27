@@ -214,7 +214,15 @@ class CatalogTests(APITestCase):
         )
         self.assertEqual(
             self.client.get("/api/v1/sports/").json(),
-            [{"id": self.sport.pk, "slug": "football", "name": "Football"}],
+            [
+                {
+                    "id": self.sport.pk,
+                    "slug": "football",
+                    "name": "Football",
+                    "team_sport": True,
+                    "has_formats": True,
+                }
+            ],
         )
         self.assertEqual(self.client.get("/api/v1/health/").json(), {"status": "ok"})
 

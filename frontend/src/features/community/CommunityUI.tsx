@@ -8,12 +8,12 @@ import type { PhotoName } from '../../shared/Photo'
 import { RequestError } from '../../shared/Form'
 import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
-import type { Lookup } from '../facilities/types'
+import type { Sport } from '../facilities/types'
 import { days, human, periods, positionsFor, taxonomy } from './types'
 import type { Preferences, Profile, PlayerStub, Team } from './types'
 
 export function useTaxonomy() {
-  return { sports: useResource<Lookup[]>('/sports/') }
+  return { sports: useResource<Sport[]>('/sports/') }
 }
 
 export function CommunityNav() {

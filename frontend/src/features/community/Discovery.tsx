@@ -28,8 +28,8 @@ export function DirectoryPagination<T>({ result, params }: { result: Page<T>; pa
   </nav>
 }
 
-export function DirectoryFilters({ params, submit, label = t("Search by name") }: {
-  params: URLSearchParams; submit: (filters: URLSearchParams) => void; label?: string
+export function DirectoryFilters({ params, submit, label = t("Search by name"), teams = false }: {
+  params: URLSearchParams; submit: (filters: URLSearchParams) => void; label?: string; teams?: boolean
 }) {
   const { sports } = useTaxonomy()
   const [value, setValue] = useState(Object.fromEntries(queryKeys.map(key => [key, params.get(key) ?? ''])))
@@ -42,7 +42,7 @@ export function DirectoryFilters({ params, submit, label = t("Search by name") }
     <Field label={label}>{id => <input id={id} value={value.q} maxLength={80} onChange={e => set('q', e.target.value)} />}</Field>
     <Field label={t("Sport")}>{id => <select id={id} value={value.sport} onChange={e => set('sport', e.target.value)}>
       <option value="">{t("Any sport")}</option>
-      {sports.result.status === 'ready' && sports.result.data.map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}
+      {sports.result.status === 'ready' && sports.result.data.filter(sport => !teams || sport.team_sport).map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}
     </select>}</Field>
     <Field label={t("Playing level")}>{id => <select id={id} value={value.level} onChange={e => set('level', e.target.value)}>
       <option value="">{t("Any level")}</option>{levels.map(level => <option key={level} value={level}>{human(level)}</option>)}
@@ -93,7 +93,7 @@ export function CommunityPage({ kind }: { kind: 'players' | 'teams' }) {
       <p>{kind === 'teams' ? t("Browse clubs by sport and playing level.") : t("Meet players who share your sport, schedule and playing level.")}</p>
       {player && <Link className="button button-primary" to={kind === 'teams' ? '/community/teams/new' : '/community/profile'}>{kind === 'teams' ? t("Create a team") : t("Edit my player profile")}</Link>}
     </CommunityHeading>}>
-    <DirectoryFilters key={kind + filterKey} params={query} submit={setQuery} />
+    <DirectoryFilters key={kind + filterKey} params={query} submit={setQuery} teams={kind === 'teams'} />
     {kind === 'teams' ? <TeamDirectory query={query} /> : <PlayerDirectory query={query} />}
   </CommunityShell>
 }
