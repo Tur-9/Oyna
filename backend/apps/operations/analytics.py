@@ -188,7 +188,7 @@ class RangeInput(StrictSerializer):
 
 def report(user, values):
     owner = None
-    if user.role == Role.OWNER and user.owner_status == OwnerStatus.APPROVED:
+    if user.owner_status == OwnerStatus.APPROVED:
         owner = user.pk
     elif user.role != Role.ADMIN or not user.is_staff:
         raise DomainError(403, "FORBIDDEN", "An approved owner or administrator is required.")
@@ -262,7 +262,7 @@ def csv_report(data):
 
 class Analytics(AccountView):
     def get(self, request, export=False, admin=False):
-        if request.user.role != (Role.ADMIN if admin else Role.OWNER):
+        if not (request.user.role == Role.ADMIN if admin else request.user.is_venue_owner):
             raise DomainError(403, "FORBIDDEN", "This workspace requires the corresponding account role.")
         data = report(request.user, parsed(RangeInput, request.query_params.dict()))
         if export:

@@ -280,6 +280,7 @@ function OwnerContent() {
       <p className="muted">{isCalendar ? t("Publish times, adjust available slots and manage offline blocks.") : t("Manage your venues, verification and schedules.")}</p></div>
     {session.status === 'authenticated' && session.user.owner_status && !approved && <div className="message verification-banner">
       <div><ReviewStatus status={session.user.owner_status} /> <span>{t("Owner verification is required for scheduling. You can still prepare facility drafts.")}</span></div>
+      <Link className="button button-primary" to="/verification">{t("Verification")}</Link>
       <button className="button button-outline" type="button" onClick={refreshSession}>{t("Refresh status")}</button>
     </div>}
     {notice && <p className="message" role="status">{t(notice)}</p>}

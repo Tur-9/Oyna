@@ -16,6 +16,7 @@ type Tournament = {
   name: string
   description: string
   facility_name: string
+  organizer_verified: boolean
   facility_id: string
   sport_name: string
   starts_at: string
@@ -52,7 +53,7 @@ export function TournamentsPage() {
   const { session } = useSession()
   return <section>
     <div className="section-heading"><h1>{t("Tournaments")}</h1>
-      {session.status === 'authenticated' && session.user.role === 'ORGANIZER' &&
+      {session.status === 'authenticated' && session.user.organizer_status &&
         <Link className="button button-primary" to="/organizer/tournaments">{t("Manage tournaments")}</Link>}
       {session.status === 'anonymous' && <Link className="text-link" to="/register?role=organizer">{t("Register as an organizer")}</Link>}
     </div>
@@ -115,12 +116,15 @@ export function OrganizerTournamentsPage() {
   const { session } = useSession()
   const [revision, refresh] = useState(0)
   if (session.status === 'loading') return <Feedback title={t("Checking your session…")} />
-  if (session.status !== 'authenticated' || session.user.role !== 'ORGANIZER') return <Feedback title={t("Organizer account required")}>
+  if (session.status !== 'authenticated' || !session.user.organizer_status) return <Feedback title={t("Organizer account required")}>
     <Link className="button button-outline" to="/register?role=organizer">{t("Register as an organizer")}</Link>
   </Feedback>
   return <section className="booking-shell">
     <h1>{t("Manage tournaments")}</h1>
-    <TournamentForm created={() => refresh(value => value + 1)} />
+    {session.user.organizer_status === 'APPROVED'
+      ? <TournamentForm created={() => refresh(value => value + 1)} />
+      : <div className="message verification-banner"><span>{t("Complete organizer verification to request tournament slots.")}</span>
+        <Link className="button button-primary" to="/verification">{t("Verification")}</Link></div>}
     <h2>{t("My tournaments")}</h2>
     <TournamentCards key={revision} endpoint="/organizer/tournaments/" />
   </section>
@@ -152,6 +156,7 @@ export function TournamentDetailPage() {
     <div className="surface detail-panel">
       <span className="pill">{t(statuses[row.state])}</span>
       <h1>{row.name}</h1>
+      {row.organizer_verified && <span className="pill">✓ {t("Verified organizer")}</span>}
       <p><Link className="text-link" to={`/facilities/${row.facility_id}`}>{row.facility_name}</Link> · {t(row.sport_name)} · {dateTime(row.starts_at)}</p>
       <p>{tf("{0} of {1} players", row.entry_count, row.capacity)}</p>
       {row.description && <p className="preserve-lines">{row.description}</p>}

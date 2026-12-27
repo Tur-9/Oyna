@@ -1,6 +1,8 @@
 from uuid import uuid4
 
+from django.db import OperationalError
 from django.http import JsonResponse
+from psycopg.errors import DeadlockDetected
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.views import exception_handler
 
@@ -37,6 +39,10 @@ def envelope(code, message, fields=None):
 
 
 def api_exception_handler(exc, context):
+    # Accounts that both book and own venues can lock each other's rows in opposite order.
+    # PostgreSQL rolls one transaction back; the caller only has to repeat it.
+    if isinstance(exc, OperationalError) and isinstance(exc.__cause__, DeadlockDetected):
+        exc = DomainError(409, "CONCURRENT_UPDATE", "Another change happened at the same time. Try again.")
     response = exception_handler(exc, context)
     if response is None:
         return None

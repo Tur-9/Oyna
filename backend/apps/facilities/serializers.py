@@ -229,6 +229,7 @@ class FacilityInput(StrictSerializer):
 class ReviewInput(StrictSerializer):
     decision = serializers.ChoiceField(choices=("APPROVED", "REJECTED"))
     reason = serializers.CharField(max_length=500, allow_blank=True, required=False, default="")
+    revision = serializers.IntegerField(min_value=0, required=False)
 
     def validate(self, attrs):
         if attrs["decision"] == "REJECTED" and not attrs["reason"]:

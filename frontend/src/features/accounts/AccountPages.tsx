@@ -8,6 +8,9 @@ import { Feedback } from '../../shared/Feedback'
 import { Photo } from '../../shared/Photo'
 import { roleLabels, useSession } from './Session'
 import type { User } from './Session'
+import { applicationFrom } from '../verification/application'
+import { ApplicationFields } from '../verification/Fields'
+import { statusLabels } from '../verification/types'
 
 function AuthField({ label, errors, hint, ...props }: ComponentProps<'input'> & {
   label: string
@@ -51,7 +54,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   }, [error])
   const registration = location.state?.registration as { email: string } | undefined
   const requestedRole = params.get('role')
-  const role = requestedRole === 'owner' ? 'OWNER' : requestedRole === 'organizer' ? 'ORGANIZER' : 'PLAYER'
+  const initialRole = requestedRole === 'owner' ? 'OWNER' : requestedRole === 'organizer' ? 'ORGANIZER' : 'PLAYER'
+  const [role, setRole] = useState<'PLAYER' | 'OWNER' | 'ORGANIZER'>(initialRole)
 
   const requested = location.state?.returnTo
   const destination = typeof requested === 'string' && (
@@ -72,7 +76,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     event.preventDefault()
     if (submitting.current) return
     submitting.current = true
-    const body = Object.fromEntries(new FormData(event.currentTarget))
+    const data = new FormData(event.currentTarget)
+    let body: Record<string, unknown> = Object.fromEntries(data)
+    if (isRegister) {
+      body = { display_name: data.get('display_name'), email: data.get('email'), password: data.get('password'), role }
+      if (role !== 'PLAYER') body.verification = applicationFrom(data)
+    }
     setPending(true)
     setError(null)
     try {
@@ -119,16 +128,21 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             {isRegister && (
               <div className="field">
                 <label htmlFor="account-role">{t("Account type")}</label>
-                <select id="account-role" name="role" aria-describedby="role-hint" aria-invalid={error?.fields.role?.length ? true : undefined} defaultValue={role}>
+                <select id="account-role" name="role" aria-describedby="role-hint" aria-invalid={error?.fields.role?.length ? true : undefined} value={role} onChange={event => setRole(event.currentTarget.value as typeof role)}>
                   <option value="PLAYER">{t("Player")}</option>
                   <option value="OWNER">{t("Venue owner")}</option>
                   <option value="ORGANIZER">{t("Tournament organizer")}</option>
                 </select>
                 <p className={error?.fields.role ? 'field-error' : 'field-hint'} id="role-hint">
-                  {error?.fields.role?.map(validateMessage).join(' ') ?? t("Venue owner accounts require approval.")}
+                  {error?.fields.role?.map(validateMessage).join(' ') ?? t("Venue owners and organizers are verified by an administrator.")}
                 </p>
               </div>
             )}
+            {isRegister && role !== 'PLAYER' && <>
+              <p className="field-hint">{t("Sign in after registration to upload documents and follow your verification.")}</p>
+              {error && Object.keys(error.fields).includes('verification') && <p className="field-error">{t("Check the information you entered.")}</p>}
+              <ApplicationFields key={role} kind={role} />
+            </>}
             <AuthField label={t("Password")} name="password" type="password" required autoComplete={isRegister ? 'new-password' : 'current-password'} minLength={isRegister ? 12 : undefined} maxLength={128} hint={isRegister ? 'Use at least 12 characters.' : undefined} errors={error?.fields.password} />
             <button className="button button-primary w-full" type="submit">
               {pending ? (isRegister ? t("Creating account…") : t("Signing in…")) : (isRegister ? t("Create account") : t("Sign in"))}
@@ -145,8 +159,6 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     </section>
   )
 }
-
-const ownerStatuses = { PENDING: 'Pending approval', APPROVED: 'Approved', REJECTED: 'Rejected' }
 
 export function ProfilePage() {
   const { session, setUser, retry } = useSession()
@@ -195,26 +207,28 @@ export function ProfilePage() {
           <div className="profile-name">
             <h2>{user.display_name}</h2>
             <span className="pill">{t(roleLabels[user.role])}</span>
+            {[user.owner_status, user.organizer_status].includes('APPROVED') && <span className="pill">✓ {t("Verified")}</span>}
           </div>
           <dl className="profile-details">
             <div><dt>{t("Email address")}</dt><dd>{user.email}</dd></div>
-            {user.owner_status && (
-              <div>
-                <dt>{t("Owner verification")}</dt>
-                <dd><span className={`pill ${user.owner_status === 'PENDING' ? 'pill-pending' : ''}`}>
-                  {t(ownerStatuses[user.owner_status])}
+            {([['Owner verification', user.owner_status], ['Organizer verification', user.organizer_status]] as const).map(([label, status]) => status && (
+              <div key={label}>
+                <dt>{t(label)}</dt>
+                <dd><span className={`pill ${status === 'APPROVED' ? '' : status === 'REJECTED' ? 'pill-rejected' : 'pill-pending'}`}>
+                  {t(statusLabels[status])}
                 </span></dd>
               </div>
-            )}
+            ))}
           </dl>
           {error && <p className="message message-error" role="alert">{error}</p>}
           <div className="profile-actions">
-            {user.role === 'OWNER' && <Link className="button button-primary" to="/owner">{t("Open Oyna Business")}</Link>}
-            {user.role === 'ORGANIZER' && <Link className="button button-primary" to="/organizer/tournaments">{t("Manage tournaments")}</Link>}
+            {user.owner_status && <Link className="button button-primary" to="/owner">{t("Open Oyna Business")}</Link>}
+            {user.organizer_status && <Link className="button button-primary" to="/organizer/tournaments">{t("Manage tournaments")}</Link>}
             {user.role === 'ADMIN' && <Link className="button button-primary" to="/admin/owners">{t("Open review queues")}</Link>}
             {user.role === 'PLAYER' && <><Link className="button button-primary" to="/facilities">{t("Explore pitches")}<Arrow /></Link>
               <nav className="profile-links" aria-label={t("My account")}><Link to="/bookings">{t("My bookings")}<Arrow /></Link><Link to="/participations">{t("My matches")}<Arrow /></Link>
                 <Link to="/splits">{t("My booking splits")}<Arrow /></Link><Link to="/community/profile">{t("My player profile")}<Arrow /></Link></nav></>}
+            {user.role !== 'ADMIN' && <Link className="button button-outline" to="/verification">{t("Verification")}</Link>}
             <button className="button button-outline" onClick={signOut} disabled={pending}>{pending ? t("Signing out…") : t("Sign out")}</button>
           </div>
         </div>

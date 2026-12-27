@@ -25,6 +25,7 @@ def profile_data(profile, *, private=False):
     return {
         "id": str(profile.pk),
         "display_name": profile.display_name,
+        "verified": profile.player.is_verified,
         "avatar": profile.avatar,
         "about": profile.about if details else "",
         "city": profile.city.slug if details and profile.city else None,
@@ -109,14 +110,14 @@ class PublicView(AccountView):
 class Players(PublicView):
     def get(self, request):
         filters = parsed(DiscoveryInput, request.query_params.dict())
-        query = public_profiles().select_related("city").prefetch_related("sports")
+        query = public_profiles().select_related("city", "player").prefetch_related("sports")
         return page(request, player_filters(query, filters), profile_data)
 
 
 class PublicProfile(PublicView):
     def get(self, request, pk):
         profile = get_object_or_404(
-            public_profiles().select_related("city").prefetch_related("sports"), pk=pk
+            public_profiles().select_related("city", "player").prefetch_related("sports"), pk=pk
         )
         return Response(profile_data(profile))
 
@@ -350,7 +351,7 @@ class Recommendations(PlayerView):
         filters = parsed(DiscoveryInput, request.query_params.dict())
         unavailable = team.memberships.filter(left_at__isnull=True).values("player_id")
         candidates = player_filters(
-            public_profiles().select_related("city").prefetch_related("sports"), filters
+            public_profiles().select_related("city", "player").prefetch_related("sports"), filters
         )
         items = []
         for profile in candidates.exclude(player_id__in=unavailable).exclude(player=request.user):

@@ -20,6 +20,7 @@ class NoticeKind(models.TextChoices):
     OWNER_DECIDED = "OWNER_DECIDED", "Owner approval decision"
     FACILITY_DECIDED = "FACILITY_DECIDED", "Facility approval decision"
     REVIEW_MODERATED = "REVIEW_MODERATED", "Review moderation"
+    ORGANIZER_DECIDED = "ORGANIZER_DECIDED", "Organizer approval decision"
 
 
 class Notification(models.Model):

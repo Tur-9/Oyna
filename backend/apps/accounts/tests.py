@@ -65,7 +65,11 @@ class AccountTests(APITestCase):
         self.assertFalse(User.objects.exists())
 
     def test_pending_owner_and_trusted_admin(self):
-        response = post_with_csrf(self.client, "register", {**ACCOUNT, "role": Role.OWNER})
+        application = {
+            "first_name": "Aru", "last_name": "Test", "phone": "+7 700 000 00 00",
+            "business_type": "INDIVIDUAL", "consent": True,
+        }
+        response = post_with_csrf(self.client, "register", {**ACCOUNT, "role": Role.OWNER, "verification": application})
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["role"], Role.OWNER)
         self.assertEqual(response.json()["owner_status"], OwnerStatus.PENDING)

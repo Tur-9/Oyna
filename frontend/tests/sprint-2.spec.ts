@@ -110,6 +110,10 @@ test('US-09 pending owner creates a facility, admin reviews in order, owner publ
   await page.getByLabel('Display name').fill(owner)
   await page.getByLabel('Email address').fill(email)
   await page.getByLabel('Password', { exact: true }).fill(secret)
+  await page.getByLabel('First name').fill('Demo')
+  await page.getByLabel('Last name').fill('Owner')
+  await page.getByLabel('Phone number').fill('+7 700 000 00 00')
+  await page.getByLabel('I consent to Oyna collecting', { exact: false }).check()
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page).toHaveURL('/login')
   await signIn(page, email, secret)
@@ -125,6 +129,20 @@ test('US-09 pending owner creates a facility, admin reviews in order, owner publ
   await expect(page.getByText('An approved owner and an active, approved facility', { exact: false })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add slot' })).toHaveCount(0)
   const venueId = new URL(page.url()).searchParams.get('facility')
+
+  const proof = { name: 'proof.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') }
+  await page.goto('/verification')
+  const application = page.locator('section.workspace-panel').filter({ has: page.getByRole('heading', { name: 'Venue owner', exact: true }) })
+  await application.getByLabel('File', { exact: true }).setInputFiles(proof)
+  await application.getByRole('button', { name: 'Upload' }).click()
+  await expect(application.getByText('Identity document: proof.pdf')).toBeVisible()
+  await page.getByLabel(`I confirm that I may manage ${venue}`, { exact: false }).check()
+  await page.getByRole('button', { name: 'Start facility verification' }).click()
+  const claim = page.locator('section.workspace-panel').filter({ has: page.getByRole('heading', { name: `Right to manage a facility: ${venue}` }) })
+  await claim.getByLabel('File', { exact: true }).setInputFiles(proof)
+  await claim.getByRole('button', { name: 'Upload' }).click()
+  await expect(claim.getByText('Proof of ownership, lease or authorization: proof.pdf')).toBeVisible()
+  await page.goto(`/owner/calendar?facility=${venueId}`)
 
   const admin = await browser.newPage()
   try {

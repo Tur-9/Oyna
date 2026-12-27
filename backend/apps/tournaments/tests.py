@@ -26,7 +26,8 @@ class VenueQa(APITestCase):
         cls.slot = make_slot(cls.venue)
         cls.player = User.objects.create_user("first-player@qa.example.test", display_name="QA Player")
         cls.other = User.objects.create_user("second-player@qa.example.test")
-        cls.organizer = User.objects.create_user("organizer@qa.example.test", role=Role.ORGANIZER)
+        cls.organizer = User.objects.create_user("organizer@qa.example.test", role=Role.ORGANIZER,
+                                                 organizer_status=OwnerStatus.APPROVED)
         cls.stranger = User.objects.create_user("other-owner@qa.example.test", role=Role.OWNER,
                                                 owner_status=OwnerStatus.APPROVED)
 
@@ -34,11 +35,17 @@ class VenueQa(APITestCase):
         response = mutate(self.client, "post", "/api/v1/auth/register/", {
             "email": "new-organizer@qa.example.test", "display_name": "QA Tournament Organizer",
             "password": "QA-only_organizer!4738", "role": "ORGANIZER",
+            "verification": {"first_name": "Aru", "last_name": "Test", "phone": "+7 700 000 00 00", "consent": True},
         })
         self.assertEqual(response.status_code, 201)
         user = User.objects.get(email="new-organizer@qa.example.test")
         self.assertEqual(user.role, Role.ORGANIZER)
         self.assertFalse(user.is_staff)
+        self.assertEqual(user.organizer_status, OwnerStatus.PENDING)
+        unverified = client_for(user)
+        dto = {"slot_id": str(self.slot.pk), "name": "Early", "sport": "football", "capacity": 2}
+        refused = mutate(unverified, "post", "/api/v1/organizer/tournaments/", dto)
+        self.assertEqual(refused.json()["error"]["code"], "ORGANIZER_NOT_VERIFIED")
         self.assertIsNone(user.owner_status)
         client = client_for(user)
         self.assertEqual(client.get("/api/v1/owner/tournaments/").status_code, 403)

@@ -29,14 +29,15 @@ export async function api<T>(
       // Fetch a fresh masked token so a session rotation in any tab is respected.
       const { csrfToken } = await api<{ csrfToken: string }>('/auth/csrf/', { signal })
       headers.set('X-CSRFToken', csrfToken)
-      if (body !== undefined) headers.set('Content-Type', 'application/json')
+      // The browser sets the multipart boundary for file uploads itself.
+      if (body !== undefined && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
       if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
     }
     response = await fetch('/api/v1' + path, {
       credentials: 'same-origin',
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
       signal,
     })
   } catch (error) {

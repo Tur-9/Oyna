@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "apps.operations",
     "apps.tournaments",
     "apps.payments",
+    "apps.verification",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -95,6 +96,8 @@ SESSION_COOKIE_SAMESITE = CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 12 * 60 * 60
 CSRF_FAILURE_VIEW = "config.errors.csrf_failure"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 32 * 1024
+# Encrypts verification documents. Changing it (or SECRET_KEY when unset) makes them unreadable.
+DOCUMENT_KEY = os.environ.get("OYNA_DOCUMENT_KEY", "")
 TIME_ZONE = "Asia/Almaty"
 USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

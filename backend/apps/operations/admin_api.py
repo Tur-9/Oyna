@@ -59,6 +59,7 @@ def user_data(user):
         "role": user.role,
         "active": user.is_active,
         "owner_status": user.owner_status,
+        "organizer_status": user.organizer_status,
         "joined_at": user.date_joined,
     }
 
@@ -87,7 +88,7 @@ class Users(AdminView):
     def get(self, request):
         filters = parsed(TableQuery, request.query_params.dict())
         rows = User.objects.only(
-            "id", "display_name", "email", "role", "is_active", "owner_status", "date_joined"
+            "id", "display_name", "email", "role", "is_active", "owner_status", "organizer_status", "date_joined"
         )
         if q := filters["q"]:
             rows = rows.filter(Q(email__icontains=q) | Q(display_name__icontains=q))
@@ -140,7 +141,7 @@ class AdminTable(AdminView):
         data = parsed(TableQuery, request.query_params.dict())
         q, status = data["q"], data["state"]
         if resource == "owners":
-            rows = User.objects.filter(role=Role.OWNER).order_by("display_name", "id")
+            rows = User.objects.filter(owner_status__isnull=False).order_by("display_name", "id")
             if q:
                 rows = rows.filter(Q(display_name__icontains=q) | Q(email__icontains=q))
             return paginated(

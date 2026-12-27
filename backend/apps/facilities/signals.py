@@ -1,7 +1,7 @@
 from django.db.models.signals import m2m_changed, post_delete, post_save
 from django.dispatch import receiver
 
-from apps.accounts.models import Role, User
+from apps.accounts.models import User
 
 from .catalog_cache import invalidate_catalog
 from .models import City, Facility, FacilityPhoto, FacilitySport, Sport
@@ -26,7 +26,7 @@ def facility_sport_changed(sender, action, using, **kwargs):
 
 @receiver(post_save, sender=User)
 def owner_changed(sender, instance, update_fields, using, raw=False, **kwargs):
-    if not raw and instance.role == Role.OWNER and (
+    if not raw and instance.is_venue_owner and (
         update_fields is None or {"role", "owner_status", "is_active"} & update_fields
     ):
         invalidate_catalog(using)
