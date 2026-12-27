@@ -9,7 +9,7 @@ import { RequestError } from '../../shared/Form'
 import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
 import type { Lookup } from '../facilities/types'
-import { days, human, periods, taxonomy } from './types'
+import { days, human, periods, positionsFor, taxonomy } from './types'
 import type { Preferences, Profile, PlayerStub, Team } from './types'
 
 export function useTaxonomy() {
@@ -87,10 +87,14 @@ export function TeamCard({ team }: { team: Team }) {
 // 5 January 2026 is a Monday.
 const shortDay = (index: number) => formatDate(new Date(Date.UTC(2026, 0, 5 + index)), { weekday: 'short', timeZone: 'UTC' })
 
-export function PreferenceSummary({ preferences }: { preferences: Preferences }) {
+export function PreferenceSummary({ preferences, sports }: { preferences: Preferences; sports: string[] }) {
+  // Without a chosen sport, show whatever was saved. A sport without positions has no such row.
+  const relevant = positionsFor(sports)
+  const positions = sports.length ? preferences.positions.filter(position => relevant.includes(position)) : preferences.positions
   return <dl className="community-facts">
     <div><dt>{t("Playing level")}</dt><dd>{preferences.level ? human(preferences.level) : t("Unspecified")}</dd></div>
-    <div><dt>{t("Positions")}</dt><dd>{preferences.positions.map(human).join(', ') || t("Unspecified")}</dd></div>
+    {(!sports.length || relevant.length > 0) &&
+      <div><dt>{t("Positions")}</dt><dd>{positions.map(human).join(', ') || t("Unspecified")}</dd></div>}
     <div><dt>{t("Weekly availability")}</dt><dd>{preferences.availability.length ? <ul className="community-tags">
       {days.map((day, index) => {
         const selected = periods.filter(period => preferences.availability.includes(`${index}-${period}`))

@@ -2,7 +2,7 @@ from django.db import IntegrityError, transaction
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import User
-from apps.facilities.models import City
+from apps.facilities.models import City, Sport
 from apps.facilities.test_sprint_2 import client_for, fixture, mutate
 
 from .models import MemberRole, Membership, MembershipRequest, Profile
@@ -165,6 +165,16 @@ class CommunityTests(APITestCase):
         self.assertEqual(saved.json()["city"], "almaty")
         team = mutate(self.captain, "post", TEAMS + "create/", {"name": "Home", "sport": "football"})
         self.assertEqual(team.json()["city"], "almaty")
+
+    def test_positions_follow_the_sport(self):
+        Sport.objects.get_or_create(slug="basketball", defaults={"name": "Basketball"})
+        saved = self.profile(1, sports=["basketball"], positions=["point_guard", "center", "forward"])
+        self.assertEqual(saved["positions"], ["point_guard", "center", "forward"])
+        Sport.objects.get_or_create(slug="tennis", defaults={"name": "Tennis"})
+        team = self.team(sport="tennis", positions=[])
+        result = self.captain.get(team + "recommendations/").json()["results"][0]
+        self.assertEqual(result["breakdown"]["positions"], 20)
+        self.assertEqual(result["reasons"]["positions"], "This sport has no positions.")
 
     def test_a49_explainable_rank_ties_missing_values_filters_and_private_profiles(self):
         self.profile(0)

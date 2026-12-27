@@ -49,7 +49,7 @@ test('US-02 homepage and catalog load real PostgreSQL sample venues', async ({ p
   await expect(page.getByText('20 venues')).toBeVisible()
   await expect(page.getByRole('article')).toHaveCount(20)
   await expect(page.getByText('Sample venue', { exact: true })).toHaveCount(20)
-  await expect(page.getByText('12,000 ₸', { exact: false }).first()).toBeVisible()
+  await expect(page.getByRole('article').getByText('12,000 ₸', { exact: false }).first()).toBeVisible()
   const photos = await page.locator('.venue-card img').all()
   for (const photo of photos) {
     await photo.scrollIntoViewIfNeeded()

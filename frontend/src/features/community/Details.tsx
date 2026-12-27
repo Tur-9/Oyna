@@ -27,7 +27,7 @@ export function PlayerProfilePage() {
       </header>
       <div className="community-columns">
         <section className="surface community-section"><h2>{t("Playing preferences")}</h2>
-          {player.show_details ? <PreferenceSummary preferences={player} /> : <p className="muted">{t("This player keeps their playing preferences private.")}</p>}
+          {player.show_details ? <PreferenceSummary preferences={player} sports={player.sports} /> : <p className="muted">{t("This player keeps their playing preferences private.")}</p>}
         </section>
         <section className="surface community-section"><h2>{t("About")}</h2>
           <p className="community-copy">{player.about || t("No public bio.")}</p>
@@ -94,7 +94,7 @@ function TeamOverview({ team }: { team: TeamDetail }) {
     <div className="community-columns">
       <section className="surface community-section"><h2>{t("Recruitment")}</h2>
         {team.description && <p className="community-copy">{team.description}</p>}
-        <PreferenceSummary preferences={team} />
+        <PreferenceSummary preferences={team} sports={[team.sport]} />
         <div className="action-row">
           {captain && <Link className="button button-primary" to={`/community/teams/${team.id}/edit`}>{t("Edit team")}</Link>}
           {role === 'MEMBER' && <button className="button button-outline" onClick={() => dialog.current?.showModal()}>{t("Leave team")}</button>}

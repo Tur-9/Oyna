@@ -11,7 +11,19 @@ class Level(models.TextChoices):
     ADVANCED = "ADVANCED", "Advanced"
 
 
-POSITIONS = ("goalkeeper", "defender", "midfielder", "forward", "flexible")
+# Positions by sport slug. A sport that is not listed has none. Keep in step with the frontend.
+SPORT_POSITIONS = {
+    "football": ("goalkeeper", "defender", "midfielder", "forward"),
+    "futsal": ("goalkeeper", "defender", "winger", "pivot"),
+    "basketball": ("point_guard", "shooting_guard", "small_forward", "power_forward", "center"),
+    "volleyball": ("setter", "outside_hitter", "opposite", "middle_blocker", "libero"),
+    "beach-volleyball": ("blocker", "court_defender"),
+    "handball": ("goalkeeper", "winger", "backcourt", "pivot"),
+    "hockey": ("goalkeeper", "defender", "forward"),
+    "floorball": ("goalkeeper", "defender", "forward"),
+    "rugby": ("rugby_forward", "rugby_back"),
+}
+POSITIONS = tuple(dict.fromkeys(name for names in SPORT_POSITIONS.values() for name in names)) + ("flexible",)
 WINDOWS = tuple(f"{day}-{period}" for day in range(7) for period in ("morning", "afternoon", "evening"))
 AVATARS = ("mint", "sky", "violet")
 

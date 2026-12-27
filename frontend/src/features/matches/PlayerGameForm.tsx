@@ -10,6 +10,8 @@ import { useResource } from '../../shared/useResource'
 import type { Calendar, Page } from '../facilities/types'
 import { OpsDialog } from '../operations/Controls'
 
+import type { LineupPlayer } from './types'
+
 export const formats = ['3x3', '4x4', '5x5', '6x6', '7x7', '11x11']
 export const fieldTypes = { INDOOR: 'Indoor', OUTDOOR: 'Outdoor' }
 export const surfaces = { ARTIFICIAL_GRASS: 'Artificial grass', NATURAL_GRASS: 'Natural grass', HARD_COURT: 'Hard court' }
@@ -28,7 +30,8 @@ export type Game = {
   duration_minutes: number
   capacity: number
   player_count: number
-  player_avatars: string[]
+  players: LineupPlayer[]
+  cover_photo_url: string | null
   free_count: number
   open: boolean
   join_action: JoinAction | null

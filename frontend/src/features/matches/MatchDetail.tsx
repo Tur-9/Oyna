@@ -7,6 +7,7 @@ import { Feedback } from '../../shared/Feedback'
 import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
 import { BookingSkeleton, BookingTime } from '../bookings/BookingUI'
+import { LineupBoard } from './LineupBoard'
 import { Countdown, MatchBadge, MatchCutoff, MatchPlaces, participationLabels, paymentLabels, SandboxNotice, useMatchClock } from './MatchUI'
 import type { HistoryParticipation, Match, Participation, ResultPage } from './types'
 
@@ -70,6 +71,11 @@ function Detail({ id }: { id: string }) {
     <SandboxNotice />
     {notice && <p className="message" role="status">{t(notice)}</p>}
     {error && !dialogOpen && <p className="message message-error" role="alert">{error}</p>}
+    {data.players && <LineupBoard startsAt={data.starts_at} venue={data.facility_name} format={t("5 vs 5")} cover={data.cover_photo_url}
+      places={Array.from({ length: data.capacity }, (_, index) => {
+        const player = data.players?.find(item => item.seat === index + 1)
+        return player ? { ...player, tag: player.paid ? t("Paid") : t("Held") } : null
+      })} />}
     <div className="checkout-grid match-detail-grid">
       <section className="surface detail-panel match-pitch-panel">
         <div className="section-heading"><h2>{t("Player places")}</h2><span className="pill">{t("10-player match")}</span></div>

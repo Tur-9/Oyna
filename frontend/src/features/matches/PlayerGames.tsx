@@ -10,6 +10,7 @@ import { OpsDialog } from '../operations/Controls'
 import { SandboxNotice } from './MatchUI'
 import { useSession } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
+import { LineupBoard } from './LineupBoard'
 import { PlayerDots } from './PlayerDots'
 import { fieldTypes, levels, paymentMethods, PlayerGameForm, surfaces } from './PlayerGameForm'
 import type { Game, JoinAction, ReservationChoice, SeatStatus } from './PlayerGameForm'
@@ -137,16 +138,15 @@ export function PlayerGameDetailPage() {
   const paidOnline = game.payment_method === 'ONLINE' && game.player_price_kzt > 0
   return <section className="booking-shell game-workspace">
     <Link className="text-link back-link" to="/matches">{t("Open matches")}</Link>
+    <LineupBoard startsAt={game.starts_at} venue={`${game.title} · ${game.facility_name}`} format={game.game_format} cover={game.cover_photo_url}
+      places={Array.from({ length: game.capacity }, (_, index) => game.players[index]
+        ? { ...game.players[index], tag: index === 0 ? t("Organizer") : undefined } : null)} />
     <div className="surface detail-panel game-details">
       <span className="pill">{t(gameStates[game.state])}</span>
       <h1>{game.title}</h1>
       <p><Link className="text-link" to={`/facilities/${game.facility_id}`}>{game.facility_name}</Link> · {dateTime(game.starts_at)}–{localTime(game.ends_at)}</p>
       <p>{[game.game_format, t(game.competitive ? "Competitive" : "Friendly"), game.field_type && t(fieldTypes[game.field_type]),
         game.surface && t(surfaces[game.surface]), game.skill && t(levels[game.skill])].filter(Boolean).join(' · ')}</p>
-      <div className="game-pitch">
-        <PlayerDots game={game} large />
-        <p>{tf("{0} of {1} players", game.player_count, game.capacity)}</p>
-      </div>
       <dl className="booking-facts">
         <div><dt>{t("Free places")}</dt><dd>{game.free_count}</dd></div>
         <div><dt>{t("Reserve players")}</dt><dd>{game.reserve_count} / {game.reserve_capacity}</dd></div>
