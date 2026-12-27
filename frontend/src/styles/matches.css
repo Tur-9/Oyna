@@ -168,3 +168,6 @@
 .friend-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .friend-actions { display: grid; gap: var(--space-2); margin-block-start: var(--space-3); }
 .invite-friends { display: grid; gap: var(--space-4); }
+
+.private-gate { display: grid; gap: var(--space-4); max-inline-size: 440px; padding: clamp(var(--space-4), 2vw, var(--space-6)); }
+.private-gate .button { justify-self: start; }

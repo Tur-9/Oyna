@@ -55,6 +55,9 @@ export type Game = {
   skill: keyof typeof levels | ''
   competitive: boolean
   invite_only: boolean
+  is_private: boolean
+  // A private match without its password: only the name, venue, time and format are sent.
+  locked?: boolean
   require_approval: boolean
   reserve_capacity: number
   reserve_count: number
@@ -96,11 +99,29 @@ function formDeadline(raw: FormDataEntryValue | null) {
   return utcFromLocal(day, time)
 }
 
+// The choice made with AccessFields. An empty password keeps the current one.
+export function accessFields(fields: FormData) {
+  const hidden = fields.get('privacy') === 'private'
+  return { is_private: hidden, password: hidden && fields.get('password') ? String(fields.get('password')) : undefined }
+}
+
+export function AccessFields({ game }: { game?: Game }) {
+  const [hidden, setHidden] = useState(Boolean(game?.is_private || game?.invite_only))
+  return <>
+    <Field label={t("Access")}>{id => <select id={id} name="privacy" value={hidden ? 'private' : 'public'}
+      onChange={event => setHidden(event.currentTarget.value === 'private')}>
+      <option value="public">{t("Public")}</option><option value="private">{t("Private, by password")}</option>
+    </select>}</Field>
+    {hidden && <Field label={t(game?.is_private ? "New password" : "Password")} help={game?.is_private ? "Leave empty to keep the current password." : "At least 6 characters. Share it with those you invite."}>
+      {id => <input id={id} name="password" type="text" autoComplete="off" minLength={6} maxLength={64} required={!game?.is_private} />}</Field>}
+  </>
+}
+
 function matchFields(fields: FormData, capacity: number) {
   return {
     title: String(fields.get('title') ?? '').trim(), capacity, game_format: String(fields.get('game_format')),
     field_type: String(fields.get('field_type')), surface: String(fields.get('surface')), skill: String(fields.get('skill')),
-    competitive: fields.get('game_type') === 'competitive', invite_only: fields.get('privacy') === 'invite',
+    competitive: fields.get('game_type') === 'competitive', ...accessFields(fields),
     require_approval: fields.has('require_approval'), reserve_capacity: Number(fields.get('reserve_capacity')),
     signup_deadline: formDeadline(fields.get('signup_deadline')),
     cancellation_deadline: formDeadline(fields.get('cancellation_deadline')),
@@ -131,7 +152,7 @@ function ReviewCard({ review, demoBooking }: { review: MatchReview; demoBooking:
       <div><dt>{t("Venue and time")}</dt><dd>{review.venue} · {dateTime(review.starts)}–{localTime(review.ends)}</dd></div>
       <div><dt>{t("Free places")}</dt><dd>{fields.capacity - 1} / {fields.capacity}</dd></div>
       <div><dt>{t("Reserve players")}</dt><dd>{fields.reserve_capacity}</dd></div>
-      <div><dt>{t("Visibility")}</dt><dd>{t(fields.invite_only ? "Invitation link only" : "Public")}</dd></div>
+      <div><dt>{t("Access")}</dt><dd>{t(fields.is_private ? "Private, by password" : "Public")}</dd></div>
       <div><dt>{t("Venue cost")}</dt><dd>{money(total)}</dd></div>
       <div><dt>{t("Per player")}</dt><dd>{t("Free")}</dd></div>
       <div><dt>{t("Signup deadline (Almaty)")}</dt><dd>{fields.signup_deadline ? dateTime(fields.signup_deadline) : t("At kickoff")}</dd></div>
@@ -258,9 +279,7 @@ export function PlayerGameForm({ game, bookings = [], saved, demoBooking = false
           value={capacity || ''} onChange={event => setCapacity(Number(event.currentTarget.value))} required />}</Field>
         <Field label={t("Reserve players")}>{id => <input id={id} name="reserve_capacity" type="number" min={0} max={30}
           defaultValue={game?.reserve_capacity ?? 0} required />}</Field>
-        <Field label={t("Visibility")}>{id => <select id={id} name="privacy" defaultValue={game?.invite_only ? 'invite' : 'public'}>
-          <option value="public">{t("Public")}</option><option value="invite">{t("Invitation link only")}</option>
-        </select>}</Field>
+        <AccessFields game={game} />
       </div>
       <label className="game-checkbox"><input type="checkbox" name="require_approval" defaultChecked={game?.require_approval} /> {t("Approve join requests")}</label>
     </Group>

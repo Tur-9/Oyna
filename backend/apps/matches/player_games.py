@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from django.conf import settings
+from django.contrib.auth.hashers import check_password
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -11,6 +12,14 @@ from rest_framework.response import Response
 
 from apps.accounts.capabilities import can_play, playing_q, require_play
 from apps.accounts.models import Role
+from apps.accounts.private_access import (
+    PasswordInput,
+    make_password,
+    password_field,
+    require_unlock,
+    unlock,
+    unlocked,
+)
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.models import Booking, BookingStatus
@@ -35,7 +44,7 @@ from apps.payments.providers import provider
 from config.errors import DomainError
 
 from . import notices, places
-from .models import GameFormat, PlayerGame, PlayerSeat, SeatStatus
+from .models import GameFormat, PlayerGame, PlayerGameInvite, PlayerSeat, SeatStatus
 from .notices import ACTIVE_SEATS
 from .roster import roster
 
@@ -53,7 +62,8 @@ class GameFields(StrictSerializer):
         choices=("ANY", "BEGINNER", "INTERMEDIATE", "ADVANCED"), allow_blank=True, default=""
     )
     competitive = serializers.BooleanField(default=False)
-    invite_only = serializers.BooleanField(default=False)
+    is_private = serializers.BooleanField(required=False)
+    password = password_field(required=False, allow_blank=False)
     require_approval = serializers.BooleanField(default=False)
     reserve_capacity = serializers.IntegerField(min_value=0, max_value=30, default=0)
     signup_deadline = serializers.DateTimeField(required=False, allow_null=True)
@@ -73,6 +83,54 @@ class GameInput(GameFields):
         if "slot_id" in attrs and not {"duration_minutes", "expected_total_price_kzt"} <= set(attrs):
             raise serializers.ValidationError("Review the duration and price of the published slot.")
         return attrs
+
+
+ACCESS_FIELDS = ("is_private", "password")
+
+
+def access_fields(form, row=None):
+    """What to store for the chosen access. A private match keeps its password until a new one is given."""
+    private, password = form.get("is_private"), form.get("password")
+    if private is None and password is None:
+        return {}
+    if private is False:
+        # Public also opens a match that used to be shared by link only.
+        return {"access_password": "", "invite_only": False}
+    if password:
+        return {"access_password": make_password(password), "invite_only": False}
+    if row and row.access_password:
+        return {}
+    raise DomainError(409, "PASSWORD_NEEDED", "Set a password for a private match.")
+
+
+def is_closed(row):
+    """Closed matches spread only through their host."""
+    return bool(row.invite_only or row.access_password)
+
+
+def may_open(request, row):
+    """Whether a private match's details are shown to this visitor."""
+    if not row.access_password:
+        return True
+    user = request.user
+    if user.is_authenticated and (
+        row.booking.player_id == user.pk
+        or row.seats.filter(player=user, status__in=ACTIVE_SEATS).exists()
+        or row.invites.filter(player=user).exists()
+    ):
+        return True
+    return unlocked(request, "match", row.pk, row.access_password)
+
+
+def locked_data(row):
+    """All that a private match tells someone without the password."""
+    claim = row.booking.claim
+    return {
+        "id": str(row.pk), "title": row.title, "game_format": row.game_format,
+        "facility_id": str(claim.facility_id), "facility_name": row.booking.venue_snapshot["name"],
+        "starts_at": iso_utc(claim.starts_at), "ends_at": iso_utc(claim.ends_at),
+        "is_private": True, "locked": True,
+    }
 
 
 class JoinInput(StrictSerializer):
@@ -199,7 +257,7 @@ def data(row, user=None, viewer=None):
         "facility_name": row.booking.venue_snapshot["name"], "facility_id": str(claim.facility_id),
         "open": accepting, "state": game_state(row, now, available), "join_action": join_action,
         "game_format": row.game_format, "field_type": row.field_type, "surface": row.surface, "skill": row.skill,
-        "competitive": row.competitive, "invite_only": row.invite_only, "require_approval": row.require_approval,
+        "competitive": row.competitive, "invite_only": row.invite_only, "is_private": bool(row.access_password), "require_approval": row.require_approval,
         "reserve_capacity": row.reserve_capacity, "reserve_count": row.reserve_count,
         "field_cost_kzt": total,
         "signup_deadline": iso_utc(row.signup_deadline) if row.signup_deadline else None,
@@ -221,7 +279,7 @@ def data(row, user=None, viewer=None):
         live = booking_live(row, now) and row.cancelled_at is None
         result["can_move"] = playing and live
         # A closed match spreads only through its host.
-        result["can_invite"] = accepting and bool(next_seat) and (host or (playing and not row.invite_only))
+        result["can_invite"] = accepting and bool(next_seat) and (host or (playing and not is_closed(row)))
         result["can_leave"] = (
             status in ACTIVE_SEATS and booking_live(row, now) and row.cancelled_at is None
             and now < leave_cutoff(row)
@@ -292,7 +350,7 @@ class GameList(AccountView):
         if game_format := filters.get("game_format"):
             query = query.filter(game_format=game_format)
         # Matches that have already kicked off are not eligible, so this is the upcoming list.
-        return Response([data(row) for row in query[:100]])
+        return Response([locked_data(row) if row.access_password else data(row) for row in query[:100]])
 
 
 class GameDetail(AccountView):
@@ -302,6 +360,8 @@ class GameDetail(AccountView):
         row = get_object_or_404(game_rows(), pk=pk)
         if not can_view(row, request.user, request.query_params.get("invite")):
             raise DomainError(404, "NOT_FOUND", "This player match is unavailable.")
+        if not may_open(request, row):
+            return Response(locked_data(row))
         return Response(data(row, request.user))
 
     @transaction.atomic
@@ -316,7 +376,9 @@ class GameDetail(AccountView):
             raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
         form = GameFields(data=request.data, partial=True)
         form.is_valid(raise_exception=True)
-        fields = form.validated_data
+        fields = dict(form.validated_data)
+        access = {name: fields.pop(name) for name in ACCESS_FIELDS if name in fields}
+        fields.update(access_fields(access, row))
         validate_fields({field: value for field, value in fields.items() if value != getattr(row, field)},
                         row.booking, now)
         confirmed = row.seats.filter(status=SeatStatus.CONFIRMED).count()
@@ -345,7 +407,7 @@ class HostedGames(AccountView):
             "games": [data(row, viewer=request.user) for row in game_rows().filter(booking__player=request.user)
                       .order_by("-booking__claim__starts_at", "pk")[:100]],
             # A paid place stays listed after leaving, so the refund can still be seen.
-            "participations": [data(row, request.user) for row in game_rows().filter(
+            "participations": [data(row, request.user) if may_open(request, row) else locked_data(row) for row in game_rows().filter(
                 pk__in=PlayerSeat.objects.filter(
                     Q(status__in=ACTIVE_SEATS) | Q(paid_at__isnull=False), player=request.user,
                 ).values("game_id"),
@@ -364,7 +426,8 @@ class HostedGames(AccountView):
     def post(self, request):
         form = parsed(GameInput, request.data)
         booker_lock(request.user.pk)
-        digest = fingerprint(form)
+        # The password stays out of the stored fingerprint, which must not help anyone guess it.
+        digest = fingerprint({name: value for name, value in form.items() if name != "password"})
         ref = form.get("booking_id")
         lookup = None
         if not ref:
@@ -386,16 +449,35 @@ class HostedGames(AccountView):
         )
         if lookup and (booking.claim.ends_at - booking.claim.starts_at).total_seconds() / 60 != form["duration_minutes"]:
             raise DomainError(409, "SLOT_CHANGED", "The published slot no longer matches the requested duration.")
-        fields = {field: value for field, value in form.items() if field not in BOOKING_FIELDS}
+        skipped = BOOKING_FIELDS | set(ACCESS_FIELDS)
+        fields = {field: value for field, value in form.items() if field not in skipped}
+        access = {name: form[name] for name in ACCESS_FIELDS if name in form}
         validate_fields(fields, booking, timezone.now())
-        game, created = PlayerGame.objects.get_or_create(booking=booking, defaults=fields)
-        if not created and any(getattr(game, field) != value for field, value in fields.items()):
+        game, created = PlayerGame.objects.get_or_create(
+            booking=booking, defaults=fields | access_fields(access)
+        )
+        private = bool(access.get("is_private", access.get("password")))
+        password = access.get("password")
+        if not created and (
+            any(getattr(game, field) != value for field, value in fields.items())
+            or private != bool(game.access_password)
+            or (password and not check_password(password, game.access_password))
+        ):
             raise DomainError(409, "GAME_ALREADY_EXISTS", "This reservation already has a player match.")
         result = data(game_rows().get(pk=game.pk), request.user)
         status = 201 if created else 200
         if lookup:
             remember(lookup, digest, result, status)
         return Response(result, status=status)
+
+
+class GameUnlock(AccountView):
+    # Not atomic: a wrong password must still be counted.
+    def post(self, request, pk):
+        form = parsed(PasswordInput, request.data)
+        row = get_object_or_404(public_games().exclude(access_password=""), pk=pk)
+        unlock(request, "match", row.pk, form["password"], row.access_password)
+        return Response(status=204)
 
 
 def book_field(player_id, source, key):
@@ -477,10 +559,14 @@ class GameAction(AccountView):
                 raise DomainError(404, "NOT_FOUND", "This player match is unavailable.")
             if not joining_open(row, now) or not eligible_bookings().filter(pk=row.booking_id).exists():
                 raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
+            if not may_open(request, row):
+                require_unlock(request, "match", row.pk, row.access_password)
             self.join(row, player, parsed(JoinInput, request.data), now)
         else:
             raise DomainError(403, "FORBIDDEN", "This player match action is unavailable.")
-        return Response(data(game_rows().get(pk=pk), player))
+        fresh = game_rows().get(pk=pk)
+        # Leaving, or an action that changed nothing, must not show a private match to an outsider.
+        return Response(data(fresh, player) if may_open(request, fresh) else locked_data(fresh))
 
     def join(self, row, player, form, now):
         seat = row.seats.filter(player=player).first()
@@ -514,7 +600,7 @@ class GameAction(AccountView):
     def invite(self, row, player, host, friend_id, now):
         require_play(player)
         playing = row.host_plays if host else row.seats.filter(player=player, status=SeatStatus.CONFIRMED).exists()
-        if not (host or (playing and not row.invite_only)):
+        if not (host or (playing and not is_closed(row))):
             raise DomainError(403, "FORBIDDEN", "You cannot invite players to this match.")
         if not joining_open(row, now) or not eligible_bookings().filter(pk=row.booking_id).exists():
             raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
@@ -524,6 +610,9 @@ class GameAction(AccountView):
             player=friend, status__in=(*ACTIVE_SEATS, SeatStatus.REMOVED)
         ).exists():
             raise DomainError(409, "CANNOT_INVITE", "This player cannot be invited to this match.")
+        if host:
+            # Only the host's invitation opens the match without its password, now or if it turns private later.
+            PlayerGameInvite.objects.get_or_create(game=row, player=friend)
         link = f"/player-games/{row.pk}" + (f"?invite={row.invite_code}" if row.invite_only else "")
         invitation(friend.pk, player.pk, row.pk, row.title, link)
 
@@ -564,6 +653,7 @@ class GameAction(AccountView):
             ):
                 notices.tell(row, [seat.player_id], NoticeKind.PLAYER_GAME_DECLINED)
                 seat.status = SeatStatus.REMOVED
+                row.invites.filter(player_id=seat.player_id).delete()
             else:
                 return
             seat.save(update_fields=["status", "place"])
