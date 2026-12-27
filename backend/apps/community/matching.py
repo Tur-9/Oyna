@@ -1,4 +1,4 @@
-from .models import Level
+from .models import SPORT_POSITIONS, Level
 
 # Everyone plays in Almaty, so location does not take part in the score.
 WEIGHTS = {"availability": 35, "level": 30, "positions": 20, "sport": 15}
@@ -33,7 +33,13 @@ def compatibility(team, profile):
     availability, availability_reason = overlap(
         team.availability, profile.availability, WEIGHTS["availability"], "time window"
     )
-    positions, position_reason = overlap(team.positions, profile.positions, WEIGHTS["positions"], "position")
+    if team.sport.slug in SPORT_POSITIONS:
+        positions, position_reason = overlap(
+            team.positions, profile.positions, WEIGHTS["positions"], "position"
+        )
+    else:
+        # Nothing to compare, so the sport does not cost a candidate these points.
+        positions, position_reason = WEIGHTS["positions"], "This sport has no positions."
     points = {
         "availability": availability,
         "level": level,

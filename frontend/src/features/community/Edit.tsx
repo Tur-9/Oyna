@@ -9,7 +9,7 @@ import { useResource } from '../../shared/useResource'
 import { AvatarUpload } from '../accounts/AvatarUpload'
 import { PlayerAccess } from '../bookings/History'
 import { CommunityShell, MutationFeedback, useTaxonomy } from './CommunityUI'
-import { days, human, levels, periods, positions } from './types'
+import { days, human, levels, periods, positionsFor } from './types'
 import type { Preferences, Profile, Team, TeamDetail } from './types'
 
 const blankTeam = { name: '', description: '', sport: '', level: '', positions: [], availability: [], recruiting: true } satisfies Partial<Team>
@@ -18,17 +18,20 @@ function toggle(list: string[], value: string, checked: boolean) {
   return checked ? [...list, value] : list.filter(item => item !== value)
 }
 
-function PreferenceFields({ value, change }: { value: Preferences; change: (value: Partial<Preferences>) => void }) {
+function PreferenceFields({ value, sports, change }: {
+  value: Preferences; sports: string[]; change: (value: Partial<Preferences>) => void
+}) {
+  const positions = positionsFor(sports)
   return <>
     <Field label={t("Playing level")}>{id => <select value={value.level} id={id} onChange={e => change({ level: e.target.value as Preferences['level'] })}>
       <option value="">{t("Unspecified")}</option>{levels.map(level => <option key={level} value={level}>{human(level)}</option>)}
     </select>}</Field>
-    <fieldset className="community-options">
+    {positions.length > 0 && <fieldset className="community-options">
       <legend>{t("Preferred positions")}</legend>
       <div className="community-checks">{positions.map(position => <label key={position}>
         <input type="checkbox" checked={value.positions.includes(position)} onChange={e => change({ positions: toggle(value.positions, position, e.target.checked) })} />{human(position)}
       </label>)}</div>
-    </fieldset>
+    </fieldset>}
     <fieldset className="community-options">
       <legend>{t("Weekly availability")}</legend>
       <p className="field-hint">{t("Almaty time. Morning 06:00–12:00 · Afternoon 12:00–18:00 · Evening 18:00–24:00.")}</p>
@@ -70,7 +73,9 @@ function ProfileForm({ initial }: { initial: Profile }) {
           <input type="checkbox" checked={profile.sports.includes(sport.slug)} onChange={e => patch({ sports: toggle(profile.sports, sport.slug, e.target.checked) })} />{t(sport.name)}
         </label>)}</div>}</ResourcePanel>
       </fieldset>
-      <PreferenceFields value={profile} change={patch} />
+      {/* Positions saved before any sport was chosen were football ones. */}
+      <PreferenceFields value={profile} change={patch}
+        sports={profile.sports.length || !profile.positions.length ? profile.sports : ['football']} />
       <fieldset className="community-options"><legend>{t("Privacy")}</legend>
         <label><input type="checkbox" checked={profile.is_public} onChange={e => patch({ is_public: e.target.checked })} /> {t("Publish in the player directory")}</label>
         <label><input type="checkbox" checked={profile.show_details} onChange={e => patch({ show_details: e.target.checked })} /> {t("Share my bio and playing preferences on my public profile")}</label>
@@ -104,7 +109,9 @@ function TeamForm({ initial }: { initial?: Team }) {
   const navigate = useNavigate()
   return <form className="surface community-form" data-unsaved="" onSubmit={async event => {
     event.preventDefault()
-    const { name, description, sport, level, positions, availability, recruiting } = team
+    const { name, description, sport, level, availability, recruiting } = team
+    // Positions of a previously chosen sport mean nothing to this team.
+    const positions = team.positions.filter(position => positionsFor([sport]).includes(position))
     const response = await mutation.submit<Team>(initial ? `/community/teams/${initial.id}/edit/` : '/community/teams/create/',
       { name, description, sport, level, positions, availability, recruiting }, { method: initial ? 'PUT' : 'POST' })
     if (response) navigate(`/community/teams/${response.data.id}`, { state: { teamSaved: true } })
@@ -121,7 +128,7 @@ function TeamForm({ initial }: { initial?: Team }) {
       </div>
       {sports.result.status === 'error' && <button type="button" className="text-link" onClick={sports.retry}>{t("Retry sport list")}</button>}
       <h2>{t("Recruitment preferences")}</h2>
-      <PreferenceFields value={team} change={patch} />
+      <PreferenceFields value={team} sports={team.sport ? [team.sport] : []} change={patch} />
       <div className="community-checks"><label><input type="checkbox" checked={team.recruiting} onChange={e => patch({ recruiting: e.target.checked })} /> {t("Accept applications")}</label></div>
     </fieldset>
     <MutationFeedback {...mutation} />

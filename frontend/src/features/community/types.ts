@@ -4,7 +4,23 @@ export const levels = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'] as const
 export type Level = (typeof levels)[number]
 export const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 export const periods = ['morning', 'afternoon', 'evening']
-export const positions = ['goalkeeper', 'defender', 'midfielder', 'forward', 'flexible']
+// Positions by sport slug. A sport that is not listed has none. Keep in step with the backend.
+const sportPositions: Record<string, string[]> = {
+  football: ['goalkeeper', 'defender', 'midfielder', 'forward'],
+  futsal: ['goalkeeper', 'defender', 'winger', 'pivot'],
+  basketball: ['point_guard', 'shooting_guard', 'small_forward', 'power_forward', 'center'],
+  volleyball: ['setter', 'outside_hitter', 'opposite', 'middle_blocker', 'libero'],
+  'beach-volleyball': ['blocker', 'court_defender'],
+  handball: ['goalkeeper', 'winger', 'backcourt', 'pivot'],
+  hockey: ['goalkeeper', 'defender', 'forward'],
+  floorball: ['goalkeeper', 'defender', 'forward'],
+  rugby: ['rugby_forward', 'rugby_back'],
+}
+
+export function positionsFor(sports: string[]) {
+  const found = [...new Set(sports.flatMap(sport => sportPositions[sport] ?? []))]
+  return found.length ? [...found, 'flexible'] : found
+}
 export type Preferences = { level: Level | ''; positions: string[]; availability: string[] }
 export type PlayerStub = { id: string | null; display_name: string; avatar: string; avatar_url?: string; is_sample: boolean }
 export type Profile = Preferences & PlayerStub & {

@@ -8,7 +8,7 @@ from .models import AVATARS, POSITIONS, WINDOWS, Level
 
 class Preferences(StrictSerializer):
     availability = serializers.ListField(child=serializers.ChoiceField(WINDOWS), default=list, max_length=21)
-    positions = serializers.ListField(child=serializers.ChoiceField(POSITIONS), default=list, max_length=5)
+    positions = serializers.ListField(child=serializers.ChoiceField(POSITIONS), default=list, max_length=len(POSITIONS))
     level = serializers.ChoiceField(Level.values, allow_blank=True, default="")
 
     def validate(self, attrs):
