@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
-import { almatyToday, shiftDay } from '../../shared/almaty'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { almatyToday, localTime, shiftDay } from '../../shared/almaty'
 import { Feedback } from '../../shared/Feedback'
 import { Field, RequestError } from '../../shared/Form'
 import { dateTime, t, tf } from '../../shared/i18n'
@@ -27,20 +27,19 @@ type Tournament = {
   joined?: boolean
   can_manage?: boolean
   can_review?: boolean
+  organizer_name?: string
   registrants?: string[]
 }
-type HostVenue = { id: string; name: string; own: boolean; sports: { slug: string; name: string }[] }
+type HostVenue = { id: string; name: string; own: boolean; opens_at: string; closes_at: string; sports: { slug: string; name: string }[] }
 const statuses = {
   PENDING: 'Awaiting venue approval', OPEN: 'Registration open',
   CLOSED: 'Registration closed', CANCELLED: 'Cancelled',
 } as const
 
 function days(row: Tournament) {
-  // Tournaments created before whole-day booking last a single slot, so their time still matters.
-  if (Date.parse(row.ends_at) - Date.parse(row.starts_at) <= 3 * 3600_000) return dateTime(row.starts_at)
   const first = dateTime(row.starts_at, { dateStyle: 'medium' })
   const last = dateTime(row.ends_at, { dateStyle: 'medium' })
-  return first === last ? first : `${first} – ${last}`
+  return `${first === last ? first : `${first} – ${last}`} · ${tf("Starts at {0}", localTime(row.starts_at))}`
 }
 
 function TournamentCards({ endpoint }: { endpoint: string }) {
@@ -58,15 +57,48 @@ function TournamentCards({ endpoint }: { endpoint: string }) {
   </article>)}</div>
 }
 
+function RequestCard({ row, reviewed }: { row: Tournament; reviewed: () => void }) {
+  const mutation = useMutation()
+  async function act(action: string) { if (await mutation.submit(`/tournaments/${row.id}/${action}/`, {})) reviewed() }
+  return <article className="surface detail-panel tournament-panel">
+    <h3><Link className="text-link" to={`/tournaments/${row.id}`}>{row.name}</Link></h3>
+    <p>{tf("Organizer: {0}", row.organizer_name)}</p>
+    <p>{t(row.sport_name)} · {row.facility_name}</p>
+    <p className="muted">{days(row)} · {tf("{0} of {1} players", row.entry_count, row.capacity)}</p>
+    <div className="action-row">
+      <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act('approve')}>{t("Approve and reserve days")}</button>
+      <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void act('cancel')}>{t("Decline request")}</button>
+    </div>
+    <RequestError error={mutation.error} />
+  </article>
+}
+
 export function TournamentsPage() {
   const { session } = useSession()
+  const [params, setParams] = useSearchParams()
+  const user = session.status === 'authenticated' ? session.user : null
+  const isOwner = Boolean(user?.owner_status)
+  const requests = useResource<Tournament[]>(isOwner ? '/owner/tournaments/?pending=1' : null)
+  const showRequests = isOwner && params.get('tab') === 'requests'
+  const pending = requests.result.status === 'ready' ? requests.result.data : []
   return <section>
     <div className="section-heading"><h1>{t("Tournaments")}</h1>
-      {session.status === 'authenticated' && (session.user.organizer_status || session.user.owner_status) &&
-        <Link className="button button-primary" to={session.user.owner_status ? '/owner/tournaments' : '/organizer/tournaments'}>{t("Create tournament")}</Link>}
+      {user && (user.organizer_status || user.owner_status) &&
+        <Link className="button button-primary" to={user.owner_status ? '/owner/tournaments' : '/organizer/tournaments'}>{t("Create tournament")}</Link>}
       {session.status === 'anonymous' && <Link className="text-link" to="/register?role=organizer">{t("Register as an organizer")}</Link>}
     </div>
-    <TournamentCards endpoint="/tournaments/" />
+    {isOwner && <div className="segmented tournament-tabs">
+      <button type="button" aria-pressed={!showRequests} onClick={() => setParams({})}>{t("All tournaments")}</button>
+      <button type="button" aria-pressed={showRequests} onClick={() => setParams({ tab: 'requests' })}>{t("Venue requests")}{pending.length > 0 && ` (${pending.length})`}</button>
+    </div>}
+    {!showRequests && <TournamentCards endpoint="/tournaments/" />}
+    {showRequests && requests.result.status === 'loading' && <Feedback title={t("Loading tournaments…")} />}
+    {showRequests && requests.result.status === 'error' && <Feedback title={t("Could not load tournaments")} error>
+      <RequestError error={requests.result.error} /><button className="button button-outline" onClick={requests.retry}>{t("Try again")}</button>
+    </Feedback>}
+    {showRequests && requests.result.status === 'ready' && (pending.length
+      ? <div className="venue-grid">{pending.map(row => <RequestCard key={row.id} row={row} reviewed={requests.retry} />)}</div>
+      : <p className="muted">{t("No requests from organizers.")}</p>)}
   </section>
 }
 
@@ -78,6 +110,9 @@ function TournamentForm({ created }: { created: () => void }) {
   const [last, setLast] = useState(tomorrow)
   const mutation = useMutation()
   const selected = venues.result.status === 'ready' ? venues.result.data.find(venue => venue.id === facilityId) : undefined
+  const sports = useResource<{ slug: string; name: string }[]>('/sports/')
+  const others = sports.result.status === 'ready'
+    ? sports.result.data.filter(sport => !selected?.sports.some(own => own.slug === sport.slug)) : []
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -85,7 +120,7 @@ function TournamentForm({ created }: { created: () => void }) {
     const form = event.currentTarget
     if (await mutation.submit('/organizer/tournaments/', {
       name: fields.get('name'), description: fields.get('description'), sport: fields.get('sport'),
-      venue_id: facilityId, start_date: first, end_date: last, capacity: Number(fields.get('capacity')),
+      venue_id: facilityId, start_date: first, end_date: last, start_time: fields.get('start_time'), capacity: Number(fields.get('capacity')),
     }, { notice: selected?.own ? 'Tournament created.' : 'Venue approval requested.' })) {
       form.reset()
       selectFacility('')
@@ -104,7 +139,10 @@ function TournamentForm({ created }: { created: () => void }) {
       {venues.result.status === 'ready' && venues.result.data.map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
     </select>}</Field>
     <Field label={t("Sport")}>{id => <select id={id} key={facilityId} name="sport" required disabled={!selected}>
-      {selected?.sports.map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}
+      {selected && <>
+        <optgroup label={t("Sports at this venue")}>{selected.sports.map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}</optgroup>
+        {others.length > 0 && <optgroup label={t("Other sports")}>{others.map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}</optgroup>}
+      </>}
     </select>}</Field>
     <Field label={t("First day")}>{id => <input id={id} type="date" min={tomorrow} required value={first} onChange={event => {
       const value = event.currentTarget.value
@@ -112,6 +150,7 @@ function TournamentForm({ created }: { created: () => void }) {
       if (value > last) setLast(value)
     }} />}</Field>
     <Field label={t("Last day")} help="The venue is booked for these days in full, up to 14 days.">{id => <input id={id} type="date" min={first} max={first ? shiftDay(first, 13) : undefined} required value={last} onChange={event => setLast(event.currentTarget.value)} />}</Field>
+    <Field label={t("Tournament start time")} help="Play begins at this time on the first day.">{id => <input id={id} key={facilityId} name="start_time" type="time" required defaultValue={selected?.opens_at ?? '10:00'} min={selected?.opens_at} max={selected?.closes_at} />}</Field>
     <Field label={t("Tournament name")}>{id => <input id={id} name="name" required maxLength={120} />}</Field>
     <Field label={t("Description")}>{id => <textarea id={id} name="description" maxLength={1500} />}</Field>
     <Field label={t("Player capacity")}>{id => <input id={id} name="capacity" type="number" min="2" max="128" defaultValue="16" required />}</Field>

@@ -10,7 +10,7 @@ import { DayStrip } from './DayStrip'
 import type { Facility, Lookup } from './types'
 
 const order = ['football', 'padel', 'basketball', 'tennis', 'volleyball', 'badminton']
-const rank = (slug: string) => { const index = order.indexOf(slug); return index < 0 ? order.length : index }
+const rank = (slug: string) => order.indexOf(slug)
 const matchDay = (match: Match) => almatyDate(new Date(match.starts_at))
 
 /** The day is optional; tapping a sport is the whole search. */
@@ -51,7 +51,7 @@ export function QuickStart() {
     {sports.result.status === 'error' && <p className="message message-error" role="alert">{t("Filter options could not load.")} <button type="button" className="text-link" onClick={sports.retry}>{t("Retry options")}</button></p>}
     <Reveal kind="lines" className="stage">
       <nav className="sport-tiles" aria-label={t('Browse sports')}>
-        {sports.result.status === 'ready' && [...sports.result.data].sort((a, b) => rank(a.slug) - rank(b.slug)).map(sport => sport.slug === 'football'
+        {sports.result.status === 'ready' && sports.result.data.filter(sport => order.includes(sport.slug)).sort((a, b) => rank(a.slug) - rank(b.slug)).map(sport => sport.slug === 'football'
           ? <Link key={sport.slug} to={link(sport.slug)} className="sport-football">
               <span className="sport-name">{t(sport.name)}</span>
               <span className="sport-count">{count(sport.slug)}</span>
@@ -59,7 +59,7 @@ export function QuickStart() {
               <span className="round-link" aria-hidden="true"><Arrow /></span>
             </Link>
           : <Link key={sport.slug} to={link(sport.slug)} className="sport-tile">
-              {order.includes(sport.slug) && <img src={`/art/photo/court-${sport.slug}-1280.webp`} alt="" width="1280" height="800" loading="lazy" decoding="async" />}
+              <img src={`/art/photo/court-${sport.slug}-1280.webp`} alt="" width="1280" height="800" loading="lazy" decoding="async" />
               <span className="sport-name">{t(sport.name)}</span>
               <span className="sport-count">{count(sport.slug)}</span>
             </Link>)}
@@ -75,5 +75,8 @@ export function QuickStart() {
         : matches.status === 'ready' && <p className="stage-widget"><span>{t("No open matches")}</span></p>}
       <DayStrip value={day} onChange={choose} label={t("Day")} anyLabel={t("Any day")} note={perDay} />
     </Reveal>
+    {sports.result.status === 'ready' && <nav className="chips" aria-label={t('Other sports')}>
+      {sports.result.data.filter(sport => !order.includes(sport.slug)).map(sport => <Link key={sport.slug} to={link(sport.slug)}>{t(sport.name)}</Link>)}
+    </nav>}
   </div>
 }

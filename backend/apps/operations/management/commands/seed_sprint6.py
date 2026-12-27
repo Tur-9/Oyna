@@ -114,8 +114,8 @@ class Command(BaseCommand):
         result = {}
         today = local_today()
         for city, city_name in CITY_NAMES.items():
-            for index, (sport, sport_name) in enumerate(SPORT_NAMES.items()):
-                first, second = SPORT_AMENITIES[sport]
+            for index, (sport, (first, second)) in enumerate(SPORT_AMENITIES.items()):
+                sport_name = SPORT_NAMES[sport]
                 slug = f"{city}-{sport}"
                 venue, created = Facility.objects.get_or_create(
                     pk=stable(slug),

@@ -25,6 +25,9 @@ export function Search({ params, sports, expanded, setExpanded }: {
   const [minPrice, setMinPrice] = useState(params.get('min_price_kzt') ?? '')
   const [date, setDate] = useState(params.get('date') ?? '')
   const [availability, setAvailability] = useState(params.get('available') ?? '')
+  const [sport, setSport] = useState(params.get('sport') ?? '')
+  // Formats such as 5v5 describe football pitches only.
+  const footballFormats = ['', 'football', 'futsal'].includes(sport)
   const activeCount = searchKeys.filter(key => key !== 'q' && params.get(key)).length
   const defaults = (name: string) => params.get(name) ?? ''
 
@@ -62,10 +65,10 @@ export function Search({ params, sports, expanded, setExpanded }: {
       </div>
       <div id={filterId} className={`catalog-filter-content ${expanded ? "catalog-filters-open" : ""}`}>
       <div className="search-fields search-primary">
-        <Field label={t("Football format")} help="Shows venues that list their formats.">{id => <select id={id} name="game_format" defaultValue={defaults('game_format')}>
+        {footballFormats && <Field label={t("Football format")} help="Shows venues that list their formats.">{id => <select id={id} name="game_format" defaultValue={defaults('game_format')}>
           <option value="">{t("Any format")}</option>
           {gameFormats.map(format => <option key={format}>{format}</option>)}
-        </select>}</Field>
+        </select>}</Field>}
         <Field label={t("Date (Almaty)")}>{id => <input id={id} name="date" type="date" min={almatyToday()} value={date} onChange={event => {
           const next = event.currentTarget.value
           setDate(next)
@@ -74,7 +77,7 @@ export function Search({ params, sports, expanded, setExpanded }: {
         <button className="button button-forest" type="submit">{t("Apply filters")}</button>
       </div>
       <div className="search-fields search-extra">
-        <Field label={t("Sport")}>{id => <select id={id} name="sport" defaultValue={defaults('sport')} key={sports.result.status}>
+        <Field label={t("Sport")}>{id => <select id={id} name="sport" defaultValue={sport} key={sports.result.status} onChange={event => setSport(event.currentTarget.value)}>
           <option value="">{t("All sports")}</option>
           {sports.result.status !== 'ready' && defaults('sport') && <option value={defaults('sport')}>{defaults('sport')}</option>}
           {sports.result.status === 'ready' && sports.result.data.map(sport => <option value={sport.slug} key={sport.id}>{t(sport.name)}</option>)}

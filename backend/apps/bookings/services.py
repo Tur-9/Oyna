@@ -58,9 +58,13 @@ def snapshot(venue):
     }
 
 
-def reservable_slot(data, now):
+def reservable_slot(player_id, data, now):
     reference = get_object_or_404(Slot.objects.only("facility_id"), pk=data["slot_id"])
     venue = venue_lock(reference.facility_id)
+    if venue.owner_id == player_id:
+        raise DomainError(
+            403, "OWN_VENUE", "You cannot book your own venue. Add an offline booking in your workspace."
+        )
     release_expired_holds(venue.pk)
     if not Facility.objects.bookable().filter(pk=venue.pk).exists():
         raise DomainError(404, "NOT_FOUND", "This facility is not available.")
@@ -114,7 +118,7 @@ def reserve(player_id, data, key):
     if cached := replay(lookup, digest):
         return cached
     now = business_now()
-    venue, slot, total, ends_at = reservable_slot(data, now)
+    venue, slot, total, ends_at = reservable_slot(player_id, data, now)
     claim = SlotClaim(
         facility=venue,
         slot=slot,

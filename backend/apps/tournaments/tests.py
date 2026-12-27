@@ -10,6 +10,7 @@ from apps.bookings.tests import make_slot, reserve
 from apps.facilities.models import ClaimKind, Facility, VerificationStatus
 from apps.facilities.schedule import ALMATY
 from apps.facilities.test_sprint_2 import client_for, mutate
+from apps.operations.models import Notification
 
 from .models import Tournament
 
@@ -34,9 +35,10 @@ class VenueQa(APITestCase):
         cls.stranger = User.objects.create_user("other-owner@qa.example.test", role=Role.OWNER,
                                                 owner_status=OwnerStatus.APPROVED)
 
-    def dto(self, name, days=1, capacity=4, first=None):
+    def dto(self, name, days=1, capacity=4, first=None, start_time="11:00"):
         first = first or self.slot.starts_at.astimezone(ALMATY).date()
         return {"venue_id": str(self.venue.pk), "name": name, "sport": "football", "capacity": capacity,
+                "start_time": start_time,
                 "start_date": str(first), "end_date": str(first + timedelta(days=days - 1))}
 
     def test_organizer_registration_does_not_grant_owner_or_staff_privileges(self):
@@ -127,6 +129,13 @@ class VenueQa(APITestCase):
         self.assertEqual(mutate(stranger, "post", path + "approve/", {}).status_code, 403)
         self.assertEqual(mutate(client_for(self.owner), "post", path + "approve/", {}).status_code, 200)
 
+    def test_a_sport_the_venue_does_not_list_is_left_to_the_venue_owner(self):
+        dto = {**self.dto("Chess evening"), "sport": "chess"}
+        created = mutate(client_for(self.organizer), "post", "/api/v1/organizer/tournaments/", dto)
+        self.assertEqual(created.json()["sport"], "chess")
+        path = f"/api/v1/tournaments/{created.json()['id']}/approve/"
+        self.assertEqual(mutate(client_for(self.owner), "post", path, {}).status_code, 200)
+
     def test_players_and_unverified_owners_cannot_create_tournaments(self):
         pending = User.objects.create_user("pending-owner@qa.example.test", role=Role.OWNER,
                                            owner_status=OwnerStatus.PENDING)
@@ -192,3 +201,25 @@ class VenueQa(APITestCase):
         self.assertEqual(created.status_code, 201)
         url = f"/api/v1/owner/facilities/{self.venue.pk}/"
         self.assertEqual(mutate(owner, "patch", url, {"opens_at": "06:00"}).status_code, 409)
+
+    def test_start_time_is_announced_while_the_venue_is_held_from_opening(self):
+        owner = client_for(self.owner)
+        route = "/api/v1/organizer/tournaments/"
+        late = mutate(owner, "post", route, self.dto("Night", start_time="23:30"))
+        self.assertEqual(late.status_code, 409)
+        self.assertEqual(mutate(owner, "post", route, self.dto("Noon", start_time="12:00")).status_code, 201)
+        row = Tournament.objects.select_related("claim").get()
+        self.assertEqual(row.starts_at.astimezone(ALMATY).time(), time(12))
+        self.assertEqual(row.claim.starts_at.astimezone(ALMATY).time(), self.venue.opens_at or time(9))
+
+    def test_organizer_request_notifies_the_owner_and_waits_in_their_requests(self):
+        route = "/api/v1/organizer/tournaments/"
+        self.assertEqual(mutate(client_for(self.organizer), "post", route, self.dto("Asked")).status_code, 201)
+        notice = Notification.objects.get(recipient=self.owner)
+        self.assertEqual((notice.kind, notice.title), ("TOURNAMENT_REQUEST", "Asked"))
+        owner = client_for(self.owner)
+        requests = owner.get("/api/v1/owner/tournaments/?pending=1").json()
+        self.assertEqual([row["name"] for row in requests], ["Asked"])
+        self.assertEqual(client_for(self.stranger).get("/api/v1/owner/tournaments/?pending=1").json(), [])
+        mutate(owner, "post", f"/api/v1/tournaments/{requests[0]['id']}/cancel/", {})
+        self.assertEqual(owner.get("/api/v1/owner/tournaments/?pending=1").json(), [])

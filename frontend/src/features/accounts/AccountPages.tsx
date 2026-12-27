@@ -6,6 +6,9 @@ import { api, ApiError } from '../../shared/api'
 import { Arrow } from '../../shared/Arrow'
 import { Feedback } from '../../shared/Feedback'
 import { Photo } from '../../shared/Photo'
+import { RequestError } from '../../shared/Form'
+import { useMutation } from '../../shared/useMutation'
+import { leaveSafely, markSaved } from '../../app/unsaved'
 import { AvatarUpload } from './AvatarUpload'
 import { roleLabels, useSession } from './Session'
 import type { User } from './Session'
@@ -161,11 +164,68 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   )
 }
 
+function AccountEditor({ user, close }: { user: User; close: () => void }) {
+  const { setUser } = useSession()
+  const details = useMutation()
+  const password = useMutation()
+  const verified = [user.owner_status, user.organizer_status].includes('APPROVED')
+
+  async function saveDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const saved = await details.submit<User>('/auth/me/', {
+      display_name: data.get('display_name'), email: data.get('email'), current_password: data.get('current_password'),
+    }, { method: 'PATCH', notice: 'Account saved.' })
+    if (!saved) return
+    setUser(saved.data)
+    form.querySelector<HTMLInputElement>('[name="current_password"]')!.value = ''
+    markSaved(form)
+  }
+
+  async function savePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    if (await password.submit('/auth/password/', Object.fromEntries(new FormData(form)), { notice: 'Password changed.' })) form.reset()
+  }
+
+  return <section className="surface workspace-panel form-panel" aria-labelledby="account-editor-title">
+    <h2 id="account-editor-title">{t("Edit account")}</h2>
+    {(user.owner_status || user.organizer_status) && <p className="muted">{t("The name, phone and business details you submitted for verification do not change here.")}</p>}
+    <RequestError error={details.error} />
+    {details.notice && <p className="message" role="status">{details.notice}</p>}
+    <form data-unsaved="" onSubmit={saveDetails}>
+      <fieldset disabled={details.busy} className="editor-grid" aria-label={t("Account details")}>
+        <AuthField label={t("Display name")} name="display_name" autoComplete="nickname" required maxLength={80} defaultValue={user.display_name} readOnly={verified} hint={verified ? 'The name cannot be changed after verification.' : undefined} />
+        <AuthField label={t("Email address")} name="email" type="email" autoComplete="email" spellCheck={false} required maxLength={254} defaultValue={user.email} />
+        <div className="span-all"><AuthField label={t("Current password")} name="current_password" type="password" autoComplete="current-password" maxLength={128} hint="Needed only to change the email." /></div>
+        <div className="span-all action-row">
+          <button className="button button-primary" type="submit">{details.busy ? t("Saving…") : t("Save account")}</button>
+          <button className="button button-outline" type="button" onClick={() => leaveSafely(close)}>{t("Close")}</button>
+        </div>
+      </fieldset>
+    </form>
+    <h3>{t("Change password")}</h3>
+    <RequestError error={password.error} />
+    {password.notice && <p className="message" role="status">{password.notice}</p>}
+    <form data-unsaved="" onSubmit={savePassword}>
+      <fieldset disabled={password.busy} className="editor-grid" aria-label={t("Change password")}>
+        <AuthField label={t("Current password")} name="current_password" type="password" autoComplete="current-password" required maxLength={128} />
+        <AuthField label={t("New password")} name="new_password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} hint="Use at least 12 characters." />
+        <div className="span-all action-row">
+          <button className="button button-outline" type="submit">{password.busy ? t("Saving…") : t("Change password")}</button>
+        </div>
+      </fieldset>
+    </form>
+  </section>
+}
+
 export function ProfilePage() {
   const { session, setUser, retry } = useSession()
   const navigate = useNavigate()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState(false)
 
   async function signOut() {
     setPending(true)
@@ -231,9 +291,11 @@ export function ProfilePage() {
               <nav className="profile-links" aria-label={t("My account")}><Link to="/bookings">{t("My bookings")}<Arrow /></Link><Link to="/participations">{t("My matches")}<Arrow /></Link>
                 <Link to="/community/profile">{t("My player profile")}<Arrow /></Link></nav></>}
             {user.role !== 'ADMIN' && <Link className="button button-outline" to="/verification">{t("Verification")}</Link>}
+            {!editing && <button className="button button-outline" type="button" onClick={() => setEditing(true)}>{t("Edit account")}</button>}
             <button className="button button-outline" onClick={signOut} disabled={pending}>{pending ? t("Signing out…") : t("Sign out")}</button>
           </div>
         </div>
+        {editing && <AccountEditor key={user.id} user={user} close={() => setEditing(false)} />}
       </div>
     </section>
   )

@@ -81,6 +81,14 @@ class PrivateBookingTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         return response.json()["slots"]
 
+    def test_a_player_who_owns_the_venue_cannot_reserve_it(self):
+        self.venue.owner = self.player
+        self.venue.save(update_fields=["owner"])
+        User.objects.filter(pk=self.player.pk).update(owner_status=OwnerStatus.APPROVED)
+        response = reserve(self.player_client, self.slot)
+        self.assertEqual((response.status_code, response.json()["error"]["code"]), (403, "OWN_VENUE"))
+        self.assertFalse(SlotClaim.objects.exists())
+
     def test_a12_reserve_snapshots_price_and_creates_one_private_claim(self):
         response = reserve(self.player_client, self.slot, expected_total_price_kzt=9999)
         self.assertEqual(response.status_code, 201)

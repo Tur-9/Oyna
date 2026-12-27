@@ -13,7 +13,7 @@ from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.services import player_lock
 from apps.facilities.management_api import OwnerOnly, parsed
-from apps.facilities.models import ClaimKind, Facility, SlotClaim
+from apps.facilities.models import ClaimKind, Facility, SlotClaim, Sport
 from apps.facilities.schedule import ALMATY, accepting, active_claims, iso_utc, overlaps, working_hours
 from apps.facilities.scheduling_service import (
     facility_lock,
@@ -22,6 +22,8 @@ from apps.facilities.scheduling_service import (
     save_interval,
     slot_conflict,
 )
+from apps.operations.models import NoticeKind
+from apps.operations.notifications import notify
 from apps.payments.holds import release_expired_holds
 from config.errors import DomainError
 
@@ -34,6 +36,7 @@ class TournamentInput(StrictSerializer):
     venue_id = serializers.UUIDField()
     start_date = serializers.DateField()
     end_date = serializers.DateField()
+    start_time = serializers.TimeField()
     sport = serializers.SlugField(max_length=50)
     name = serializers.CharField(max_length=120)
     description = serializers.CharField(max_length=1500, allow_blank=True, default="")
@@ -55,6 +58,14 @@ def whole_days(venue, first, last):
     if starts_at <= timezone.now():
         raise DomainError(409, "DATES_PASSED", "Choose days that have not started yet.")
     return starts_at, datetime.combine(last, closes_at, ALMATY)
+
+
+def announced_start(venue, day, start_time):
+    """When play begins on the first day. The venue itself is held from opening time."""
+    opens_at, closes_at = working_hours(venue)
+    if not opens_at <= start_time < closes_at:
+        raise DomainError(409, "OUTSIDE_HOURS", "The start time must be within the venue's working hours.")
+    return datetime.combine(day, start_time, ALMATY)
 
 
 def require_free(venue, starts_at, ends_at):
@@ -144,6 +155,8 @@ class TournamentVenues(AccountView):
                 "id": str(venue.pk),
                 "name": venue.name,
                 "own": request.user.is_venue_owner and venue.owner_id == request.user.pk,
+                "opens_at": working_hours(venue)[0].strftime("%H:%M"),
+                "closes_at": working_hours(venue)[1].strftime("%H:%M"),
                 "sports": [{"slug": sport.slug, "name": sport.name} for sport in venue.sports.all()],
             }
             for venue in venues
@@ -167,9 +180,11 @@ class OrganizerTournaments(AccountView):
             venue = facility_lock(owner_lock(request.user.pk).pk, venue.pk)
         else:
             release_expired_holds(venue.pk)
-        starts_at, ends_at = whole_days(venue, form["start_date"], form["end_date"])
-        require_free(venue, starts_at, ends_at)
-        sport = get_object_or_404(venue.sports, slug=form["sport"])
+        held_from, ends_at = whole_days(venue, form["start_date"], form["end_date"])
+        starts_at = announced_start(venue, form["start_date"], form["start_time"])
+        require_free(venue, held_from, ends_at)
+        # Any sport may be proposed: the venue owner decides by approving the request.
+        sport = get_object_or_404(Sport, slug=form["sport"])
         row = Tournament.objects.create(
             organizer=request.user, facility=venue, sport=sport, starts_at=starts_at, ends_at=ends_at,
             name=form["name"], description=form["description"], capacity=form["capacity"],
@@ -177,6 +192,11 @@ class OrganizerTournaments(AccountView):
         # An owner hosting on their own venue has nobody else to ask.
         if request.user.is_venue_owner and venue.owner_id == request.user.pk:
             approve(row, request.user)
+        else:
+            notify(
+                [venue.owner_id], NoticeKind.TOURNAMENT_REQUEST, f"tournament-request:{row.pk}",
+                row.name, "/tournaments?tab=requests", venue.name,
+            )
         row.entry_count = 0
         return Response(data(row), status=201)
 
@@ -185,9 +205,10 @@ class OwnerTournaments(AccountView):
     permission_classes = [OwnerOnly]
 
     def get(self, request):
-        return Response([
-            data(row) for row in tournament_rows().filter(facility__owner=request.user)[:100]
-        ])
+        rows = tournament_rows().filter(facility__owner=request.user)
+        if request.query_params.get("pending") == "1":
+            rows = rows.filter(state=TournamentState.PENDING, starts_at__gt=timezone.now())
+        return Response([{**data(row), "organizer_name": row.organizer.display_name} for row in rows[:100]])
 
 
 def approve(row, user):
@@ -199,14 +220,14 @@ def approve(row, user):
     venue = facility_lock(owner.pk, row.facility_id)
     owner_and_venue_approved(owner, venue)
     organizer_ok = row.organizer.is_active and row.organizer.is_verified
-    if venue.is_sample or not venue.sports.filter(pk=row.sport_id).exists() or not organizer_ok:
+    if venue.is_sample or not organizer_ok:
         raise DomainError(409, "INVALID_STATE", "This tournament can no longer be approved.")
     # Recomputed, because the working hours may have changed since the request.
-    row.starts_at, row.ends_at = whole_days(
-        venue, row.starts_at.astimezone(ALMATY).date(), row.ends_at.astimezone(ALMATY).date()
-    )
-    require_free(venue, row.starts_at, row.ends_at)
-    claim = SlotClaim(facility=venue, kind=ClaimKind.TOURNAMENT, starts_at=row.starts_at, ends_at=row.ends_at)
+    start = row.starts_at.astimezone(ALMATY)
+    held_from, row.ends_at = whole_days(venue, start.date(), row.ends_at.astimezone(ALMATY).date())
+    row.starts_at = announced_start(venue, start.date(), start.time())
+    require_free(venue, held_from, row.ends_at)
+    claim = SlotClaim(facility=venue, kind=ClaimKind.TOURNAMENT, starts_at=held_from, ends_at=row.ends_at)
     save_interval(claim)
     row.claim = claim
     row.state = TournamentState.OPEN

@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.db.models import Exists, F, OuterRef, Q
+from django.db.models import Case, Exists, F, OuterRef, Q, Value, When
 from django.db.models.functions import Lower
 from django.utils import timezone
 from rest_framework.generics import ListAPIView, RetrieveAPIView
@@ -51,7 +51,13 @@ class CityList(PublicList):
 
 
 class SportList(PublicList):
-    queryset = Sport.objects.all()
+    queryset = Sport.objects.order_by(
+        Case(
+            *(When(slug=slug, then=Value(position)) for position, slug in enumerate(SPORT_NAMES)),
+            default=Value(len(SPORT_NAMES)),
+        ),
+        "slug",
+    )
     serializer_class = SportLookupSerializer
 
 
