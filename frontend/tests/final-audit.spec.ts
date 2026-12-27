@@ -159,7 +159,7 @@ test('final owner, player and admin workspaces remain usable across widths and t
   await language(page, 'en')
   for (const [path, name, selector] of [
     ['/owner', 'owner-overview', '.metric-grid .metric'],
-    ['/owner/facilities', 'owner-facilities', '.table-region tbody tr'],
+    ['/owner/facilities', 'owner-facilities', '.booking-list .booking-card'],
     [`/owner/calendar?facility=${venue}&date=${shiftDay(almatyToday(), 1)}`, 'owner-calendar', '.schedule-table tbody tr'],
     ['/owner/bookings', 'owner-reservations', '.table-region tbody tr'],
     ['/owner/matches', 'owner-matches', '.table-region tbody tr'],
