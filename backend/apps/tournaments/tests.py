@@ -95,3 +95,38 @@ class VenueQa(APITestCase):
         self.assertEqual(mutate(player, "post", f"/api/v1/bookings/{booking['id']}/cancel/", {}, key="stop").status_code, 200)
         self.assertEqual(self.client.get(path).status_code, 404)
         self.assertFalse(other.get(path).json()["open"])
+
+    def test_owner_tournament_on_own_venue_opens_immediately_and_reserves_the_time(self):
+        owner = client_for(self.owner)
+        venues = owner.get("/api/v1/tournaments/venues/").json()
+        self.assertEqual([(row["id"], row["own"]) for row in venues], [(str(self.venue.pk), True)])
+        dto = {"slot_id": str(self.slot.pk), "name": "Owner Cup", "sport": "football", "capacity": 4}
+        created = mutate(owner, "post", "/api/v1/organizer/tournaments/", dto)
+        self.assertEqual((created.status_code, created.json()["state"]), (201, "OPEN"))
+        self.assertTrue(created.json()["organizer_verified"])
+        self.assertEqual(self.client.get(f"/api/v1/tournaments/{created.json()['id']}/").status_code, 200)
+        self.assertEqual(reserve(client_for(self.player), self.slot).status_code, 409)
+        taken = mutate(owner, "post", "/api/v1/organizer/tournaments/", dto)
+        self.assertEqual(taken.status_code, 409)
+        self.assertEqual(Tournament.objects.count(), 1)
+
+    def test_owner_needs_the_venue_owner_to_approve_a_tournament_elsewhere(self):
+        stranger = client_for(self.stranger)
+        dto = {"slot_id": str(self.slot.pk), "name": "Away Cup", "sport": "football", "capacity": 4}
+        created = mutate(stranger, "post", "/api/v1/organizer/tournaments/", dto)
+        self.assertEqual((created.status_code, created.json()["state"]), (201, "PENDING"))
+        path = f"/api/v1/tournaments/{created.json()['id']}/"
+        self.assertEqual(mutate(stranger, "post", path + "approve/", {}).status_code, 403)
+        self.assertEqual(mutate(client_for(self.owner), "post", path + "approve/", {}).status_code, 200)
+
+    def test_players_and_unverified_owners_cannot_create_tournaments(self):
+        pending = User.objects.create_user("pending-owner@qa.example.test", role=Role.OWNER,
+                                           owner_status=OwnerStatus.PENDING)
+        dto = {"slot_id": str(self.slot.pk), "name": "No", "sport": "football", "capacity": 4}
+        refused = mutate(client_for(pending), "post", "/api/v1/organizer/tournaments/", dto)
+        self.assertEqual(refused.json()["error"]["code"], "ORGANIZER_NOT_VERIFIED")
+        player = client_for(self.player)
+        self.assertEqual(mutate(player, "post", "/api/v1/organizer/tournaments/", dto).status_code, 403)
+        self.assertEqual(player.get("/api/v1/tournaments/venues/").status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/tournaments/venues/").status_code, 401)
+        self.assertFalse(Tournament.objects.exists())

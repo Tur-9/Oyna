@@ -41,7 +41,7 @@ export function BusinessLayout({ role, children }: { role: 'OWNER' | 'ADMIN'; ch
     <Link to="/profile" className="button button-outline">{t("My account")}</Link>
   </Feedback>
   const links = role === 'OWNER'
-    ? [['/owner', 'Overview'], ['/owner/facilities', 'My fields'], ['/owner/calendar', 'Calendar'], ['/owner/bookings', 'Manage bookings'], ['/owner/matches', 'Open matches'], ['/owner/tournaments', 'Tournament requests'], ['/owner/pricing', 'Pricing'], ['/owner/analytics', 'Analytics']]
+    ? [['/owner', 'Overview'], ['/owner/facilities', 'My fields'], ['/owner/calendar', 'Calendar'], ['/owner/bookings', 'Manage bookings'], ['/owner/matches', 'Open matches'], ['/owner/tournaments', 'Tournaments'], ['/owner/pricing', 'Pricing'], ['/owner/analytics', 'Analytics']]
     : [['/admin', 'Overview'], ['/admin/users', 'Users'], ['/admin/verification', 'Verification'], ['/admin/owners', 'Owners'], ['/admin/facilities', 'Facilities'],
       ['/admin/bookings', 'Bookings'], ['/admin/reviews', 'Reviews'], ['/admin/reports', 'Reports'],
       ['/admin/match-payments', 'Match payments'], ['/admin/split-payments', 'Split payments'], ['/admin/audit', 'Audit log'],

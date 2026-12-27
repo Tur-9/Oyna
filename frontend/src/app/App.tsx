@@ -109,7 +109,7 @@ const titles: Record<string, string> = {
   '/player-games/host': 'Host a match',
   '/tournaments': 'Tournaments',
   '/organizer/tournaments': 'Manage tournaments',
-  '/owner/tournaments': 'Tournament requests',
+  '/owner/tournaments': 'Tournaments',
   '/community/players': 'Find players',
   '/community/teams': 'Find teams',
   '/community/teams/new': 'Create a team',
