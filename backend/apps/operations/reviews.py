@@ -130,13 +130,15 @@ class FacilityReviews(AccountView):
         rows.update(made_up.in_bulk([key[0] for key in page if key[3]]))
         names = dict(
             public_profiles()
-            .filter(pk__in=[rows[key[0]].author_id for key in page if not key[3]])
+            .filter(pk__in=[rows[key[0]].author_id for key in page if not key[3] and key[0] in rows])
             .values_list("pk", "display_name")
         )
         response = pagination.get_paginated_response([
             demo_review_data(rows[key[0]]) if key[3]
             else review_data(rows[key[0]], names.get(rows[key[0]].author_id))
             for key in page
+            # One may have been hidden or removed since the page was picked.
+            if key[0] in rows
         ])
         response.data["summary"] = {
             "average": total / count if count else None,

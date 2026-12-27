@@ -96,7 +96,8 @@ function ReviewsContent({ id }: { id: string }) {
     <Link to={`/facilities/${id}`} className="text-link back-link">{t('Back to venue')}</Link>
     <div className="booking-heading"><h1>{t('Facility reviews')}</h1>
       {facility.result.status === 'ready' && <p className="muted">{facility.result.data.name}</p>}
-      <p className="muted">{t('Reviews verify a completed reservation. Attendance is not tracked.')}</p></div>
+      {reviews.result.status === 'ready' && !reviews.result.data.summary.demo &&
+        <p className="muted">{t('Reviews verify a completed reservation. Attendance is not tracked.')}</p>}</div>
     {notice && <p className="message" role="status">{t(notice)}</p>}
     {user?.role === 'PLAYER' && <ResourcePanel label={t('review eligibility')} resource={mine}>{data => <section className="surface ops-panel">
       <div className="ops-heading"><h2>{t('Your reviews')}</h2><p>{t('A completed reservation qualifies for one review per eligible player.')}</p></div>

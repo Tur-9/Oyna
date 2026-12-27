@@ -32,7 +32,7 @@ export function FeedbackDialog({ action, close, done }: { action: Action; close:
   </OpsDialog>
 }
 
-export function FacilityReviewLink({ id, reportable, demo }: { id: string; reportable: boolean; demo: boolean }) {
+export function FacilityReviewLink({ id, reportable, demo }: { id: string; reportable: boolean; demo?: boolean }) {
   const { session } = useSession()
   const [isReporting, report] = useState(false)
   const [sent, setSent] = useState(false)

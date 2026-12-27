@@ -54,7 +54,9 @@ class FacilitySerializer(serializers.ModelSerializer):
         demo_listing = settings.DEMO_BOOKING and facility.owner_id is None
         data["demo_booking"] = settings.DEMO_BOOKING
         data["has_operator"] = facility.owner_id is not None
-        data["rating"] = rating_data(facility)
+        # Only the public catalog counts reviews.
+        if hasattr(facility, "review_count"):
+            data["rating"] = rating_data(facility)
         # A directory venue keeps the label until its manager sets another price than the placeholder.
         unpriced = demo_listing and facility.hourly_price_kzt is None
         data["demo_price"] = unpriced or (

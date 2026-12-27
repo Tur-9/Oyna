@@ -28,6 +28,8 @@ export function VenueRate({ venue }: { venue: Facility }) {
 }
 
 export function VenueRating({ venue }: { venue: Facility }) {
+  // A catalog page cached before ratings existed has none.
+  if (!venue.rating) return null
   const { average, count, demo } = venue.rating
   if (average === null) return <p className="venue-rating muted">{t("No reviews yet")}</p>
   return <p className="venue-rating">

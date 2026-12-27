@@ -31,9 +31,9 @@ def with_rating(facilities):
 
 
 def rating_data(facility):
-    count = getattr(facility, "review_count", 0)
+    count = facility.review_count
     return {
-        "average": round(facility.review_sum / count, 1) if count else None,
+        "average": facility.review_sum / count if count else None,
         "count": count,
         "demo": bool(count) and facility.has_demo_reviews,
     }
