@@ -177,7 +177,6 @@ def data(row, user=None, viewer=None):
         "id": str(row.pk), "title": row.title, "capacity": row.capacity,
         "player_count": row.seat_count + 1, "free_count": available,
         "players": roster(confirmed_players(row), viewer or user),
-        "cover_photo_url": row.booking.venue_snapshot.get("cover_photo_url"),
         "starts_at": iso_utc(claim.starts_at), "ends_at": iso_utc(claim.ends_at),
         "duration_minutes": int((claim.ends_at - claim.starts_at).total_seconds() // 60),
         "facility_name": row.booking.venue_snapshot["name"], "facility_id": str(claim.facility_id),

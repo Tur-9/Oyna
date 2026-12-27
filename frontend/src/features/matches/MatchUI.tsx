@@ -50,8 +50,8 @@ export function Countdown({ cutoff, now }: { cutoff: string; now: number }) {
   return <strong className="match-countdown" role="timer">{hours}:{minutes.toString().padStart(2, '0')}:{seconds.toString().padStart(2, '0')}</strong>
 }
 
-export function MatchPlaces({ match, pitch = false }: { match: Match; pitch?: boolean }) {
-  return <div className={pitch ? 'match-places match-pitch' : 'match-places'} role="img" aria-label={tf("{0} paid, {1} held, capacity {2}", match.paid_count, match.held_count, match.capacity)}>
+export function MatchPlaces({ match }: { match: Match }) {
+  return <div className="match-places" role="img" aria-label={tf("{0} paid, {1} held, capacity {2}", match.paid_count, match.held_count, match.capacity)}>
     {Array.from({ length: match.capacity }, (_, index) => {
       const kind = index < match.paid_count ? 'paid' : index < match.held_count ? 'held' : 'free'
       return <span key={index} className={`match-place place-${kind}`} aria-hidden="true">{kind === 'paid' ? '✓' : kind === 'held' ? '…' : '+'}</span>

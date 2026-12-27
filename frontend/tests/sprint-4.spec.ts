@@ -162,7 +162,7 @@ test('Sprint 4 discovery and match detail render at four widths and in dark mode
       await axe(page)
       await page.goto(`/matches/${match.id}`)
       await expect(page.getByRole('heading', { name: match.title })).toBeVisible()
-      await expect(page.getByRole('img', { name: '0 paid, 0 held, capacity 10' })).toBeVisible()
+      await expect(page.getByRole('group', { name: '0 paid, 0 held, capacity 10' })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
       await save(page, `match-${width}`, width === 390)
       await axe(page)
