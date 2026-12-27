@@ -45,6 +45,23 @@ class LoginSerializer(StrictSerializer):
         return User.objects.normalize_email(email)
 
 
+class AccountInput(StrictSerializer):
+    display_name = serializers.CharField(max_length=80)
+    email = serializers.EmailField(max_length=254)
+    # Needed only when the sign-in address changes.
+    current_password = serializers.CharField(
+        required=False, allow_blank=True, trim_whitespace=False, max_length=128, write_only=True
+    )
+
+    def validate_email(self, email):
+        return User.objects.normalize_email(email)
+
+
+class PasswordInput(StrictSerializer):
+    current_password = serializers.CharField(trim_whitespace=False, max_length=128, write_only=True)
+    new_password = serializers.CharField(trim_whitespace=False, max_length=128, write_only=True)
+
+
 class RegistrationSerializer(LoginSerializer):
     display_name = serializers.CharField(max_length=80)
     role = serializers.ChoiceField(choices=[Role.PLAYER, Role.OWNER, Role.ORGANIZER], default=Role.PLAYER)

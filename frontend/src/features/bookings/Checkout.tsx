@@ -2,13 +2,14 @@ import { BookingSteps } from './BookingSteps'
 import { DemoNotice } from './DemoNotice'
 import { t } from '../../shared/i18n'
 import { useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { calendarDay, money } from '../../shared/almaty'
 import { api, ApiError } from '../../shared/api'
 import { Feedback, LocationPin } from '../../shared/Feedback'
 import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
 import { MAX_SLOTS, slotRun } from '../facilities/slots'
+import { useOwnVenue } from '../facilities/useOwnVenue'
 import type { Calendar, Detail, Slot } from '../facilities/types'
 import { BookingPhoto, BookingSkeleton, BookingTime } from './BookingUI'
 import type { Booking } from './types'
@@ -125,8 +126,11 @@ function CheckoutForSlot({ id, date, slotId, count }: { id: string; date: string
   const venue = useResource<Detail>(`/facilities/${encodeURIComponent(id)}/`)
   const availability = useResource<Calendar>(`/facilities/${encodeURIComponent(id)}/availability/?date=${date}`, 5000)
   const back = `/facilities/${encodeURIComponent(id)}?date=${date}`
+  const ownership = useOwnVenue(id)
   const unavailable = venue.result.status === 'error' || availability.result.status === 'error'
   const facility = venue.result.status === 'ready' ? venue.result.data : null
+  // The venue page offers the owner the management actions instead.
+  if (ownership === 'own') return <Navigate to={back} replace />
   return <section className="booking-shell">
     <Link className="text-link back-link" to={back}>{t("Back to availability")}</Link>
     <div className="booking-heading">
@@ -137,8 +141,8 @@ function CheckoutForSlot({ id, date, slotId, count }: { id: string; date: string
       <button className="button button-outline" onClick={() => { venue.retry(); availability.retry() }}>{t("Try again")}</button>
       <Link className="button button-outline" to={back}>{t("Back to venue")}</Link>
     </Feedback>}
-    {!unavailable && !facility && <BookingSkeleton label={t("Loading reservation…")} />}
-    {!unavailable && facility &&
+    {!unavailable && (!facility || ownership === 'checking') && <BookingSkeleton label={t("Loading reservation…")} />}
+    {!unavailable && facility && ownership !== 'checking' &&
       <Review venue={facility} count={count} back={back} refresh={availability.retry} loading={availability.result.status === 'loading'}
         slot={availability.result.status === 'ready' ? joined(availability.result.data.slots, slotId, count) : undefined} />}
   </section>

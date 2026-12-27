@@ -190,3 +190,58 @@ class RegistrationConcurrencyTest(TransactionTestCase):
             statuses = list(pool.map(register, (ACCOUNT["email"], ACCOUNT["email"].swapcase())))
         self.assertCountEqual(statuses, [201, 409])
         self.assertEqual(User.objects.count(), 1)
+
+
+class AccountEditTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            "owner@example.test", PASSWORD, display_name="Owner", role=Role.OWNER, owner_status=OwnerStatus.APPROVED
+        )
+        self.client = APIClient(enforce_csrf_checks=True)
+        self.client.login(email=self.user.email, password=PASSWORD)
+
+    def send(self, method, endpoint, body, client=None):
+        client = client or self.client
+        token = client.get(f"{AUTH}csrf/").json()["csrfToken"]
+        return getattr(client, method)(f"{AUTH}{endpoint}/", body, format="json", HTTP_X_CSRFTOKEN=token)
+
+    def test_name_changes_without_a_password_and_keeps_verification(self):
+        response = self.send("patch", "me", {"display_name": "New name", "email": "OWNER@example.test"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["display_name"], "New name")
+        self.assertEqual(response.json()["owner_status"], OwnerStatus.APPROVED)
+
+    def test_email_change_needs_the_current_password(self):
+        body = {"email": "New@Example.test"}
+        refused = self.send("patch", "me", {**body, "current_password": "wrong"})
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("current_password", refused.json()["error"]["fields"])
+        response = self.send("patch", "me", {**body, "current_password": PASSWORD})
+        self.assertEqual(response.json()["email"], "new@example.test")
+
+    def test_taken_email_is_refused(self):
+        User.objects.create_user("taken@example.test", PASSWORD, display_name="Other")
+        response = self.send("patch", "me", {"email": "Taken@example.test", "current_password": PASSWORD})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "EMAIL_EXISTS")
+
+    def test_role_and_status_cannot_be_set(self):
+        for body in ({"role": Role.ADMIN}, {"owner_status": OwnerStatus.APPROVED}):
+            self.assertEqual(self.send("patch", "me", body).status_code, 400)
+
+    def test_password_change_keeps_this_session_and_ends_others(self):
+        other = APIClient()
+        other.login(email=self.user.email, password=PASSWORD)
+        new = "Canyon-Lantern!5530-Amber"
+        refused = self.send("post", "password", {"current_password": "wrong", "new_password": new})
+        self.assertEqual(refused.status_code, 400)
+        weak = self.send("post", "password", {"current_password": PASSWORD, "new_password": "short"})
+        self.assertIn("new_password", weak.json()["error"]["fields"])
+        response = self.send("post", "password", {"current_password": PASSWORD, "new_password": new})
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(self.client.get(f"{AUTH}me/").status_code, 200)
+        self.assertEqual(other.get(f"{AUTH}me/").status_code, 401)
+
+    @override_settings(ISOLATED_DEMO=True)
+    def test_public_demonstration_refuses_changes(self):
+        self.assertEqual(self.send("patch", "me", {"display_name": "X"}).status_code, 403)

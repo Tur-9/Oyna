@@ -88,6 +88,17 @@ class DemoBookingTests(TransactionTestCase):
         }
         return post(client or client_for(self.owner), f"owner/facilities/{venue.pk}/manual-bookings/", body)
 
+    def test_owner_cannot_book_own_venue(self):
+        venue = self.owner_venue()
+        slot = self.calendar(venue)[0]
+        refused = self.checkout(self.owner, slot["id"])
+        self.assertEqual((refused.status_code, refused.json()["error"]["code"]), (403, "OWN_VENUE"))
+        self.assertEqual(SlotClaim.objects.count(), 0)
+        # Offline bookings and other people's venues are unaffected.
+        self.assertEqual(self.manual(venue, (10, 0), (11, 0)).status_code, 201)
+        listed = self.calendar(self.listing)[0]
+        self.assertEqual(self.checkout(self.owner, listed["id"]).status_code, 201)
+
     def test_listing_gets_slots_with_demo_price_and_hours(self):
         slots = self.calendar(self.listing)
         self.assertEqual(len(slots), 13)

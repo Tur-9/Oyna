@@ -78,7 +78,7 @@ def start(player_id, form, key):
     now = timezone.now()
     if owned(player_id).filter(state=DemoState.HELD, expires_at__gt=now).count() >= MAX_OPEN_HOLDS:
         raise DomainError(409, "TOO_MANY_HOLDS", "Finish or cancel your open checkouts first.")
-    venue, slot, amount, ends_at = reservable_slot(form, now)
+    venue, slot, amount, ends_at = reservable_slot(player_id, form, now)
     claim = SlotClaim(
         facility=venue, slot=slot, kind=ClaimKind.PAYMENT_HOLD,
         starts_at=slot.starts_at, ends_at=ends_at,

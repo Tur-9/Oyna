@@ -291,6 +291,14 @@ function OwnerContent() {
   const refresh = () => { stale.current = true }
   const [editing, setEditing] = useState<OwnedFacility | 'new' | null>(null)
   const [notice, setNotice] = useState('')
+  // The venue page links here with ?edit=<id> to open that venue's form at once.
+  const [query, setQuery] = useSearchParams()
+  const linked = result.status === 'ready' ? result.data.find(venue => venue.id === query.get('edit')) : undefined
+  const open = editing ?? linked ?? null
+  function close() {
+    setEditing(null)
+    if (query.has('edit')) setQuery({}, { replace: true })
+  }
   const approved = session.status === 'authenticated' && session.user.owner_status === 'APPROVED'
   const isCalendar = pathname === '/owner/calendar'
   const isFacilities = pathname === '/owner/facilities'
@@ -332,8 +340,8 @@ function OwnerContent() {
       </div>}
       <section className="surface workspace-panel">
         <div className="section-heading"><h2>{t("My fields")}</h2><button className="button button-primary" onClick={() => leaveSafely(() => { setNotice(''); setEditing('new') })}>{t("Add field")}</button></div>
-        {editing && <FacilityForm key={editing === 'new' ? 'new' : editing.id} venue={editing === 'new' ? null : editing} cancel={() => { setEditing(null); if (stale.current) { stale.current = false; retry() } }} changed={refresh} done={message => {
-          setNotice(message); setEditing(null); retry()
+        {open && <FacilityForm key={open === 'new' ? 'new' : open.id} venue={open === 'new' ? null : open} cancel={() => { close(); if (stale.current) { stale.current = false; retry() } }} changed={refresh} done={message => {
+          setNotice(message); close(); retry()
         }} />}
         <FieldCards venues={result.data} edit={venue => leaveSafely(() => setEditing(venue))} />
       </section>

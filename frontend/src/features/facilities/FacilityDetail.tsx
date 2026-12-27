@@ -15,6 +15,7 @@ import { DemoNotice } from '../bookings/DemoNotice'
 import { amenityFlags, fieldTypes, surfaces } from './types'
 import { MAX_SLOTS, slotRun } from './slots'
 import type { Slot, Calendar, Detail } from './types'
+import { useOwnVenue } from './useOwnVenue'
 
 const MapCanvas = lazy(() => import('./MapCanvas').then(module => ({ default: module.MapCanvas })))
 
@@ -124,12 +125,26 @@ function Schedule({ id, date }: { id: string; date: string }) {
   </>
 }
 
+function ManageVenue({ id }: { id: string }) {
+  return <section className="surface detail-panel availability-panel" aria-labelledby="availability-title">
+    <div className="availability-head"><h2 id="availability-title">{t("This is your venue")}</h2></div>
+    <p className="muted">{t("You cannot book your own venue. Add an offline booking in your workspace.")}</p>
+    <div className="action-row">
+      <Link className="button button-primary" to={`/owner/facilities?edit=${id}`}>{t("Edit")}</Link>
+      <Link className="button button-outline" to={`/owner/bookings?facility_id=${id}`}>{t("Manage bookings")}</Link>
+      <Link className="button button-outline" to={`/owner/calendar?facility=${id}`}>{t("Calendar")}</Link>
+      <Link className="button button-outline" to={`/owner/pricing?venue=${id}`}>{t("Pricing")}</Link>
+    </div>
+  </section>
+}
+
 export function FacilityDetailPage() {
   const { id } = useParams()
   const { state } = useLocation()
   const [params, setParams] = useSearchParams()
   const date = calendarDay(params.get('date'))
   const { result, retry } = useResource<Detail>(id ? `/facilities/${encodeURIComponent(id)}/` : null)
+  const ownership = useOwnVenue(id)
   if (result.status === 'loading') return <div className="detail-loading" role="status">
     <p>{t("Loading venue…")}</p><div className="skeleton" aria-hidden="true"><div /><span /><span /></div>
   </div>
@@ -154,10 +169,10 @@ export function FacilityDetailPage() {
     </div>
     <div className="detail-grid">
       <Gallery key={venue.id} detail={venue} />
-      <section className="surface detail-panel availability-panel" aria-labelledby="availability-title">
+      {ownership === 'own' ? <ManageVenue id={venue.id} /> : <section className="surface detail-panel availability-panel" aria-labelledby="availability-title">
         <div className="availability-head"><h2 id="availability-title">{t("Book on Oyna")}</h2>
           {venue.opens_at && venue.closes_at && <p className="muted">{t("Daily hours ·")} {venue.opens_at}–{venue.closes_at}</p>}</div>
-        {!venue.online_booking ? <>
+        {ownership === 'checking' ? <p className="schedule-notice muted" role="status">{t("Loading times…")}</p> : !venue.online_booking ? <>
           <p>{t("This venue has not published any time slots on Oyna yet.")}</p>
           <Link className="button button-outline" to="/facilities?listing=online">{t("Find other bookable venues")}</Link>
         </> : <>
@@ -167,7 +182,7 @@ export function FacilityDetailPage() {
           <DateControl date={date} onChange={chooseDay} />
           <Schedule key={`${venue.id}-${date}`} id={venue.id} date={date} />
         </>}
-      </section>
+      </section>}
       <div className="detail-flow">
         <section className="surface detail-panel">
           <h2>{t("About the venue")}</h2>

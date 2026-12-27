@@ -51,7 +51,7 @@ def begin(player_id, form, key):
             raise DomainError(409, "PAYMENT_CLOSED", "The payment checkout mode changed.")
         return previous, False
     instant = timezone.now()
-    venue, slot, amount, ends_at = reservable_slot(form, instant)
+    venue, slot, amount, ends_at = reservable_slot(player_id, form, instant)
     if venue.is_sample or slot.starts_at <= instant + timedelta(hours=1):
         raise DomainError(409, "PAYMENT_UNAVAILABLE", "Choose a real venue slot starting more than an hour from now.")
     claim = SlotClaim(
