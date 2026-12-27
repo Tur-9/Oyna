@@ -9,12 +9,13 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.models import Role
+from apps.accounts.models import Avatar, Role
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.models import Booking, BookingStatus
 from apps.bookings.services import player_lock, reserve
 from apps.bookings.views import PlayerView
+from apps.community.queries import public_profiles
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.management_api import parsed
 from apps.facilities.models import Facility, Slot
@@ -153,7 +154,24 @@ def seat_payment(row, seat, now):
     return "REFUNDED" if refunded else "PAID"
 
 
-def data(row, user=None):
+def lineup(row, viewer):
+    """A picture address, or an empty string, for every confirmed player with the host first.
+
+    Pictures appear only for players with a published profile, and the viewer's own.
+    """
+    players = [row.booking.player_id, *row.seats.filter(status=SeatStatus.CONFIRMED)
+               .order_by("created_at", "pk").values_list("player_id", flat=True)]
+    shown = Q(user_id__in=public_profiles().filter(player_id__in=players).values("player_id"))
+    if viewer is not None and viewer.is_authenticated:
+        shown |= Q(user_id=viewer.pk)
+    pictures = {
+        picture.user_id: picture.url
+        for picture in Avatar.objects.filter(shown, user_id__in=players).only("pk", "user_id")
+    }
+    return [pictures.get(player, "") for player in players]
+
+
+def data(row, user=None, viewer=None):
     claim = row.booking.claim
     now = timezone.now()
     available = max(row.capacity - row.seat_count - 1, 0)
@@ -169,6 +187,7 @@ def data(row, user=None):
     result = {
         "id": str(row.pk), "title": row.title, "capacity": row.capacity,
         "player_count": row.seat_count + 1, "free_count": available,
+        "player_avatars": lineup(row, viewer or user),
         "starts_at": iso_utc(claim.starts_at), "ends_at": iso_utc(claim.ends_at),
         "duration_minutes": int((claim.ends_at - claim.starts_at).total_seconds() // 60),
         "facility_name": row.booking.venue_snapshot["name"], "facility_id": str(claim.facility_id),
@@ -322,7 +341,7 @@ class HostedGames(PlayerView):
             "mock_payments": mock_payments(),
             "demo_booking": settings.DEMO_BOOKING,
             # Latest first, so upcoming matches are never pushed out of the page by old ones.
-            "games": [data(row) for row in game_rows().filter(booking__player=request.user)
+            "games": [data(row, viewer=request.user) for row in game_rows().filter(booking__player=request.user)
                       .order_by("-booking__claim__starts_at", "pk")[:100]],
             # A paid place stays listed after leaving, so the refund can still be seen.
             "participations": [data(row, request.user) for row in game_rows().filter(
