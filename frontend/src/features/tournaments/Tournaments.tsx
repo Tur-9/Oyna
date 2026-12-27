@@ -64,9 +64,11 @@ function TournamentCards({ endpoint }: { endpoint: string }) {
   </article>)}</div>
 }
 
+const seen = (row: Tournament) => ({ venue_id: row.facility_id, sport: row.sport, starts_at: row.starts_at, ends_at: row.ends_at })
+
 function RequestCard({ row, reviewed }: { row: Tournament; reviewed: () => void }) {
   const mutation = useMutation()
-  async function act(action: string) { if (await mutation.submit(`/tournaments/${row.id}/${action}/`, {})) reviewed() }
+  async function act(action: string) { if (await mutation.submit(`/tournaments/${row.id}/${action}/`, action === 'approve' ? seen(row) : {})) reviewed() }
   return <article className="surface detail-panel tournament-panel">
     <h3><Link className="text-link" to={`/tournaments/${row.id}`}>{row.name}</Link></h3>
     <p>{tf("Organizer: {0}", row.organizer_name)}</p>
@@ -142,7 +144,7 @@ function TournamentForm({ saved, existing }: { saved: () => void; existing?: Tou
   if (existing && (venues.result.status === 'loading' || sports.result.status === 'loading')) return <Feedback title={t("Loading tournaments…")} />
   return <form className="surface detail-panel tournament-panel auth-form" onSubmit={event => void submit(event)}>
     <h2>{t(existing ? "Edit tournament" : "Create tournament")}</h2>
-    <p>{t(selected?.own ? "A tournament on your own venue is published right away." : existing ? "Changing the venue, days or sport sends the tournament back to the venue owner for approval." : "Your tournament is public after the venue owner approves the days.")}</p>
+    <p>{t(selected?.own ? "A tournament on your own venue is published right away." : existing ? "Changing the venue, days or sport releases the reserved days and sends the tournament back to the venue owner for approval." : "Your tournament is public after the venue owner approves the days.")}</p>
     {venues.result.status === 'error' && <RequestError error={venues.result.error} />}
     {venues.result.status === 'ready' && !venues.result.data.length &&
       <p className="muted">{t("No verified venues accept tournaments yet.")}</p>}
@@ -152,6 +154,8 @@ function TournamentForm({ saved, existing }: { saved: () => void; existing?: Tou
     </select>}</Field>
     <Field label={t("Sport")}>{id => <select id={id} key={facilityId} name="sport" defaultValue={existing?.sport} required disabled={!selected}>
       {selected && <>
+        {existing && !selected.sports.some(own => own.slug === existing.sport) && !others.some(sport => sport.slug === existing.sport) &&
+          <option value={existing.sport}>{t(existing.sport_name)}</option>}
         <optgroup label={t("Sports at this venue")}>{selected.sports.map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}</optgroup>
         {others.length > 0 && <optgroup label={t("Other sports")}>{others.map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}</optgroup>}
       </>}
@@ -236,7 +240,10 @@ export function TournamentDetailPage() {
   const facility = useResource<Detail>(result.status === 'ready' ? `/facilities/${result.data.facility_id}/` : null)
   const [editing, setEditing] = useState(false)
   const mutation = useMutation()
-  async function act(action: string) { if (await mutation.submit(endpoint + action + '/', {})) retry() }
+  async function act(action: string) {
+    const body = action === 'approve' && result.status === 'ready' ? seen(result.data) : {}
+    if (await mutation.submit(endpoint + action + '/', body)) retry()
+  }
   if (result.status === 'loading') return <Feedback title={t("Loading tournaments…")} />
   if (result.status === 'error') return <Feedback title={t("Could not load tournaments")} error>
     <RequestError error={result.error} /><button className="button button-outline" onClick={retry}>{t("Try again")}</button>
@@ -275,6 +282,7 @@ export function TournamentDetailPage() {
           {row.state === 'OPEN' && upcoming && session.status === 'anonymous' && <Link className="button button-primary" to="/login" state={{ returnTo: location.pathname }}>{t("Sign in")}</Link>}
           {row.state === 'OPEN' && upcoming && session.status === 'authenticated' && session.user.role === 'PLAYER' &&
             <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act(row.joined ? 'leave' : 'join')}>{t(row.joined ? "Withdraw entry" : "Enter tournament")}</button>}
+          {row.joined && row.state === 'PENDING' && upcoming && <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void act('leave')}>{t("Withdraw entry")}</button>}
           {row.can_review && row.state === 'PENDING' && upcoming && <button type="button" className="button button-primary" disabled={mutation.busy} onClick={() => void act('approve')}>{t("Approve and reserve days")}</button>}
           {row.can_edit && <button type="button" className="button button-outline" aria-expanded={editing} onClick={() => setEditing(open => !open)}>{t(editing ? "Close editing" : "Edit tournament")}</button>}
           {row.can_manage && row.state === 'OPEN' && <button type="button" className="button button-outline" disabled={mutation.busy} onClick={() => void act('close')}>{t("Close registration")}</button>}

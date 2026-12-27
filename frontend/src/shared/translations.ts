@@ -1,10 +1,12 @@
 // English source phrases map to Russian and Kazakh translations.
 export const translations: Record<string, readonly [string, string]> = {
+  "Changing the venue, days or sport releases the reserved days and sends the tournament back to the venue owner for approval.": ["Если поменять площадку, дни или вид спорта, забронированные дни освободятся, а турнир снова уйдёт на подтверждение владельцу площадки.", "Алаң, күндер немесе спорт түрі өзгерсе, брондалған күндер босап, турнир алаң иесіне қайта растауға жіберіледі."],
+  "Tournament changed": ["Турнир изменён", "Турнир өзгертілді"],
+  "The request has changed. Reload the page and check it again.": ["Заявка изменилась. Обновите страницу и проверьте её ещё раз.", "Өтінім өзгерді. Бетті жаңартып, қайта тексеріңіз."],
   "View tournament": ["Подробнее", "Толығырақ"],
   "Edit tournament": ["Редактировать турнир", "Турнирді өңдеу"],
   "Close editing": ["Закрыть редактирование", "Өңдеуді жабу"],
   "Save changes": ["Сохранить изменения", "Өзгерістерді сақтау"],
-  "Changing the venue, days or sport sends the tournament back to the venue owner for approval.": ["Если поменять площадку, дни или вид спорта, турнир снова уйдёт на подтверждение владельцу площадки.", "Алаң, күндер немесе спорт түрі өзгерсе, турнир алаң иесіне қайта растауға жіберіледі."],
   "Working hours": ["Часы работы", "Жұмыс уақыты"],
   "Dates": ["Даты", "Күндері"],
   "Start": ["Начало", "Басталуы"],

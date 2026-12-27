@@ -271,3 +271,22 @@ class VenueQa(APITestCase):
         mutate(client_for(extra), "post", path + "join/", {})
         self.assertEqual(mutate(owner, "patch", path, self.dto("Mine", capacity=2)).status_code, 409)
         self.assertTrue(owner.get(path).json()["can_edit"])
+
+    def test_edit_keeps_registration_closed_tells_players_and_rejects_a_stale_approval(self):
+        organizer, owner, player = (client_for(user) for user in (self.organizer, self.owner, self.player))
+        created = mutate(organizer, "post", "/api/v1/organizer/tournaments/", self.dto("Asked"))
+        path = f"/api/v1/tournaments/{created.json()['id']}/"
+        mutate(owner, "post", path + "approve/", {})
+        mutate(player, "post", path + "join/", {})
+        mutate(organizer, "post", path + "close/", {})
+        seen = organizer.get(path).json()
+        stale = {"venue_id": seen["facility_id"], "sport": seen["sport"], "starts_at": seen["starts_at"],
+                 "ends_at": seen["ends_at"]}
+        mutate(organizer, "patch", path, self.dto("Asked", days=2))
+        self.assertTrue(Notification.objects.filter(recipient=self.player, kind="TOURNAMENT_CHANGED").exists())
+        self.assertEqual(player.get(path).status_code, 200)
+        self.assertEqual(mutate(owner, "post", path + "approve/", stale).status_code, 409)
+        approved = mutate(owner, "post", path + "approve/", {})
+        self.assertEqual(approved.json()["state"], "CLOSED")
+        mutate(organizer, "patch", path, self.dto("Asked", days=3))
+        self.assertEqual(mutate(player, "post", path + "leave/", {}).json()["entry_count"], 0)

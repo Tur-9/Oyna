@@ -23,6 +23,8 @@ class Tournament(models.Model):
     ends_at = models.DateTimeField()
     capacity = models.PositiveSmallIntegerField()
     state = models.CharField(max_length=9, choices=TournamentState, default=TournamentState.PENDING)
+    # Kept through a new approval, so that editing does not reopen registration.
+    registration_closed = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         ordering = ("starts_at", "pk")

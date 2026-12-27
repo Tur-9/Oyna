@@ -74,6 +74,22 @@ def require_free(venue, starts_at, ends_at):
         raise slot_conflict("These days already have bookings. Choose other days.")
 
 
+class SeenRequest(StrictSerializer):
+    """What the owner was looking at, so that a request edited meanwhile is not approved unseen."""
+
+    venue_id = serializers.UUIDField(required=False)
+    sport = serializers.SlugField(required=False)
+    starts_at = serializers.DateTimeField(required=False)
+    ends_at = serializers.DateTimeField(required=False)
+
+
+def require_unchanged(row, seen):
+    current = {"venue_id": row.facility_id, "sport": row.sport.slug, "starts_at": row.starts_at,
+               "ends_at": row.ends_at}
+    if any(current[field] != value for field, value in seen.items()):
+        raise DomainError(409, "REQUEST_CHANGED", "The request has changed. Reload the page and check it again.")
+
+
 def tournament_rows():
     return Tournament.objects.select_related("facility", "sport", "organizer").annotate(entry_count=Count("entries"))
 
@@ -133,7 +149,8 @@ class TournamentDetail(AccountView):
         user = request.user
         if row is None and user.is_authenticated:
             row = tournament_rows().filter(
-                Q(organizer=user) | Q(facility__owner=user), pk=pk
+                Q(organizer=user) | Q(facility__owner=user)
+                | Q(pk__in=Entry.objects.filter(player=user).values("tournament_id")), pk=pk
             ).first()
         if row is None:
             raise DomainError(404, "NOT_FOUND", "This tournament is unavailable.")
@@ -169,6 +186,13 @@ def request_approval(row, venue):
     )
 
 
+def announce_change(row):
+    notify(
+        row.entries.values_list("player_id", flat=True), NoticeKind.TOURNAMENT_CHANGED,
+        f"tournament-changed:{row.pk}:{uuid4().hex[:8]}", row.name, f"/tournaments/{row.pk}",
+    )
+
+
 def edit(row, user, form):
     if not editable(row):
         raise DomainError(409, "INVALID_STATE", "This tournament can no longer be edited.")
@@ -189,12 +213,16 @@ def edit(row, user, form):
     row.sport = sport
     if not redo:
         if retimed:
+            # Without a claim the venue's hours may have changed since the request.
+            if not row.claim_id:
+                _, row.ends_at = whole_days(venue, first, last)
             row.starts_at = announced_start(venue, first, form["start_time"])
             if row.starts_at <= timezone.now():
                 raise DomainError(409, "DATES_PASSED", "Choose days that have not started yet.")
         row.save()
+        if retimed:
+            announce_change(row)
         return
-    previous = row.state
     if row.claim_id:
         SlotClaim.objects.filter(pk=row.claim_id, released_at__isnull=True).update(released_at=timezone.now())
     if own:
@@ -206,13 +234,11 @@ def edit(row, user, form):
     require_free(venue, held_from, row.ends_at)
     row.facility, row.claim, row.state = venue, None, TournamentState.PENDING
     row.save()
-    if not own:
+    if own:
+        approve(row, user)
+    else:
         request_approval(row, venue)
-        return
-    approve(row, user)
-    if previous == TournamentState.CLOSED:
-        row.state = previous
-        row.save(update_fields=["state"])
+    announce_change(row)
 
 
 class TournamentVenues(AccountView):
@@ -296,16 +322,17 @@ def approve(row, user):
     claim = SlotClaim(facility=venue, kind=ClaimKind.TOURNAMENT, starts_at=held_from, ends_at=row.ends_at)
     save_interval(claim)
     row.claim = claim
-    row.state = TournamentState.OPEN
+    row.state = TournamentState.CLOSED if row.registration_closed else TournamentState.OPEN
     row.save(update_fields=["claim", "state", "starts_at", "ends_at"])
 
 
 def change_registration(row, user, join):
     if user.role != Role.PLAYER:
         raise DomainError(403, "FORBIDDEN", "A player account is required to enter a tournament.")
-    if (
-        row.state != TournamentState.OPEN or row.starts_at <= timezone.now()
-        or not public_rows().filter(pk=row.pk).exists()
+    # A player may also leave while a changed tournament waits for the venue again.
+    withdrawing = not join and row.state == TournamentState.PENDING
+    if row.starts_at <= timezone.now() or not (
+        withdrawing or (row.state == TournamentState.OPEN and public_rows().filter(pk=row.pk).exists())
     ):
         raise DomainError(409, "REGISTRATION_CLOSED", "Tournament registration is closed.")
     existing = row.entries.filter(player=user)
@@ -326,12 +353,16 @@ class TournamentAction(AccountView):
         user = request.user
         instant = timezone.now()
         if action == "approve":
+            seen = parsed(SeenRequest, request.data)
+            if row.facility.owner_id == user.pk:
+                require_unchanged(row, seen)
             approve(row, user)
         elif action in {"join", "leave"}:
             change_registration(row, user, action == "join")
         elif action == "close" and row.organizer_id == user.pk and row.state == TournamentState.OPEN:
             row.state = TournamentState.CLOSED
-            row.save(update_fields=["state"])
+            row.registration_closed = True
+            row.save(update_fields=["state", "registration_closed"])
         elif action == "cancel" and (
             row.organizer_id == user.pk or (user.is_venue_owner and row.facility.owner_id == user.pk)
         ) and row.starts_at > instant:
