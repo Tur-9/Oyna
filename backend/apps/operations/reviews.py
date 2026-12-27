@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Avg, Count
 from django.shortcuts import get_object_or_404
@@ -63,21 +64,21 @@ def review_data(row, name=None):
 
 
 def eligible(user_id, now):
-    return player_history(user_id).filter(
+    rows = player_history(user_id).filter(
         status=BookingStatus.CONFIRMED,
         claim__ends_at__lte=now,
         claim__released_at__isnull=True,
-    ).exclude(claim__facility__owner_id=user_id).exclude(
-        # A simulated payment is not evidence that anyone visited.
-        is_demo=True
-    )
+    ).exclude(claim__facility__owner_id=user_id)
+    # A simulated payment is not evidence that anyone visited. Demo mode has no other
+    # kind of booking, so it accepts these and marks the review as a demo one.
+    return rows if settings.DEMO_BOOKING else rows.exclude(is_demo=True)
 
 
 class FacilityReviews(AccountView):
     permission_classes = [AllowAny]
 
     def get(self, request, pk):
-        venue = get_object_or_404(Facility.objects.public(), pk=pk)
+        venue = get_object_or_404(Facility.objects.bookable(), pk=pk)
         order = request.query_params.get("sort", "newest")
         ordering = {
             "newest": ("-created_at", "-id"),
@@ -149,7 +150,9 @@ class MyReviews(PlayerView):
         booking_id = data.pop("booking_id")
         player_lock(request.user.pk)
         booking = get_object_or_404(eligible(request.user.pk, timezone.now()), pk=booking_id)
-        row, created = Review.objects.get_or_create(booking=booking, author=request.user, defaults=data)
+        row, created = Review.objects.get_or_create(
+            booking=booking, author=request.user, defaults={**data, "is_sample": booking.is_demo}
+        )
         if not created:
             raise DomainError(409, "REVIEW_EXISTS", "This reservation already has a review.")
         return Response(review_data(row), status=201)
@@ -202,7 +205,7 @@ class FileReport(AccountView):
                 Review,
                 pk=pk,
                 state=ReviewState.VISIBLE,
-                booking__claim__facility__in=Facility.objects.public(),
+                booking__claim__facility__in=Facility.objects.bookable(),
             )
             if row.author_id == request.user.pk:
                 raise DomainError(

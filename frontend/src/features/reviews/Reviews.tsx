@@ -105,7 +105,7 @@ function ReviewsContent({ id }: { id: string }) {
         <div className="action-row">{row.review?.state !== 'REMOVED' && <button className="button button-outline" onClick={() => edit(row)}>
           {t(row.review ? 'Edit review' : 'Write a review')}</button>}
           {row.review && row.review.state !== 'REMOVED' && <button className="text-link" onClick={() => remove(row.review)}>{t('Remove review')}</button>}</div>
-      </li>)}</ul> : <p className="ops-empty">{t('You have no eligible completed reservations at this venue.')}</p>}
+      </li>)}</ul> : <p className="ops-empty">{t('You have no eligible completed reservations at this venue.')} {t('Book a time here: the review button appears once that time has ended.')}</p>}
       {(data.next || data.previous) && <div className="action-row">
         {data.previous && <button className="button button-outline" onClick={() => setQuery(old => { old.set('my_page', String(Number(old.get('my_page') || 1) - 1)); return old })}>{t('Previous reservations')}</button>}
         {data.next && <button className="button button-outline" onClick={() => setQuery(old => { old.set('my_page', String(Number(old.get('my_page') || 1) + 1)); return old })}>{t('More reservations')}</button>}
