@@ -1,5 +1,18 @@
 // English source phrases map to Russian and Kazakh translations.
 export const translations: Record<string, readonly [string, string]> = {
+  "View tournament": ["Подробнее", "Толығырақ"],
+  "Edit tournament": ["Редактировать турнир", "Турнирді өңдеу"],
+  "Close editing": ["Закрыть редактирование", "Өңдеуді жабу"],
+  "Save changes": ["Сохранить изменения", "Өзгерістерді сақтау"],
+  "Changing the venue, days or sport sends the tournament back to the venue owner for approval.": ["Если поменять площадку, дни или вид спорта, турнир снова уйдёт на подтверждение владельцу площадки.", "Алаң, күндер немесе спорт түрі өзгерсе, турнир алаң иесіне қайта растауға жіберіледі."],
+  "Working hours": ["Часы работы", "Жұмыс уақыты"],
+  "Dates": ["Даты", "Күндері"],
+  "Start": ["Начало", "Басталуы"],
+  "About the tournament": ["О турнире", "Турнир туралы ақпарат"],
+  "The organizer has not added a description.": ["Организатор пока не добавил описание.", "Ұйымдастырушы әзірге сипаттама қоспаған."],
+  "No players have registered yet.": ["Пока никто не записался.", "Әзірге ешкім тіркелмеді."],
+  "This tournament can no longer be edited.": ["Этот турнир уже нельзя редактировать.", "Бұл турнирді енді өңдеуге болмайды."],
+  "More players than that have already registered.": ["Уже записалось больше игроков, чем это число.", "Бұл саннан көп ойыншы тіркеліп қойған."],
   "The name cannot be changed after verification.": ["После проверки имя изменить нельзя.", "Тексеруден кейін атты өзгертуге болмайды."],
   "This email is reserved.": ["Этот адрес зарезервирован.", "Бұл мекенжай сақтаулы."],
   "This account is not active.": ["Аккаунт отключён.", "Аккаунт өшірулі."],

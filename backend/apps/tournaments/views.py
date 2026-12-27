@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -136,14 +137,82 @@ class TournamentDetail(AccountView):
             ).first()
         if row is None:
             raise DomainError(404, "NOT_FOUND", "This tournament is unavailable.")
-        result = data(row)
+        result = {**data(row), "organizer_name": row.organizer.display_name}
         if user.is_authenticated:
             result["joined"] = row.entries.filter(player=user).exists()
             result["can_manage"] = row.organizer_id == user.pk
             result["can_review"] = user.is_venue_owner and row.facility.owner_id == user.pk
+            result["can_edit"] = result["can_manage"] and editable(row)
             if result["can_manage"]:
                 result["registrants"] = list(row.entries.values_list("player__display_name", flat=True))
         return Response(result)
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        host_only(request.user, verified=True)
+        form = parsed(TournamentInput, request.data)
+        row = get_object_or_404(Tournament.objects.select_for_update(), pk=pk, organizer=request.user)
+        edit(row, request.user, form)
+        row.entry_count = row.entries.count()
+        return Response(data(row))
+
+
+def editable(row):
+    return row.state != TournamentState.CANCELLED and row.starts_at > timezone.now()
+
+
+def request_approval(row, venue):
+    # A fresh key each time, so that a changed request is announced again.
+    notify(
+        [venue.owner_id], NoticeKind.TOURNAMENT_REQUEST, f"tournament-request:{row.pk}:{uuid4().hex[:8]}",
+        row.name, "/tournaments?tab=requests", venue.name,
+    )
+
+
+def edit(row, user, form):
+    if not editable(row):
+        raise DomainError(409, "INVALID_STATE", "This tournament can no longer be edited.")
+    if form["capacity"] < row.entries.count():
+        raise DomainError(409, "CAPACITY_BELOW_ENTRIES", "More players than that have already registered.")
+    sport = get_object_or_404(Sport, slug=form["sport"])
+    start = row.starts_at.astimezone(ALMATY)
+    first, last = form["start_date"], form["end_date"]
+    moved = (form["venue_id"], first, last) != (
+        row.facility_id, start.date(), row.ends_at.astimezone(ALMATY).date()
+    )
+    venue = get_object_or_404(host_venues(), pk=form["venue_id"]) if moved else row.facility
+    own = user.is_venue_owner and venue.owner_id == user.pk
+    # Another venue's owner agreed to particular days and a sport, so changing either asks them again.
+    redo = moved or (not own and sport.pk != row.sport_id)
+    retimed = form["start_time"] != start.time()
+    row.name, row.description, row.capacity = form["name"], form["description"], form["capacity"]
+    row.sport = sport
+    if not redo:
+        if retimed:
+            row.starts_at = announced_start(venue, first, form["start_time"])
+            if row.starts_at <= timezone.now():
+                raise DomainError(409, "DATES_PASSED", "Choose days that have not started yet.")
+        row.save()
+        return
+    previous = row.state
+    if row.claim_id:
+        SlotClaim.objects.filter(pk=row.claim_id, released_at__isnull=True).update(released_at=timezone.now())
+    if own:
+        venue = facility_lock(owner_lock(user.pk).pk, venue.pk)
+    else:
+        release_expired_holds(venue.pk)
+    held_from, row.ends_at = whole_days(venue, first, last)
+    row.starts_at = announced_start(venue, first, form["start_time"])
+    require_free(venue, held_from, row.ends_at)
+    row.facility, row.claim, row.state = venue, None, TournamentState.PENDING
+    row.save()
+    if not own:
+        request_approval(row, venue)
+        return
+    approve(row, user)
+    if previous == TournamentState.CLOSED:
+        row.state = previous
+        row.save(update_fields=["state"])
 
 
 class TournamentVenues(AccountView):
@@ -193,10 +262,7 @@ class OrganizerTournaments(AccountView):
         if request.user.is_venue_owner and venue.owner_id == request.user.pk:
             approve(row, request.user)
         else:
-            notify(
-                [venue.owner_id], NoticeKind.TOURNAMENT_REQUEST, f"tournament-request:{row.pk}",
-                row.name, "/tournaments?tab=requests", venue.name,
-            )
+            request_approval(row, venue)
         row.entry_count = 0
         return Response(data(row), status=201)
 

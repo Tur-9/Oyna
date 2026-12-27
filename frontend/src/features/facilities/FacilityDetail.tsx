@@ -19,7 +19,7 @@ import { useOwnVenue } from './useOwnVenue'
 
 const MapCanvas = lazy(() => import('./MapCanvas').then(module => ({ default: module.MapCanvas })))
 
-function Gallery({ detail }: { detail: Detail }) {
+export function Gallery({ detail }: { detail: Detail }) {
   const [index, setIndex] = useState(0)
   const photos = detail.photos.length ? detail.photos : [{ url: coverFor(detail), alt_text: '', credit: null }]
   const photo = photos[index] ?? photos[0]
