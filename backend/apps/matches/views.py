@@ -10,6 +10,7 @@ from apps.accounts.models import OwnerStatus
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.views import BookerView, RecordView
+from apps.community.serializers import InviteInput
 from apps.facilities.management_api import OwnerOnly, parsed
 from apps.facilities.models import Facility
 from apps.facilities.schedule import day_bounds
@@ -17,10 +18,18 @@ from apps.facilities.serializers import CatalogDate
 from apps.facilities.views import CatalogPagination
 from config.errors import DomainError
 
-from .models import GameFormat, MatchStatus, MockPayment, OpenMatch, Participation, ParticipationStatus
+from .models import (
+    CAPACITY,
+    GameFormat,
+    MatchStatus,
+    MockPayment,
+    OpenMatch,
+    Participation,
+    ParticipationStatus,
+)
 from .representation import match_data, participation_data, payment_data, with_counts
 from .roster import roster
-from .services import join, leave, publish, simulate
+from .services import invite, join, leave, move, publish, simulate
 
 
 class CutoffField(serializers.DateTimeField):
@@ -44,6 +53,14 @@ class Simulation(StrictSerializer):
 
 class Empty(StrictSerializer):
     pass
+
+
+class JoinChoice(StrictSerializer):
+    seat = serializers.IntegerField(min_value=1, max_value=CAPACITY, required=False)
+
+
+class PlaceChoice(StrictSerializer):
+    seat = serializers.IntegerField(min_value=1, max_value=CAPACITY)
 
 
 class Discovery(serializers.Serializer):
@@ -160,7 +177,21 @@ class OwnerMatches(AccountView):
 
 class MatchJoin(BookerView):
     def post(self, request, pk):
-        return mutation(request, join, pk)
+        chosen = parsed(JoinChoice, request.data).get("seat")
+        data, status = join(request.user.pk, pk, request.headers.get("Idempotency-Key", ""), chosen)
+        return Response(data, status=status)
+
+
+class MatchPlace(BookerView):
+    def post(self, request, pk):
+        move(request.user.pk, pk, parsed(PlaceChoice, request.data)["seat"])
+        return Response(status=204)
+
+
+class MatchInvite(BookerView):
+    def post(self, request, pk):
+        invite(request.user, pk, parsed(InviteInput, request.data)["player_id"])
+        return Response(status=204)
 
 
 class MatchLeave(RecordView):

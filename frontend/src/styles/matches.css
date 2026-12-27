@@ -158,3 +158,13 @@
 .player-dot.is-taken { background: var(--lime); border-color: var(--lime); }
 .player-dot img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: 50%; }
 .owner-match-form { margin-top: var(--space-5); max-width: 720px; padding: clamp(var(--space-5), 2.2vw, var(--space-7)); }
+
+/* A player's picture, or initials, fills their circle. */
+.match-place { overflow: hidden; }
+.match-place img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: 50%; }
+.match-pitch button.match-place.place-free[aria-pressed='true'] { background: var(--lime); color: var(--night); border-style: solid; }
+.pitch-caption .button { min-height: 44px; }
+.friend-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-3); }
+.friend-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.friend-actions { display: grid; gap: var(--space-2); margin-block-start: var(--space-3); }
+.invite-friends { display: grid; gap: var(--space-4); }

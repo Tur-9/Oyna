@@ -10,6 +10,7 @@ import { Countdown, MatchCutoff, useMatchClock } from './MatchUI'
 import { useSession } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
 import { PitchPlaces } from './PitchPlaces'
+import { InviteFriends } from '../community/Friends'
 import { PlayerDots } from './PlayerDots'
 import { fieldTypes, levels, PlayerGameForm, surfaces } from './PlayerGameForm'
 import type { Game, JoinAction, ReservationChoice, SeatStatus } from './PlayerGameForm'
@@ -124,9 +125,9 @@ export function PlayerGameDetailPage() {
   const mutation = useMutation()
   const now = useMatchClock(undefined)
   async function act(action: string, body = {}) {
-    if (await mutation.submit(endpoint + action + '/' + query, body)) {
-      retry()
-    }
+    await mutation.submit(endpoint + action + '/' + query, body)
+    // Read again after a refusal too: somebody may have taken the spot.
+    retry()
   }
   if (result.status === 'loading') return <Feedback title={t("Loading matches…")} />
   if (result.status === 'error') return <Feedback title={t("Could not load matches")} error>
@@ -137,6 +138,9 @@ export function PlayerGameDetailPage() {
   const seat = game.seat_status
   const hasSeat = seat === 'CONFIRMED' || seat === 'RESERVE' || seat === 'PENDING'
   const cutoff = game.signup_deadline ?? game.starts_at
+  const canJoinHere = session.status === 'authenticated' && session.user.can_book && !game.host && !hasSeat && game.join_action === 'JOIN'
+  const pick = game.can_move ? { label: t("Move here"), busy: mutation.busy, run: (spot: number) => void act('place', { place: spot }) }
+    : canJoinHere ? { label: t("Join here"), busy: mutation.busy, run: (spot: number) => void act('join', { place: spot }) } : undefined
   return <section className="booking-shell game-workspace">
     <Link className="text-link back-link" to="/matches">{t("All open matches")}</Link>
     <div className="booking-heading">
@@ -149,10 +153,12 @@ export function PlayerGameDetailPage() {
     <div className="checkout-grid match-detail-grid">
       <section className="surface detail-panel match-pitch-panel">
         <div className="section-heading"><h2>{t("Player places")}</h2><span className="pill">{tf("{0}-player match", game.capacity)}</span></div>
-        <PitchPlaces label={tf("{0} of {1} players", game.players.length, game.capacity)}
-          places={Array.from({ length: game.capacity }, (_, index) => game.players[index]
-            ? { ...game.players[index], state: 'joined', host: game.host_plays && index === 0 } : null)} />
-        <ul className="match-legend"><li><span className="legend-paid">✓</span> {t("Joined")}</li><li><span className="legend-free">+</span> {t("Unallocated")}</li></ul>
+        <PitchPlaces label={tf("{0} of {1} players", game.players.length, game.capacity)} pick={pick}
+          places={Array.from({ length: game.capacity }, (_, index) => {
+            const found = game.players.find(item => item.place === index + 1)
+            return found ? { ...found, state: 'joined' } : null
+          })} />
+        <ul className="match-legend"><li><span className="legend-paid" /> {t("Joined")}</li><li><span className="legend-free">+</span> {t("Unallocated")}</li></ul>
         <div className="match-card-line"><strong>{tf("{0} of {1} players", game.players.length, game.capacity)}</strong><span className="muted">{counted(game.free_count, 'places left', 'places left')}</span></div>
         <progress className="match-progress" aria-label={tf("{0} of {1} players", game.players.length, game.capacity)} max={game.capacity} value={game.players.length} />
         <Link className="text-link table-link" to={`/facilities/${game.facility_id}`}>{game.facility_name}</Link>
@@ -185,6 +191,7 @@ export function PlayerGameDetailPage() {
         <RequestError error={mutation.error} />
       </section>
     </div>
+    {game.can_invite && <InviteFriends endpoint={`${endpoint}invite/`} playing={game.players.map(item => item.profile_id)} />}
     <div className="surface detail-panel game-details">
       <dl className="booking-facts">
         <div><dt>{t("Reserve players")}</dt><dd>{game.reserve_count} / {game.reserve_capacity}</dd></div>

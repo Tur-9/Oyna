@@ -22,6 +22,8 @@ from apps.bookings.services import (
     reserve,
     venue_lock,
 )
+from apps.community.friends import invitation, require_friend
+from apps.community.serializers import InviteInput as InviteFriendInput
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.management_api import parsed
 from apps.facilities.models import Facility, Slot, SlotClaim
@@ -32,7 +34,7 @@ from apps.payments import demo
 from apps.payments.providers import provider
 from config.errors import DomainError
 
-from . import notices
+from . import notices, places
 from .models import GameFormat, PlayerGame, PlayerSeat, SeatStatus
 from .notices import ACTIVE_SEATS
 from .roster import roster
@@ -75,6 +77,13 @@ class GameInput(GameFields):
 
 class JoinInput(StrictSerializer):
     """Joining is free: the host pays for the field."""
+
+    # A chosen place on the pitch. Without one the first free place is taken.
+    place = serializers.IntegerField(min_value=1, max_value=30, required=False)
+
+
+class PlaceInput(StrictSerializer):
+    place = serializers.IntegerField(min_value=1, max_value=30)
 
 
 class SeatInput(StrictSerializer):
@@ -157,11 +166,15 @@ def seat_payment(row, seat, now):
     return "REFUNDED" if refunded else "PAID"
 
 
-def confirmed_players(row):
-    """The host first if playing, then confirmed players in the order they joined."""
-    host = [row.booking.player_id] if row.host_plays else []
-    return [*host, *row.seats.filter(status=SeatStatus.CONFIRMED)
-            .order_by("created_at", "pk").values_list("player_id", flat=True)]
+def lineup(row, user, viewer):
+    """Confirmed players in the order of their places on the pitch."""
+    at = places.layout(row)
+    ids = sorted(at, key=at.get)
+    named = {row.booking.player_id} if row.host_plays and user and user.is_authenticated else ()
+    return [
+        {**entry, "place": at[player], "host": row.host_plays and player == row.booking.player_id}
+        for player, entry in zip(ids, roster(ids, viewer or user, named=named), strict=True)
+    ]
 
 
 def data(row, user=None, viewer=None):
@@ -180,8 +193,7 @@ def data(row, user=None, viewer=None):
         "id": str(row.pk), "title": row.title, "capacity": row.capacity,
         "player_count": row.seat_count + hosting(row), "host_plays": row.host_plays, "own_venue": own_venue(row), "free_count": available,
         # Signed-in players see who is organising. The public list and guests see only published profiles.
-        "players": roster(confirmed_players(row), viewer or user,
-                          named={row.booking.player_id} if row.host_plays and user and user.is_authenticated else ()),
+        "players": lineup(row, user, viewer),
         "starts_at": iso_utc(claim.starts_at), "ends_at": iso_utc(claim.ends_at),
         "duration_minutes": int((claim.ends_at - claim.starts_at).total_seconds() // 60),
         "facility_name": row.booking.venue_snapshot["name"], "facility_id": str(claim.facility_id),
@@ -205,6 +217,11 @@ def data(row, user=None, viewer=None):
         result["seat_payment"] = seat_payment(row, seat, now)
         result["seat_paid_kzt"] = seat.paid_kzt if seat and seat.paid_at else None
         result["joined"] = status == SeatStatus.CONFIRMED
+        playing = result["joined"] or (host and row.host_plays)
+        live = booking_live(row, now) and row.cancelled_at is None
+        result["can_move"] = playing and live
+        # A closed match spreads only through its host.
+        result["can_invite"] = accepting and bool(next_seat) and (host or (playing and not row.invite_only))
         result["can_leave"] = (
             status in ACTIVE_SEATS and booking_live(row, now) and row.cancelled_at is None
             and now < leave_cutoff(row)
@@ -312,6 +329,7 @@ class GameDetail(AccountView):
         if fields:
             row.save(update_fields=list(fields))
             promote_reserves(row, now)
+            places.settle(row)
         return Response(data(game_rows().get(pk=pk), request.user))
 
 
@@ -400,7 +418,8 @@ def promote_reserves(row, now):
                         .values_list("pk", flat=True)[:free])
         promoted = row.seats.filter(pk__in=next_ids)
         players = list(promoted.values_list("player_id", flat=True))
-        promoted.update(status=SeatStatus.CONFIRMED)
+        promoted.update(status=SeatStatus.CONFIRMED, place=None)
+        places.settle(row)
         notices.tell(row, players, NoticeKind.PLAYER_GAME_CONFIRMED)
 
 
@@ -444,6 +463,13 @@ class GameAction(AccountView):
             if row.seats.filter(player=player, status__in=ACTIVE_SEATS).update(status=SeatStatus.LEFT):
                 notices.tell(row, [row.booking.player_id], NoticeKind.PLAYER_GAME_LEFT, player.display_name)
             promote_reserves(row, now)
+        elif action == "place":
+            seated = row.host_plays if host else row.seats.filter(player=player, status=SeatStatus.CONFIRMED).exists()
+            if not seated or not booking_live(row, now) or row.cancelled_at:
+                raise DomainError(409, "GAME_CLOSED", "Only players of an upcoming match can change places.")
+            places.take(row, player.pk, parsed(PlaceInput, request.data)["place"])
+        elif action == "invite":
+            self.invite(row, player, host, parsed(InviteFriendInput, request.data)["player_id"], now)
         elif action == "join" and not host:
             if not can_book(player):
                 raise DomainError(403, "FORBIDDEN", "A player account is required to join this match.")
@@ -451,13 +477,12 @@ class GameAction(AccountView):
                 raise DomainError(404, "NOT_FOUND", "This player match is unavailable.")
             if not joining_open(row, now) or not eligible_bookings().filter(pk=row.booking_id).exists():
                 raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
-            parsed(JoinInput, request.data)
-            self.join(row, player, now)
+            self.join(row, player, parsed(JoinInput, request.data), now)
         else:
             raise DomainError(403, "FORBIDDEN", "This player match action is unavailable.")
         return Response(data(game_rows().get(pk=pk), player))
 
-    def join(self, row, player, now):
+    def join(self, row, player, form, now):
         seat = row.seats.filter(player=player).first()
         if seat and seat.status in ACTIVE_SEATS:
             return
@@ -465,16 +490,42 @@ class GameAction(AccountView):
             raise DomainError(403, "FORBIDDEN", "The host has removed your participation.")
         next_status = self.next_status(row)
         status = SeatStatus.PENDING if row.require_approval else next_status
+        # Places are written down before the newcomer arrives, so that nobody already playing moves.
+        places.settle(row)
+        if "place" in form and status != SeatStatus.CONFIRMED:
+            raise DomainError(409, "PLACE_UNAVAILABLE", "A place can no longer be chosen. Review the match first.")
         if seat:
             seat.status = status
             seat.created_at = now
             # A new place is free. An earlier payment for a place given up stays refunded.
             seat.paid_at, seat.paid_kzt = None, 0
-            seat.save(update_fields=["status", "created_at", "paid_at", "paid_kzt"])
+            seat.place = None
+            seat.save(update_fields=["status", "created_at", "paid_at", "paid_kzt", "place"])
         else:
             PlayerSeat.objects.create(game=row, player=player, status=status)
+        if status == SeatStatus.CONFIRMED:
+            if "place" in form:
+                places.take(row, player.pk, form["place"])
+            else:
+                places.settle(row)
         kind = NoticeKind.PLAYER_GAME_REQUEST if status == SeatStatus.PENDING else NoticeKind.PLAYER_GAME_JOINED
         notices.tell(row, [row.booking.player_id], kind, player.display_name)
+
+    def invite(self, row, player, host, friend_id, now):
+        require_play(player)
+        playing = row.host_plays if host else row.seats.filter(player=player, status=SeatStatus.CONFIRMED).exists()
+        if not (host or (playing and not row.invite_only)):
+            raise DomainError(403, "FORBIDDEN", "You cannot invite players to this match.")
+        if not joining_open(row, now) or not eligible_bookings().filter(pk=row.booking_id).exists():
+            raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
+        self.next_status(row)
+        friend = require_friend(player.pk, friend_id)
+        if friend.pk == row.booking.player_id or row.seats.filter(
+            player=friend, status__in=(*ACTIVE_SEATS, SeatStatus.REMOVED)
+        ).exists():
+            raise DomainError(409, "CANNOT_INVITE", "This player cannot be invited to this match.")
+        link = f"/player-games/{row.pk}" + (f"?invite={row.invite_code}" if row.invite_only else "")
+        invitation(friend.pk, player.pk, row.pk, row.title, link)
 
     def next_status(self, row):
         status = next_seat_status(
@@ -497,12 +548,14 @@ class GameAction(AccountView):
             row.save(update_fields=["closed_at"])
         else:
             seat = get_object_or_404(row.seats, pk=parsed(SeatInput, request.data)["seat_id"])
+            places.settle(row)
             if action == "approve" and seat.status == SeatStatus.PENDING:
                 if not joining_open(row, now):
                     raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
                 if not can_play(seat.player):
                     raise DomainError(409, "PLAYER_UNAVAILABLE", "This player can no longer join matches.")
                 seat.status = self.next_status(row)
+                seat.place = None
                 kind = (NoticeKind.PLAYER_GAME_CONFIRMED if seat.status == SeatStatus.CONFIRMED
                         else NoticeKind.PLAYER_GAME_RESERVED)
                 notices.tell(row, [seat.player_id], kind)
@@ -513,5 +566,6 @@ class GameAction(AccountView):
                 seat.status = SeatStatus.REMOVED
             else:
                 return
-            seat.save(update_fields=["status"])
+            seat.save(update_fields=["status", "place"])
         promote_reserves(row, now)
+        places.settle(row)

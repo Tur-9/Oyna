@@ -3,6 +3,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Greatest, Least
 
 
 class Level(models.TextChoices):
@@ -141,4 +142,23 @@ class MembershipRequest(models.Model):
                 | (~Q(status=RequestState.PENDING) & Q(decided_at__isnull=False)),
                 name="team_request_decision_time",
             ),
+        ]
+
+
+class Friendship(models.Model):
+    """One row per pair of players: a request until accepted. A declined or ended one is deleted."""
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.CASCADE)
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.CASCADE)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "id")
+        constraints = [
+            models.UniqueConstraint(
+                Least("sender", "recipient"), Greatest("sender", "recipient"), name="one_friendship_per_pair"
+            ),
+            models.CheckConstraint(condition=~Q(sender=models.F("recipient")), name="friendship_two_players"),
         ]
