@@ -15,6 +15,7 @@ import { GameCards } from './PlayerGames'
 import { formats } from './PlayerGameForm'
 import type { Game } from './PlayerGameForm'
 import type { Match, ResultPage } from './types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 export function MatchPreview({ facilityId, stage = false }: { facilityId?: string; stage?: boolean }) {
   const suffix = facilityId ? `&facility_id=${facilityId}` : ''
@@ -71,6 +72,7 @@ export function DiscoveryPage() {
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
           {t("Host a match")}</Link>}</div>
     </header>
+    <RoleNotice />
     <SandboxNotice />
     <form className="search-panel match-filter" onSubmit={filter} aria-label={t("Filter open matches")} key={params.toString()}>
       <Field label={t("Football format")}>{id => <select id={id} name="game_format" defaultValue={params.get('game_format') ?? ''}>

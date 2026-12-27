@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from apps.accounts.models import OwnerStatus
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
-from apps.bookings.views import BookerView
+from apps.bookings.views import BookerView, RecordView
 from apps.facilities.management_api import OwnerOnly, parsed
 from apps.facilities.models import Facility
 from apps.facilities.schedule import day_bounds
@@ -163,12 +163,12 @@ class MatchJoin(BookerView):
         return mutation(request, join, pk)
 
 
-class MatchLeave(BookerView):
+class MatchLeave(RecordView):
     def post(self, request, pk):
         return mutation(request, leave, pk)
 
 
-class PlayerParticipations(BookerView):
+class PlayerParticipations(RecordView):
     def get(self, request):
         filters = parsed(ParticipationQuery, request.query_params.dict())
         query = (
@@ -198,7 +198,7 @@ def match_start(participation):
     return iso_utc(participation.match.claim.starts_at)
 
 
-class PaymentDetail(BookerView):
+class PaymentDetail(RecordView):
     def get(self, request, pk):
         payment = get_object_or_404(
             MockPayment.objects.select_related("participation__match"),

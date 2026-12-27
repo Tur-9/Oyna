@@ -13,6 +13,7 @@ import { PitchPlaces } from './PitchPlaces'
 import { PlayerDots } from './PlayerDots'
 import { fieldTypes, levels, PlayerGameForm, surfaces } from './PlayerGameForm'
 import type { Game, JoinAction, ReservationChoice, SeatStatus } from './PlayerGameForm'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 const gameStates: Record<Game['state'], string> = {
   OPEN: 'Registration open', FULL: 'Full', CLOSED: 'Registration closed', CANCELLED: 'Cancelled',
@@ -70,6 +71,8 @@ function MatchManagement({ game, act, busy }: {
   game: Game; act: (action: string, body?: object) => Promise<void>; busy: boolean
 }) {
   const [confirm, setConfirm] = useState(false)
+  const { session: viewer } = useSession()
+  const mayPlay = viewer.status === 'authenticated' && viewer.user.can_play
   const invite = new URL(`/player-games/${game.id}`, window.location.origin)
   if (game.invite_code) invite.searchParams.set('invite', game.invite_code)
   return <>
@@ -78,7 +81,7 @@ function MatchManagement({ game, act, busy }: {
       <li key={seat.id}>
         <span><strong>{seat.display_name}</strong> <span className="muted">{t(seatStates[seat.status])}{seat.paid && ` · ${t("Paid")}`}</span></span>
         {game.can_manage && <div className="action-row">
-          {seat.status === 'PENDING' &&
+          {seat.status === 'PENDING' && mayPlay &&
             <button type="button" className="button button-outline" disabled={busy || !seat.can_approve}
               onClick={() => void act('approve', { seat_id: seat.id })}>{t("Approve player")}</button>}
           <button type="button" className="button button-outline" disabled={busy}
@@ -86,11 +89,11 @@ function MatchManagement({ game, act, busy }: {
         </div>}
       </li>)}</ul> : <p className="muted">{t("No players have requested a place yet.")}</p>}
     {game.can_manage && <div className="action-row">
-      <button type="button" className="button button-outline" disabled={busy || (!game.open && !game.can_reopen)}
-        onClick={() => void act(game.open ? 'close' : 'reopen')}>{t(game.open ? "Close registration" : "Reopen registration")}</button>
+      {(game.open || mayPlay) && <button type="button" className="button button-outline" disabled={busy || (!game.open && !game.can_reopen)}
+        onClick={() => void act(game.open ? 'close' : 'reopen')}>{t(game.open ? "Close registration" : "Reopen registration")}</button>}
       <button type="button" className="button button-outline" disabled={busy} onClick={() => setConfirm(!confirm)}>{t("Cancel player match")}</button>
     </div>}
-    {game.can_manage && !game.open && !game.can_reopen && <p className="muted">{t("Edit the signup deadline before reopening registration.")}</p>}
+    {game.can_manage && mayPlay && !game.open && !game.can_reopen && <p className="muted">{t("Edit the signup deadline before reopening registration.")}</p>}
     {confirm && game.can_manage && <div className="message">
       <p>{t(game.own_venue ? "Cancel the match for participants? The time on your field becomes free again." : "Cancel the match for participants? You can manage the venue reservation separately.")}</p>
       <button type="button" className="button button-danger" disabled={busy} onClick={() => void act('cancel')}>{t("Confirm match cancellation")}</button>
@@ -168,9 +171,10 @@ export function PlayerGameDetailPage() {
         )}</p>}
         {game.seat_payment && <p className="message" role="status">{tf(game.seat_payment === 'PAID' ? "Mock payment of {0} received." : "Mock payment of {0} returned.", money(game.seat_paid_kzt ?? 0))}</p>}
         {seat && seat !== 'LEFT' && <p className="message" role="status">{t(seatStates[seat])}</p>}
+        <RoleNotice />
         {joinLabel && session.status === 'anonymous' && <Link className="button button-primary" to="/login" state={{ returnTo: `/player-games/${id}${query}` }}>{t("Sign in to join")}</Link>}
-        {session.status === 'authenticated' && session.user.can_book && !game.host &&
-          (hasSeat || joinLabel) && (
+        {session.status === 'authenticated' && !game.host &&
+          (hasSeat || (session.user.can_book && joinLabel)) && (
             <button type="button" className={`button ${hasSeat ? 'button-outline' : 'button-primary'}`} disabled={mutation.busy || (hasSeat && !game.can_leave)}
               onClick={() => {
                 void act(hasSeat ? 'leave' : 'join')
@@ -191,7 +195,7 @@ export function PlayerGameDetailPage() {
       {game.comment && <p className="preserve-lines">{game.comment}</p>}
       {game.host && <MatchManagement game={game} act={act} busy={mutation.busy} />}
     </div>
-    {game.can_manage && <button type="button" className="button button-outline"
+    {game.can_manage && session.status === 'authenticated' && session.user.can_play && <button type="button" className="button button-outline"
       onClick={() => setEditing(!editing)}>{t(editing ? "Close editor" : "Edit match")}</button>}
     {game.can_manage && editing && <PlayerGameForm game={game} saved={() => { setEditing(false); retry() }} />}
   </section>

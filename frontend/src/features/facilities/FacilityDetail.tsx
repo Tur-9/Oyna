@@ -16,6 +16,8 @@ import { amenityFlags, fieldTypes, surfaces } from './types'
 import { MAX_SLOTS, slotRun } from './slots'
 import type { Slot, Calendar, Detail, Sport } from './types'
 import { useOwnVenue } from './useOwnVenue'
+import { RoleNotice } from '../accounts/RoleNotice'
+import { useSession } from '../accounts/Session'
 
 const MapCanvas = lazy(() => import('./MapCanvas').then(module => ({ default: module.MapCanvas })))
 
@@ -96,6 +98,9 @@ function toggle(chosen: Slot[], slot: Slot): string[] {
 }
 
 function Schedule({ id, date }: { id: string; date: string }) {
+  const { session } = useSession()
+  // Organizers and admins may look at the times but not take them.
+  const viewOnly = session.status === 'authenticated' && !session.user.can_play
   // Polling shows other people's holds and bookings without reloading the page.
   const { result, retry } = useResource<Calendar>(`/facilities/${id}/availability/?date=${encodeURIComponent(date)}`, 5000)
   const [selected, select] = useState<string[]>([])
@@ -113,9 +118,9 @@ function Schedule({ id, date }: { id: string; date: string }) {
   const total = chosen.reduce((sum, slot) => sum + slot.total_price_kzt, 0)
   if (!slots.length) return <p className="schedule-notice muted" role="status">{t("No published times for this date. Try another day.")}</p>
   return <>
-    <p className="muted">{t("For several hours, tap neighbouring times one after another.")}</p>
+    {viewOnly ? <RoleNotice /> : <p className="muted">{t("For several hours, tap neighbouring times one after another.")}</p>}
     <div className="slot-grid" aria-label={t("Published times")}>
-      {slots.map(slot => <button key={slot.id} type="button" className="slot-choice" disabled={!slot.bookable} aria-pressed={chosen.includes(slot)} onClick={() => select(toggle(chosen, slot))}>
+      {slots.map(slot => <button key={slot.id} type="button" className="slot-choice" disabled={viewOnly || !slot.bookable} aria-pressed={chosen.includes(slot)} onClick={() => select(toggle(chosen, slot))}>
         <strong><SlotTime slot={slot} /></strong><SlotStatus state={slot.availability} />
       </button>)}
     </div>

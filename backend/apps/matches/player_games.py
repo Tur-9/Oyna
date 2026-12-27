@@ -9,6 +9,7 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from apps.accounts.capabilities import can_play, playing_q, require_play
 from apps.accounts.models import Role
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
@@ -211,7 +212,7 @@ def data(row, user=None, viewer=None):
         if host:
             result["can_manage"] = booking_live(row, now) and row.cancelled_at is None
             result["can_reopen"] = (
-                result["can_manage"] and not accepting
+                result["can_manage"] and can_play(user) and not accepting
                 and (row.signup_deadline is None or now < row.signup_deadline)
             )
             result["booking_id"] = str(row.booking_id)
@@ -219,7 +220,8 @@ def data(row, user=None, viewer=None):
             result["roster"] = [
                 {"id": seat.pk, "display_name": seat.player.display_name, "status": seat.status,
                  "paid": seat.paid_at is not None,
-                 "can_approve": accepting and next_seat is not None and seat.status == SeatStatus.PENDING}
+                 "can_approve": accepting and next_seat is not None and seat.status == SeatStatus.PENDING
+                 and can_play(user) and can_play(seat.player)}
                 for seat in row.seats.filter(status__in=ACTIVE_SEATS).select_related("player")
                 .order_by("created_at", "pk")
             ]
@@ -289,7 +291,7 @@ class GameDetail(AccountView):
     def patch(self, request, pk):
         if not request.user.is_authenticated:
             raise DomainError(401, "UNAUTHENTICATED", "Sign in to manage your match.")
-        participant_lock(request.user.pk)
+        require_play(participant_lock(request.user.pk))
         row = get_object_or_404(PlayerGame.objects.select_for_update(of=("self",)), pk=pk, booking__player=request.user)
         row.booking = Booking.objects.select_for_update().get(pk=row.booking_id)
         now = timezone.now()
@@ -394,7 +396,7 @@ def promote_reserves(row, now):
         return
     free = row.capacity - hosting(row) - row.seats.filter(status=SeatStatus.CONFIRMED).count()
     if free > 0:
-        next_ids = list(row.seats.filter(status=SeatStatus.RESERVE).order_by("created_at", "pk")
+        next_ids = list(row.seats.filter(playing_q("player__"), status=SeatStatus.RESERVE).order_by("created_at", "pk")
                         .values_list("pk", flat=True)[:free])
         promoted = row.seats.filter(pk__in=next_ids)
         players = list(promoted.values_list("player_id", flat=True))
@@ -486,6 +488,8 @@ class GameAction(AccountView):
     def manage(self, request, row, action, now):
         if not booking_live(row, now) or row.cancelled_at:
             raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
+        if action in {"reopen", "approve"}:
+            require_play(request.user)
         if action in {"close", "reopen"}:
             if action == "reopen" and row.signup_deadline and now >= row.signup_deadline:
                 raise DomainError(409, "GAME_CLOSED", "Edit the signup deadline before reopening registration.")
@@ -496,6 +500,8 @@ class GameAction(AccountView):
             if action == "approve" and seat.status == SeatStatus.PENDING:
                 if not joining_open(row, now):
                     raise DomainError(409, "GAME_CLOSED", "This player match is closed.")
+                if not can_play(seat.player):
+                    raise DomainError(409, "PLAYER_UNAVAILABLE", "This player can no longer join matches.")
                 seat.status = self.next_status(row)
                 kind = (NoticeKind.PLAYER_GAME_CONFIRMED if seat.status == SeatStatus.CONFIRMED
                         else NoticeKind.PLAYER_GAME_RESERVED)

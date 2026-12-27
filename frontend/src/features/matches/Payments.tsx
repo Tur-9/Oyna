@@ -11,12 +11,15 @@ import { MatchBadge, MatchPagination, participationLabels, paymentLabels, Sandbo
 import { GameCards } from './PlayerGames'
 import type { Game } from './PlayerGameForm'
 import type { HistoryParticipation, Payment, ResultPage } from './types'
+import { RoleNotice } from '../accounts/RoleNotice'
 
 function PaymentCheckout({ initial }: { initial: Payment }) {
   const [payment, setPayment] = useState(initial)
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const submission = useRef<{ outcome: 'SUCCESS' | 'FAILED'; eventKey: string; key: string } | null>(null)
+  const { session: viewer } = useSession()
+  const mayPlay = viewer.status === 'authenticated' && viewer.user.can_play
   const lock = useRef(false)
 
   async function simulate(outcome: 'SUCCESS' | 'FAILED') {
@@ -52,7 +55,7 @@ function PaymentCheckout({ initial }: { initial: Payment }) {
       {payment.payment_status === 'SUCCESS' && <p className="message">{payment.booking_id
         ? t("Payment recorded. The match is confirmed.") : t("Payment recorded. The match confirms when all ten players have paid by cutoff.")}</p>}
       {failure && <p className="message message-error" role="alert">{failure}</p>}
-      {payment.payment_status === 'PENDING' && payment.simulation_enabled && <div className="payment-actions">
+      {payment.payment_status === 'PENDING' && payment.simulation_enabled && mayPlay && <div className="payment-actions">
         <button className="button button-primary" onClick={() => simulate('SUCCESS')} disabled={busy}>{busy ? t("Processing…") : t("Simulate success")}</button>
         <button className="button button-outline" onClick={() => simulate('FAILED')} disabled={busy}>{t("Simulate failure")}</button>
       </div>}
@@ -78,7 +81,7 @@ function PlayerGate({ children }: { children: React.ReactNode }) {
   if (session.status === 'loading') return <BookingSkeleton label={t("Checking your session…")} />
   if (session.status === 'error') return <Feedback page title={t("Session unavailable")} error><button className="button button-outline" onClick={retry}>{t("Try again")}</button></Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" replace />
-  if (!session.user.can_book) return <Feedback page title={t("Player account required")} error><Link className="button button-outline" to="/profile">{t("My account")}</Link></Feedback>
+  if (!session.user.can_book && !session.user.has_history) return <Feedback page title={t("Player account required")} error><RoleNotice /><Link className="button button-outline" to="/profile">{t("My account")}</Link></Feedback>
   return children
 }
 
@@ -107,6 +110,7 @@ function ParticipationContent() {
   const hasGames = games.result.status === 'ready' && games.result.data.games.length + games.result.data.participations.length > 0
   return <section className="booking-shell match-page">
     <div className="booking-heading"><h1>{t("My matches")}</h1><p className="muted">{t("Track your places, mock payments and group bookings.")}</p></div>
+    <RoleNotice />
     <SandboxNotice />
     <nav className="booking-tabs" aria-label={t("Participation filters")}>
       <Link to="/participations" aria-current={!params.has('status') ? 'page' : undefined}>{t("All")}</Link>

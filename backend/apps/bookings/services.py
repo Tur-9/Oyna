@@ -3,6 +3,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils.timezone import now as business_now
 
+from apps.accounts.capabilities import can_book, require_play
 from apps.accounts.models import Role, User
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.models import ClaimKind, Facility, Slot, SlotClaim
@@ -24,16 +25,32 @@ def player_lock(player_id):
         raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
 
 
-def can_book(user):
-    """Demo mode opens booking to every user account. Otherwise it stays with players."""
-    if settings.DEMO_BOOKING:
-        return user.role != Role.ADMIN
-    return user.role == Role.PLAYER
+def has_records(user):
+    """Whether the account already booked or joined something it may still need to see or cancel."""
+    from apps.community.models import Membership, MembershipRequest
+    from apps.matches.models import Participation, PlayerSeat
+    from apps.payments.models import DemoCheckout, Payment
+    from apps.tournaments.models import Entry
+
+    models = (
+        Booking, DemoCheckout, Payment, Participation, PlayerSeat, Membership, MembershipRequest, Entry,
+    )
+    return any(model.objects.filter(player_id=user.pk).exists() for model in models)
 
 
 def booker_lock(user_id):
+    """Lock an account that is about to book or pay for something new."""
     user = User.objects.select_for_update(no_key=True).get(pk=user_id)
+    if user.is_active:
+        require_play(user)
     if not user.is_active or not can_book(user):
+        raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
+
+
+def record_lock(user_id):
+    """Lock an account that is cancelling something of its own, which its role does not take away."""
+    user = User.objects.select_for_update(no_key=True).get(pk=user_id)
+    if not user.is_active or not (can_book(user) or has_records(user)):
         raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
 
 
@@ -174,7 +191,7 @@ def release_booking(booking, claim, now):
 def cancel(player_id, booking_id, key):
     lookup = {"actor_id": player_id, "operation": "cancel_private_booking", "key": request_key(key)}
     digest = fingerprint({"booking_id": booking_id})
-    booker_lock(player_id)
+    record_lock(player_id)
     ref = get_object_or_404(Booking.objects.select_related("claim"), pk=booking_id, player_id=player_id)
     if cached := replay(lookup, digest):
         return cached
