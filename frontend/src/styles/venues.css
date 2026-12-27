@@ -173,8 +173,10 @@
 .venue-map-layout { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr); gap: clamp(var(--space-3), 1.4vw, var(--space-5)); padding: clamp(var(--space-2), 1.4vw, var(--space-5)); border-radius: var(--radius-stage); background: var(--stage); box-shadow: var(--shadow-card), inset 0 0 0 1px var(--edge); }
 .venue-map-frame { position: relative; isolation: isolate; min-width: 0; }
 .venue-map-canvas { height: clamp(370px, 65vh, 650px); border-radius: var(--radius); background: var(--sunken); font: inherit; }
-.venue-map-canvas .leaflet-control-attribution { padding: 2px var(--space-2); color: #1d1d1f; background: #ffffff; border-top-left-radius: var(--radius-s); }
-.venue-map-canvas .leaflet-control-attribution a { color: #1d1d1f; text-decoration: underline; }
+/* The standard map tiles are light, so they are inverted to sit on the dark page. */
+.venue-map-canvas .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9); }
+.venue-map-frame .venue-map-canvas .leaflet-control-attribution { padding: 2px var(--space-2); color: var(--text); background: var(--surface); border-top-left-radius: var(--radius-s); }
+.venue-map-frame .venue-map-canvas .leaflet-control-attribution a { color: var(--text); text-decoration: underline; }
 .venue-map-frame .venue-map-canvas .leaflet-control-zoom { border: 0; border-radius: var(--radius-pill); overflow: hidden; box-shadow: var(--shadow-card); }
 .venue-map-frame .venue-map-canvas .leaflet-control-zoom a { width: 44px; height: 44px; color: var(--text); background: var(--surface); border-color: var(--border); line-height: 44px; }
 .venue-map-reset { position: absolute; z-index: 800; inset: var(--space-3) var(--space-3) auto auto; background: var(--surface); }

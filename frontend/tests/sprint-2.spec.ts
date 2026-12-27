@@ -228,15 +228,13 @@ test('Sprint 2 public visual and accessibility checks at 390, 768, 1024 and 1440
     await screenshot(page, `detail-${width}`, width === 390 || width === 1440)
     await checkAxe(page)
   }
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await checkLayout(page, 1440)
   await screenshot(page, 'detail-dark')
   await checkAxe(page)
   expect(errors).toEqual([])
 })
 
-test('Sprint 2 verifies Business schedule and admin layouts in both themes', async ({ page }) => {
+test('Sprint 2 verifies Business schedule and admin layouts', async ({ page }) => {
   await signIn(page, 'owner@demo.example.test')
   await page.goto('/owner')
   await expect(page.getByRole('heading', { name: 'My fields', level: 2 })).toBeVisible()
@@ -251,8 +249,6 @@ test('Sprint 2 verifies Business schedule and admin layouts in both themes', asy
     await screenshot(page, `owner-calendar-${width}`, width === 390)
     await checkAxe(page)
   }
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await checkLayout(page, 1440)
   await screenshot(page, 'owner-calendar-dark')
   await checkAxe(page)

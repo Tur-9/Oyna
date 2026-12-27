@@ -10,7 +10,6 @@
 .business-brand { display: flex; align-items: baseline; gap: var(--space-2); }
 .business-brand .brand { font-size: var(--step-1); }
 .business-brand > strong { font-size: var(--text-m); text-transform: capitalize; }
-[data-theme="light"] .business-brand .brand span { color: var(--lime-ink); }
 .business-nav nav { display: grid; }
 .business-nav nav a { position: relative; display: flex; align-items: center; min-height: 44px; padding-inline: var(--space-3); font-weight: 560; color: var(--muted); border-inline-start: 1px solid var(--border); transition: color var(--fast) var(--ease); }
 .business-nav nav a::before { content: ''; position: absolute; inset: 6px auto 6px -2px; width: 4px; background: var(--text); transform: scaleY(0); transition: transform 260ms var(--ease-out); }
@@ -68,8 +67,7 @@
 
 .insight-pair { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--space-5); }
 .trend-visual { height: 200px; display: flex; gap: 3px; align-items: end; border-bottom: 1px solid var(--text); background: repeating-linear-gradient(to top, var(--border) 0 1px, transparent 1px 25%); }
-.trend-visual span { flex: 1; min-width: 0; background: var(--lime-deep); border-radius: 2px 2px 0 0; transform-origin: bottom; animation: bar-in 700ms var(--ease-out) backwards; }
-[data-theme="dark"] .trend-visual span { background: var(--lime); }
+.trend-visual span { flex: 1; min-width: 0; background: var(--lime); border-radius: 2px 2px 0 0; transform-origin: bottom; animation: bar-in 700ms var(--ease-out) backwards; }
 @keyframes bar-in { from { transform: scaleY(0); } }
 .trend-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--text-s); }
 .ops-stat-list { display: grid; }
@@ -124,7 +122,7 @@
 .pricing-windows { display: grid; gap: 6px; }
 .pricing-windows > p { padding-block: 9px; }
 .pricing-window { text-align: left; display: flex; gap: var(--space-3); justify-content: space-between; align-items: center; border-inline-start: 4px solid var(--lime-deep); border-radius: 0 var(--radius-s) var(--radius-s) 0; padding: 11px var(--space-3); background: var(--soft); overflow-wrap: anywhere; transition: transform var(--fast) var(--ease); }
-[data-theme="dark"] .pricing-window { border-inline-start-color: var(--lime); }
+.pricing-window { border-inline-start-color: var(--lime); }
 .pricing-window:hover { transform: translateX(4px); }
 .pricing-window > span { min-width: 0; }
 .pricing-window small { display: block; color: var(--muted); }

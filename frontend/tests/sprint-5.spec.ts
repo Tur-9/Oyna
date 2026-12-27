@@ -226,7 +226,6 @@ test('R2-03 private split shows equal shares, collects custom shares and refunds
     await player.getByRole('button', { name: 'Refresh payment progress' }).click()
     await expect(player.getByText('Booking cancelled. Paid mock shares were refunded.')).toBeVisible()
     await expect(player.getByRole('listitem').filter({ hasText: 'Refund' })).toHaveCount(1)
-    await player.getByRole('button', { name: 'Switch to dark theme' }).click()
     await save(player, 'split-refunded-dark')
     await axe(player)
   } finally {
@@ -287,7 +286,6 @@ test('Sprint 5 responsive Community and Pricing screens render and pass accessib
   await expect(page.getByRole('link', { name: 'View profile for Demo Daniyar' })).toBeVisible()
   await verifyWidths(page, 'community')
   await axe(page)
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
   await save(page, 'community-dark')
   await axe(page)
   await page.setViewportSize({ width: 390, height: 844 })
@@ -297,7 +295,6 @@ test('Sprint 5 responsive Community and Pricing screens render and pass accessib
   await page.getByRole('link', { name: 'Teams', exact: true }).click()
   await expect(page.getByRole('link', { name: 'View team Demo City Rovers' })).toBeVisible()
   await save(page, 'teams-dark')
-  await page.getByRole('button', { name: 'Switch to light theme' }).click()
   await login(page, ownerEmail)
   const owned = await (await page.request.get('/api/v1/owner/facilities/')).json() as { id: string }[]
   let demoVenue: string | null = null
@@ -314,7 +311,6 @@ test('Sprint 5 responsive Community and Pricing screens render and pass accessib
   await expect(page.getByRole('button', { name: /Demo evening peak/ })).toBeVisible()
   await verifyWidths(page, 'pricing')
   await axe(page)
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
   await save(page, 'pricing-dark', true)
   await axe(page)
   await page.setViewportSize({ width: 390, height: 844 })
