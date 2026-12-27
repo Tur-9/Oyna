@@ -37,6 +37,14 @@ def booker_lock(user_id):
         raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
 
 
+def participant_lock(user_id):
+    """Serialize what a player or a venue owner does with matches. The caller decides what is allowed."""
+    user = User.objects.select_for_update(no_key=True).get(pk=user_id)
+    if not user.is_active or user.role == Role.ADMIN:
+        raise DomainError(403, "FORBIDDEN", "A player account is required to manage reservations.")
+    return user
+
+
 def venue_lock(facility_id):
     # Ownership is immutable in the current API. Follow the scheduling write order.
     venue = get_object_or_404(Facility.objects.only("owner_id"), pk=facility_id)
@@ -58,10 +66,13 @@ def snapshot(venue):
     }
 
 
-def reservable_slot(player_id, data, now):
+def reservable_slot(player_id, data, now, *, own=False):
+    """The slot someone may take. `own` is the owner opening a match on their field, the one way onto it."""
     reference = get_object_or_404(Slot.objects.only("facility_id"), pk=data["slot_id"])
     venue = venue_lock(reference.facility_id)
-    if venue.owner_id == player_id:
+    if own and venue.owner_id != player_id:
+        raise DomainError(404, "NOT_FOUND", "This facility is not available.")
+    if not own and venue.owner_id == player_id:
         raise DomainError(
             403, "OWN_VENUE", "You cannot book your own venue. Add an offline booking in your workspace."
         )

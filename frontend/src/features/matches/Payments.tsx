@@ -78,7 +78,7 @@ function PlayerGate({ children }: { children: React.ReactNode }) {
   if (session.status === 'loading') return <BookingSkeleton label={t("Checking your session…")} />
   if (session.status === 'error') return <Feedback page title={t("Session unavailable")} error><button className="button button-outline" onClick={retry}>{t("Try again")}</button></Feedback>
   if (session.status !== 'authenticated') return <Navigate to="/login" replace />
-  if (session.user.role !== 'PLAYER') return <Feedback page title={t("Player account required")} error><Link className="button button-outline" to="/profile">{t("My account")}</Link></Feedback>
+  if (!session.user.can_book) return <Feedback page title={t("Player account required")} error><Link className="button button-outline" to="/profile">{t("My account")}</Link></Feedback>
   return children
 }
 

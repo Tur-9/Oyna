@@ -6,10 +6,10 @@ from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.models import OwnerStatus, Role
+from apps.accounts.models import OwnerStatus
 from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
-from apps.bookings.views import PlayerView
+from apps.bookings.views import BookerView
 from apps.facilities.management_api import OwnerOnly, parsed
 from apps.facilities.models import Facility
 from apps.facilities.schedule import day_bounds
@@ -119,7 +119,7 @@ class MatchDetail(AccountView):
             query = match_query()
             if request.user.is_venue_owner:
                 match = query.filter(pk=pk, owner_id=request.user.pk).first()
-            if match is None and request.user.role == Role.PLAYER:
+            if match is None:
                 ids = Participation.objects.filter(player_id=request.user.pk).values("match_id")
                 match = query.filter(pk=pk, pk__in=ids).first()
         if match is None:
@@ -128,6 +128,7 @@ class MatchDetail(AccountView):
         players = roster([row.player_id for row in held], request.user)
         return Response({
             **match_data(match, instant),
+            "own": match.owner_id == request.user.pk,
             "players": [
                 {**player, "seat": row.seat, "paid": row.status == ParticipationStatus.PAID}
                 for row, player in zip(held, players, strict=True)
@@ -157,17 +158,17 @@ class OwnerMatches(AccountView):
         return Response(data, status=status)
 
 
-class MatchJoin(PlayerView):
+class MatchJoin(BookerView):
     def post(self, request, pk):
         return mutation(request, join, pk)
 
 
-class MatchLeave(PlayerView):
+class MatchLeave(BookerView):
     def post(self, request, pk):
         return mutation(request, leave, pk)
 
 
-class PlayerParticipations(PlayerView):
+class PlayerParticipations(BookerView):
     def get(self, request):
         filters = parsed(ParticipationQuery, request.query_params.dict())
         query = (
@@ -197,7 +198,7 @@ def match_start(participation):
     return iso_utc(participation.match.claim.starts_at)
 
 
-class PaymentDetail(PlayerView):
+class PaymentDetail(BookerView):
     def get(self, request, pk):
         payment = get_object_or_404(
             MockPayment.objects.select_related("participation__match"),
@@ -207,7 +208,7 @@ class PaymentDetail(PlayerView):
         return Response(payment_data(payment, now()))
 
 
-class PaymentSimulation(PlayerView):
+class PaymentSimulation(BookerView):
     def post(self, request, pk):
         data, status = simulate(
             request.user.pk,

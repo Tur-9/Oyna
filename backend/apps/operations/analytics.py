@@ -25,7 +25,7 @@ WITH params AS (
            %(now)s::timestamptz AS observed
 ),
 venues AS (
-    SELECT id, name, is_sample FROM facilities_facility
+    SELECT id, name, is_sample, owner_id FROM facilities_facility
     WHERE (%(owner)s::uuid IS NULL OR owner_id = %(owner)s)
       AND (%(facility)s::uuid IS NULL OR id = %(facility)s)
 ),
@@ -38,6 +38,8 @@ booked AS (
     FROM bookings_booking b JOIN facilities_slotclaim c ON c.id = b.claim_id
     JOIN venues v ON v.id = c.facility_id CROSS JOIN params p
     WHERE c.starts_at >= p.since AND c.starts_at < p.until
+      -- An owner's own matches fill the field, which occupancy shows, but are not bookings or customers.
+      AND b.player_id IS DISTINCT FROM v.owner_id
 ),
 booking_totals AS (
     SELECT count(*) AS total, count(*) FILTER (WHERE status = 'CONFIRMED') AS confirmed,

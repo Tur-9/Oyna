@@ -28,6 +28,8 @@ export type Booking = {
 }
 export type OwnerBooking = Booking & {
   player_display_name: string | null
+  own_match?: boolean
+  player_game_id?: string | null
   source: 'ONLINE' | 'OFFLINE'
   customer_name: string
   customer_phone: string

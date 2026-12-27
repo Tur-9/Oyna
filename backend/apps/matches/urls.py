@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .owner_games import OwnerVenueMatches
 from .player_games import GameAction, GameDetail, GameList, HostedGames
 from .views import (
     MatchDetail,
@@ -22,6 +23,7 @@ urlpatterns = [
     path("matches/<uuid:pk>/join/", MatchJoin.as_view()),
     path("matches/<uuid:pk>/leave/", MatchLeave.as_view()),
     path("owner/matches/", OwnerMatches.as_view()),
+    path("owner/facilities/<uuid:pk>/player-games/", OwnerVenueMatches.as_view()),
     path("me/participations/", PlayerParticipations.as_view()),
     path("payments/<uuid:pk>/", PaymentDetail.as_view()),
     path("payments/<uuid:pk>/simulate/", PaymentSimulation.as_view()),

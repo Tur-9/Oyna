@@ -49,6 +49,8 @@ class PlayerGame(models.Model):
     signup_deadline = models.DateTimeField(null=True, blank=True)
     cancellation_deadline = models.DateTimeField(null=True, blank=True)
     comment = models.TextField(blank=True)
+    # Whether the host takes one of the places. A venue owner may open a match without playing.
+    host_plays = models.BooleanField(default=True, db_default=True)
     closed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(null=True, auto_now_add=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)

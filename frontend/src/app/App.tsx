@@ -43,6 +43,7 @@ const PricingPage = lazyPage(() => import('../features/pricing/Pricing').then(mo
 const ConfigureSplitPage = lazyPage(() => import('../features/splits/Splits').then(module => module.ConfigureSplitPage))
 const SplitDetailPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitDetailPage))
 const SplitsPage = lazyPage(() => import('../features/splits/Splits').then(module => module.SplitsPage))
+const OwnerMatchPage = lazyPage(() => import('../features/business/OwnerMatch').then(module => module.OwnerMatchPage))
 const PlayerProfilePage = lazyPage(() => import('../features/community/Details').then(module => module.PlayerProfilePage))
 const TeamDetailsPage = lazyPage(() => import('../features/community/Details').then(module => module.TeamDetailsPage))
 const TeamRequestsPage = lazyPage(() => import('../features/community/Details').then(module => module.TeamRequestsPage))
@@ -135,6 +136,7 @@ const titles: Record<string, string> = {
 }
 
 const routeTitles: [RegExp, string][] = [
+  [/^\/owner\/facilities\/[^/]+\/match$/, 'Open a match'],
   [/^\/community\/players\/[^/]+$/, 'Player profile'],
   [/^\/community\/teams\/[^/]+\/edit$/, 'Edit team'],
   [/^\/community\/teams\/[^/]+$/, 'Team profile'],
@@ -303,6 +305,7 @@ export function App() {
             <Route path="/bookings/:id" element={<BookingDetailsPage />} />
             <Route path="/owner" element={<OwnerPage />} />
             <Route path="/owner/facilities" element={<OwnerPage />} />
+            <Route path="/owner/facilities/:id/match" element={<OwnerMatchPage />} />
             <Route path="/owner/calendar" element={<OwnerPage />} />
             <Route path="/owner/bookings" element={<OwnerReservationsPage />} />
             <Route path="/admin/owners" element={<AdminPage />} />

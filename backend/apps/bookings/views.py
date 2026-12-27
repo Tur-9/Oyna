@@ -109,6 +109,8 @@ class PlayerBookings(BookerView):
     def get(self, request):
         filters = parsed(HistoryQuery, request.query_params.dict())
         query = player_history(request.user.pk)
+        # An owner's own matches live in the business workspace: nothing was paid or agreed for the field.
+        query = query.exclude(Q(player_id=request.user.pk) & Q(claim__facility__owner_id=request.user.pk))
         return booking_list(request, query, filters)
 
 

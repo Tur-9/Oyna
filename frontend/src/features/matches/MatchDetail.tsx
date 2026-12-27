@@ -13,7 +13,7 @@ import type { HistoryParticipation, Match, Participation, ResultPage } from './t
 
 function Detail({ id }: { id: string }) {
   const { session } = useSession()
-  const player = session.status === 'authenticated' && session.user.role === 'PLAYER'
+  const player = session.status === 'authenticated' && session.user.can_book
   const location = useLocation()
   const match = useResource<Match>(`/matches/${id}/`, 7000)
   const mine = useResource<ResultPage<HistoryParticipation>>(player ? `/me/participations/?match_id=${id}` : null, 7000)
@@ -99,7 +99,7 @@ function Detail({ id }: { id: string }) {
         {entry?.booking_id && <Link className="button button-primary" to={`/bookings/${entry.booking_id}`}>{t("View group booking")}</Link>}
         {entry?.can_leave && beforeCutoff && <button className="button button-outline" onClick={() => { setError(''); setDialogOpen(true); dialog.current?.showModal() }}>{t("Leave match")}</button>}
         {player && mine.result.status === 'error' && <button className="button button-outline" onClick={mine.retry}>{t("Retry participation status")}</button>}
-        {player && mine.result.status === 'ready' && !active && beforeCutoff && data.remaining_places > 0 &&
+        {player && !data.own && mine.result.status === 'ready' && !active && beforeCutoff && data.remaining_places > 0 &&
           <button className="button button-primary" onClick={() => act('join')} disabled={pending}>{pending ? t("Holding place…") : t("Join open match")}</button>}
         {!active && beforeCutoff && data.remaining_places === 0 && <p className="message">{t("All places are held.")}</p>}
         {session.status === 'anonymous' && beforeCutoff && data.remaining_places > 0 &&

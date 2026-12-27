@@ -93,10 +93,10 @@ function MatchManagement({ game, act, busy }: {
     </div>}
     {game.can_manage && !game.open && !game.can_reopen && <p className="muted">{t("Edit the signup deadline before reopening registration.")}</p>}
     {confirm && game.can_manage && <div className="message">
-      <p>{t("Cancel the match for participants? You can manage the venue reservation separately.")}</p>
+      <p>{t(game.own_venue ? "Cancel the match for participants? The time on your field becomes free again." : "Cancel the match for participants? You can manage the venue reservation separately.")}</p>
       <button type="button" className="button button-danger" disabled={busy} onClick={() => void act('cancel')}>{t("Confirm match cancellation")}</button>
     </div>}
-    {game.booking_id && <Link className="text-link" to={`/bookings/${game.booking_id}`}>{t("View reservation")}</Link>}
+    {game.booking_id && <Link className="text-link" to={game.own_venue ? `/owner/bookings?facility_id=${game.facility_id}` : `/bookings/${game.booking_id}`}>{t("View reservation")}</Link>}
   </>
 }
 
@@ -153,7 +153,7 @@ export function PlayerGameDetailPage() {
         <div className="section-heading"><h2>{t("Player places")}</h2><span className="pill">{tf("{0}-player match", game.capacity)}</span></div>
         <PitchPlaces label={tf("{0} of {1} players", game.players.length, game.capacity)}
           places={Array.from({ length: game.capacity }, (_, index) => game.players[index]
-            ? { ...game.players[index], state: 'joined', host: index === 0 } : null)} />
+            ? { ...game.players[index], state: 'joined', host: game.host_plays && index === 0 } : null)} />
         <ul className="match-legend"><li><span className="legend-paid">✓</span> {t("Joined")}</li><li><span className="legend-free">+</span> {t("Unallocated")}</li></ul>
         <div className="match-card-line"><strong>{tf("{0} of {1} players", game.players.length, game.capacity)}</strong><span className="muted">{counted(game.free_count, 'places left', 'places left')}</span></div>
         <progress className="match-progress" aria-label={tf("{0} of {1} players", game.players.length, game.capacity)} max={game.capacity} value={game.players.length} />
@@ -176,7 +176,7 @@ export function PlayerGameDetailPage() {
         {game.seat_payment && <p className="message" role="status">{tf(game.seat_payment === 'PAID' ? "Mock payment of {0} received." : "Mock payment of {0} returned.", money(game.seat_paid_kzt ?? 0))}</p>}
         {seat && seat !== 'LEFT' && <p className="message" role="status">{t(seatStates[seat])}</p>}
         {joinLabel && session.status === 'anonymous' && <Link className="button button-primary" to="/login" state={{ returnTo: `/player-games/${id}${query}` }}>{t("Sign in to join")}</Link>}
-        {session.status === 'authenticated' && session.user.role === 'PLAYER' && !game.host &&
+        {session.status === 'authenticated' && session.user.can_book && !game.host &&
           (hasSeat || joinLabel) && (
             <button type="button" className={`button ${hasSeat ? 'button-outline' : 'button-primary'}`} disabled={mutation.busy || (hasSeat && !game.can_leave)}
               onClick={() => {
@@ -192,7 +192,7 @@ export function PlayerGameDetailPage() {
     <div className="surface detail-panel game-details">
       <dl className="booking-facts">
         <div><dt>{t("Reserve players")}</dt><dd>{game.reserve_count} / {game.reserve_capacity}</dd></div>
-        <div><dt>{t("Venue cost")}</dt><dd>{money(game.field_cost_kzt)}</dd></div>
+        {!game.own_venue && <div><dt>{t("Venue cost")}</dt><dd>{money(game.field_cost_kzt)}</dd></div>}
         <div><dt>{t("Payment method")}</dt><dd>{t(paymentMethods[game.payment_method])}</dd></div>
         {game.signup_deadline && <div><dt>{t("Signup deadline (Almaty)")}</dt><dd>{dateTime(game.signup_deadline)}</dd></div>}
         {game.cancellation_deadline && <div><dt>{t("Participation cancellation deadline (Almaty)")}</dt><dd>{dateTime(game.cancellation_deadline)}</dd></div>}

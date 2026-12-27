@@ -30,6 +30,8 @@ export type Game = {
   duration_minutes: number
   capacity: number
   player_count: number
+  host_plays: boolean
+  own_venue: boolean
   players: LineupPlayer[]
   free_count: number
   open: boolean
@@ -161,6 +163,8 @@ export function PlayerGameForm({ game, bookings = [], saved, mockPayments = true
   const [slotId, selectSlot] = useState('')
   const [capacity, setCapacity] = useState(game?.capacity ?? 10)
   const [automatic, setAutomatic] = useState(game?.automatic_split ?? true)
+  // Nothing was paid for the owner's own field, so there is no cost to split.
+  const ownVenue = game?.own_venue ?? false
   const formNode = useRef<HTMLFormElement>(null)
   const [review, setReview] = useState<MatchReview | null>(null)
   const venues = useResource<Page>(game ? null : '/facilities/?listing=online&sport=football&page_size=100')
@@ -259,7 +263,7 @@ export function PlayerGameForm({ game, bookings = [], saved, mockPayments = true
     </Group>
     <Group title="Players and access">
       <div className="game-form-grid">
-        <Field label={t("Player capacity including you")}>{id => <input id={id} type="number" min={2} max={30}
+        <Field label={t(game && !game.host_plays ? "Number of places" : "Player capacity including you")}>{id => <input id={id} type="number" min={2} max={30}
           value={capacity || ''} onChange={event => setCapacity(Number(event.currentTarget.value))} required />}</Field>
         <Field label={t("Reserve players")}>{id => <input id={id} name="reserve_capacity" type="number" min={0} max={30}
           defaultValue={game?.reserve_capacity ?? 0} required />}</Field>
@@ -270,21 +274,25 @@ export function PlayerGameForm({ game, bookings = [], saved, mockPayments = true
       <label className="game-checkbox"><input type="checkbox" name="require_approval" defaultChecked={game?.require_approval} /> {t("Approve join requests")}</label>
     </Group>
     <Group title="Cost and deadlines">
-      {total !== undefined && <p>{t("Venue cost")} <strong>{money(total)}</strong></p>}
+      {total !== undefined && !ownVenue && <p>{t("Venue cost")} <strong>{money(total)}</strong></p>}
       <div className="game-form-grid">
         <Field label={t("Payment method")}>{id => <select id={id} name="payment_method" defaultValue={game?.payment_method ?? (mockPayments ? 'ONLINE' : 'CASH')}>
           <option value="CASH">{t(paymentMethods.CASH)}</option>
           <option value="TRANSFER">{t(paymentMethods.TRANSFER)}</option>
           <option value="ONLINE" disabled={!mockPayments}>{t(paymentMethods.ONLINE)}</option>
         </select>}</Field>
-        {!automatic && <Field label={t("Price per player (₸)")}>{id => <input id={id} name="player_price_kzt" type="number"
+        {!automatic && !ownVenue && <Field label={t("Price per player (₸)")}>{id => <input id={id} name="player_price_kzt" type="number"
           min={0} max={total} defaultValue={game?.player_price_kzt ?? 0} required />}</Field>}
+        {ownVenue && share !== null && <Field label={t("Price for players")}>{id => <select id={id} name="player_price_kzt"
+          defaultValue={game?.player_price_kzt ? share : 0}>
+          <option value={share}>{tf("Usual price per place: {0}", money(share))}</option><option value={0}>{t("Free")}</option>
+        </select>}</Field>}
         <Field label={t("Signup deadline (Almaty)")}>{id => <input id={id} name="signup_deadline" type="datetime-local"
           max={dateTimeLocal(starts) || undefined} defaultValue={dateTimeLocal(game?.signup_deadline)} />}</Field>
         <Field label={t("Participation cancellation deadline (Almaty)")}>{id => <input id={id} name="cancellation_deadline" type="datetime-local"
           max={dateTimeLocal(starts) || undefined} defaultValue={dateTimeLocal(game?.cancellation_deadline)} />}</Field>
       </div>
-      <label className="game-checkbox"><input type="checkbox" checked={automatic} onChange={event => setAutomatic(event.currentTarget.checked)} /> {t("Split the venue cost automatically")}</label>
+      {!ownVenue && <label className="game-checkbox"><input type="checkbox" checked={automatic} onChange={event => setAutomatic(event.currentTarget.checked)} /> {t("Split the venue cost automatically")}</label>}
       {automatic && share !== null && total !== undefined &&
         <p>{t("Per player")} <strong>{money(share)}</strong> · {t("Host share")} <strong>{money(total - share * (capacity - 1))}</strong></p>}
       <p className="muted">{t("Cash and transfers are arranged with the host. Oyna does not collect them.")}</p>

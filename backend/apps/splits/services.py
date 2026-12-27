@@ -54,7 +54,9 @@ def create(actor, booking_id, data, key):
     if cached:
         return cached
     ref = get_object_or_404(Booking.objects.select_related("claim"), pk=booking_id, player_id=actor)
-    venue_lock(ref.claim.facility_id)
+    venue = venue_lock(ref.claim.facility_id)
+    if venue.owner_id == actor:
+        raise DomainError(409, "OWN_VENUE", "Nothing was paid for your own field, so there is nothing to split.")
     booking = Booking.objects.select_for_update().select_related("claim").get(pk=booking_id)
     open_booking(booking)
     if SplitGroup.objects.filter(booking=booking).exists():

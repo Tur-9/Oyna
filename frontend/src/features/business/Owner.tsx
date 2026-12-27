@@ -128,6 +128,8 @@ function FieldCards({ venues, edit }: { venues: OwnedFacility[]; edit: (venue: O
     <div className="booking-card-action">
       <button className="button button-outline" type="button" aria-label={tf("Edit {0}", venue.name)} onClick={() => edit(venue)}>{t("Edit")}</button>
       <Link className="button button-outline" to={`/owner/bookings?facility_id=${venue.id}`} aria-label={tf("Manage bookings for {0}", venue.name)}>{t("Manage bookings")}</Link>
+      {venue.verification_status === 'APPROVED' && venue.is_active && !venue.is_sample && venue.sports.some(sport => sport.slug === 'football') &&
+        <Link className="button button-outline" to={`/owner/facilities/${venue.id}/match`} aria-label={tf("Open a match at {0}", venue.name)}>{t("Open a match")}</Link>}
       <Link className="text-link table-link" to={`/owner/calendar?facility=${venue.id}`} aria-label={tf("Schedule for {0}", venue.name)}>{t("Schedule")}</Link>
     </div>
   </article>)}</div>

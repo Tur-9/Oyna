@@ -7,7 +7,7 @@ from django.shortcuts import get_object_or_404
 from django.utils.timezone import now as business_now
 
 from apps.bookings.models import Booking
-from apps.bookings.services import player_lock, snapshot, venue_lock
+from apps.bookings.services import booker_lock, snapshot, venue_lock
 from apps.facilities.idempotency import fingerprint, remember, replay, request_key
 from apps.facilities.models import ClaimKind, Facility, Slot, SlotClaim
 from apps.facilities.schedule import active_claims, overlaps, validate_interval
@@ -100,12 +100,14 @@ def publish(owner_id, data, key):
 @transaction.atomic
 def join(player_id, match_id, key):
     lookup, digest = receipt(player_id, "join_match", key, {"match_id": match_id})
-    player_lock(player_id)
+    booker_lock(player_id)
     if cached := replay(lookup, digest):
         return cached
     match = match_lock(match_id)
     now = business_now()
     require_open(match, now)
+    if match.owner_id == player_id:
+        raise DomainError(403, "OWN_VENUE", "You run this match and cannot buy a place in it.")
     if not Facility.objects.public().filter(pk=match.claim.facility_id).exists():
         raise DomainError(404, "NOT_FOUND", "This match is unavailable.")
     active = match.participations.filter(released_at__isnull=True)
@@ -161,7 +163,7 @@ def release(participation, now):
 @transaction.atomic
 def leave(player_id, match_id, key):
     lookup, digest = receipt(player_id, "leave_match", key, {"match_id": match_id})
-    player_lock(player_id)
+    booker_lock(player_id)
     if cached := replay(lookup, digest):
         return cached
     match = match_lock(match_id)
@@ -268,7 +270,7 @@ def simulate(player_id, payment_id, data, key):
     if not settings.MOCK_PAYMENTS:
         raise DomainError(403, "MOCK_DISABLED", "Mock payment simulation is disabled.")
     lookup, digest = receipt(player_id, "simulate_payment", key, {"payment_id": payment_id, **data})
-    player_lock(player_id)
+    booker_lock(player_id)
     ref = get_object_or_404(
         MockPayment.objects.select_related("participation"), pk=payment_id, participation__player_id=player_id
     )

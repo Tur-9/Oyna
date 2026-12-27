@@ -46,7 +46,7 @@ export function MatchPreview({ facilityId, stage = false }: { facilityId?: strin
 export function DiscoveryPage() {
   const [params, setParams] = useSearchParams()
   const { session } = useSession()
-  const player = session.status === 'authenticated' && session.user.role === 'PLAYER'
+  const player = session.status === 'authenticated' && session.user.can_book
   const query = new URLSearchParams(params)
   query.delete('city') // Old links may carry a city, which no longer has a control to clear it.
   const { result, retry } = useResource<ResultPage<Match>>(`/matches/?${query}`)
