@@ -30,7 +30,8 @@ def serialize_notice(row):
 
 
 def inbox(request):
-    return Notification.objects.filter(recipient=request.user)
+    # Old cost splitting notices stay stored, but their pages are gone.
+    return Notification.objects.filter(recipient=request.user).exclude(location__startswith="/splits/")
 
 
 class Inbox(AccountView):

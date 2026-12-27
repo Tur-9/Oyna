@@ -30,11 +30,10 @@ def has_records(user):
     from apps.community.models import Membership, MembershipRequest
     from apps.matches.models import Participation, PlayerSeat
     from apps.payments.models import DemoCheckout, Payment
-    from apps.splits.models import SplitShare
     from apps.tournaments.models import Entry
 
     models = (
-        Booking, DemoCheckout, Payment, Participation, PlayerSeat, SplitShare, Membership, MembershipRequest, Entry,
+        Booking, DemoCheckout, Payment, Participation, PlayerSeat, Membership, MembershipRequest, Entry,
     )
     return any(model.objects.filter(player_id=user.pk).exists() for model in models)
 
@@ -165,7 +164,6 @@ def release_booking(booking, claim, now):
     from apps.matches import notices
     from apps.matches.models import PlayerGame
     from apps.payments.models import DemoCheckout, DemoState, Payment, PaymentState
-    from apps.splits.services import close_for_cancellation
 
     claim.released_at = now
     claim.save(update_fields=["released_at"])
@@ -176,7 +174,6 @@ def release_booking(booking, claim, now):
         state=PaymentState.REFUND_PENDING, checked_at=None,
     )
     DemoCheckout.objects.filter(booking=booking, state=DemoState.PAID).update(state=DemoState.REFUNDED)
-    close_for_cancellation(booking, now)
     # A player match on this reservation ends with it. A match cancelled itself has already said so.
     game = PlayerGame.objects.filter(booking=booking, cancelled_at__isnull=True).first()
     if game:

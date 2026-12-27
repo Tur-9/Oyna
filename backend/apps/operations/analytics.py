@@ -84,13 +84,6 @@ ledger AS (
     JOIN matches_openmatch om ON om.id = r.match_id JOIN facilities_slotclaim c ON c.id = om.claim_id
     JOIN venues v ON v.id = c.facility_id CROSS JOIN params p
     WHERE e.created_at >= p.since AND e.created_at < p.until
-    UNION ALL
-    SELECT 'split', e.kind, s.amount_kzt
-    FROM splits_splitevent e JOIN splits_splitpayment m ON m.id = e.payment_id
-    JOIN splits_splitshare s ON s.id = m.share_id JOIN splits_splitgroup g ON g.id = s.group_id
-    JOIN bookings_booking b ON b.id = g.booking_id JOIN facilities_slotclaim c ON c.id = b.claim_id
-    JOIN venues v ON v.id = c.facility_id CROSS JOIN params p
-    WHERE e.happened_at >= p.since AND e.happened_at < p.until AND e.kind <> 'VOID'
 ),
 payment_totals AS (
     SELECT source, count(*) FILTER (WHERE kind = 'SUCCESS') AS success_events,

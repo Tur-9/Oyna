@@ -13,8 +13,6 @@ from apps.community.models import MemberRole, Membership, Profile, Team
 from apps.facilities.models import Facility, Slot
 from apps.facilities.schedule import ALMATY, local_today
 from apps.pricing.models import RateRule
-from apps.splits.models import SplitGroup, SplitMode
-from apps.splits.services import create
 
 ROSTER = (
     ("captain", "Demo Amina", "ADVANCED", ["midfielder", "forward"], ["1-evening", "5-evening"], "mint"),
@@ -134,24 +132,9 @@ class Command(BaseCommand):
             booking_id = result["id"]
         else:
             booking_id = str(existing.pk)
-        group = SplitGroup.objects.filter(booking_id=booking_id).first()
-        if group is None:
-            result, _ = create(
-                captain.pk,
-                booking_id,
-                {
-                    "mode": SplitMode.EQUAL,
-                    "invitees": [players["player"].pk, players["wing"].pk],
-                    "shares": [],
-                },
-                f"sprint5-split:{monday}",
-            )
-            group_id = result["id"]
-        else:
-            group_id = str(group.pk)
         self.stdout.write(self.style.SUCCESS("Sprint 5 demonstration data is ready."))
-        self.stdout.write(f"Community captain: {captain.email}\nSplit participant: {players['player'].email}")
+        self.stdout.write(f"Community captain: {captain.email}\nTeam player: {players['player'].email}")
         self.stdout.write(
             f"Pricing: /owner/pricing?venue={venue.pk} · {venue.name} · preview {monday} at 19:00"
         )
-        self.stdout.write(f"Private booking: /bookings/{booking_id}\nBooking split: /splits/{group_id}")
+        self.stdout.write(f"Private booking: /bookings/{booking_id}")

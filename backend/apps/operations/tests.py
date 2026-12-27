@@ -18,7 +18,6 @@ from apps.facilities.models import City, ClaimKind, Facility, SlotClaim, Sport
 from apps.facilities.test_sprint_2 import client_for, date_at, fixture, mutate
 from apps.matches.models import EventType, MatchStatus, MockPayment, OpenMatch
 from apps.matches.tests import publish
-from apps.splits.models import EventKind, InvitationState, PaymentState, SplitEvent, SplitGroup, SplitPayment
 
 from .analytics import csv_report
 from .models import AuditEntry, Complaint, NoticeKind, Notification, Review
@@ -171,19 +170,7 @@ class OperationsTest(APITestCase):
         pmt = MockPayment.objects.create(participation=part, amount_kzt=1000)
         for kind in (EventType.SUCCESS, EventType.REFUND):
             pmt.events.create(event_type=kind, amount_kzt=1000, event_key=str(uuid4()))
-        booking = self.booking(date_at(hour=13))
-        with transaction.atomic():
-            split = SplitGroup.objects.create(booking=booking, mode="EQUAL")
-            for index, user in enumerate((self.player, self.other)):
-                share = split.shares.create(
-                    player=user,
-                    ordinal=index,
-                    amount_kzt=5000 - index,
-                    invitation_status=InvitationState.ACCEPTED,
-                    invitation_decided_at=timezone.now(),
-                )
-                payment = SplitPayment.objects.create(share=share, status=PaymentState.PAID)
-                SplitEvent.objects.create(payment=payment, kind=EventKind.SUCCESS, attempt=1)
+        self.booking(date_at(hour=13))
         result = checked(self.analytics(start.date()), 200)
         self.assertEqual((result["bookings"]["confirmed"], result["bookings"]["recovered_slots"]), (2, 1))
         self.assertEqual(result["bookings"]["booking_value"], 19999)
@@ -193,7 +180,7 @@ class OperationsTest(APITestCase):
         ledger = checked(self.analytics(timezone.localdate()), 200)["payments"]
         self.assertEqual(
             [(r["source"], r["simulated_volume"], r["simulated_refunds"]) for r in ledger],
-            [("match", 1000, 1000), ("split", 9999, 0)],
+            [("match", 1000, 1000)],
         )
 
     def test_a64_verified_review_authorization_and_rating_validation(self):
@@ -381,7 +368,7 @@ class OperationsTest(APITestCase):
         )
         self.assertEqual(AuditEntry.objects.filter(target_id=self.venue.pk).count(), 1)
 
-    def test_a70_team_and_split_invitations_and_application_notice(self):
+    def test_a70_team_invitations_and_application_notice(self):
         from apps.community.models import Profile
 
         for user in (self.player, self.other):
@@ -425,23 +412,6 @@ class OperationsTest(APITestCase):
         self.assertEqual(
             Notification.objects.filter(recipient=self.other, kind=NoticeKind.APPLICATION_DECIDED).count(), 1
         )
-        booking = self.booking(date_at())
-        endpoint = f"{API}/bookings/{booking.pk}/split/"
-        for _ in range(2):
-            checked(
-                mutate(
-                    self.actor,
-                    "post",
-                    endpoint,
-                    {"mode": "EQUAL", "invitees": [str(self.other.pk)]},
-                    key="same-split",
-                ),
-                201,
-            )
-        self.assertEqual(
-            Notification.objects.filter(recipient=self.other, kind=NoticeKind.SPLIT_INVITED).count(), 1
-        )
-
 
     def test_release_csv_escapes_formulas_and_preserves_plain_labels(self):
         names = ["=1+1", "  @test", "\tSyn", " \tSyn", "\rSyn", "\nSyn", "＝1+1", 'Fictional "Court", Almaty']

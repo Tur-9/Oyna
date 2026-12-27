@@ -1,4 +1,3 @@
-from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import Role, User
@@ -78,39 +77,3 @@ class MatchNoticeAndModerationTests(APITestCase):
         self.assertEqual(self.client.get(f"{API}/community/teams/{team.pk}/").status_code, 404)
         self.assertEqual(self.client.get(f"{API}/community/teams/").json()["count"], 0)
         self.assertEqual(self.kinds(self.players[0]), [NoticeKind.ADMIN_REMOVED])
-
-    @override_settings(DEMO_BOOKING=False)
-    def test_split_invitation_link_admits_a_player_without_a_public_profile(self):
-        game = self.create()
-        booking = client_for(self.host).get(game_path(game)).json()["booking_id"]
-        split = f"{API}/bookings/{booking}/split/"
-        invite = {"mode": "EQUAL", "invitees": [str(self.players[1].pk)], "shares": []}
-        self.assertEqual(mutate(client_for(self.host), "post", split, invite).status_code, 400)
-        code = client_for(self.host).get(split).json()["invite_code"]
-        join = f"{API}/splits/join/{code}/"
-        self.assertFalse(client_for(self.players[1]).get(join).json()["joined"])
-        self.assertTrue(mutate(client_for(self.players[1]), "post", join, {}).json()["joined"])
-        listed = client_for(self.host).get(split).json()["candidates"]
-        self.assertEqual([row["id"] for row in listed], [str(self.players[1].pk)])
-        sent = mutate(client_for(self.host), "post", split, invite, key="split")
-        self.assertEqual(sent.status_code, 201, sent.json())
-        self.assertEqual(client_for(self.players[2]).get(join).status_code, 409)
-        self.assertEqual(client_for(self.players[2]).get(f"{API}/splits/join/forged/").status_code, 404)
-
-    @override_settings(DEMO_BOOKING=True, MOCK_PAYMENTS=False)
-    def test_demo_site_lets_an_invited_player_pay_a_share(self):
-        game = self.create()
-        booking = client_for(self.host).get(game_path(game)).json()["booking_id"]
-        self.assertTrue(client_for(self.host).get(f"{API}/bookings/{booking}/").json()["split_payment_enabled"])
-        split = f"{API}/bookings/{booking}/split/"
-        code = client_for(self.host).get(split).json()["invite_code"]
-        invited = client_for(self.players[1])
-        mutate(invited, "post", f"{API}/splits/join/{code}/", {})
-        invite = {"mode": "EQUAL", "invitees": [str(self.players[1].pk)], "shares": []}
-        group = mutate(client_for(self.host), "post", split, invite, key="demo-split").json()["id"]
-        share = next(row for row in invited.get(f"{API}/splits/{group}/").json()["shares"] if row["mine"])
-        path = f"{API}/splits/shares/{share['id']}"
-        mutate(invited, "post", f"{path}/decision/", {"action": "accept"}, key="accept")
-        mutate(invited, "post", f"{path}/simulate/", {"action": "start", "attempt": 1}, key="start")
-        paid = mutate(invited, "post", f"{path}/simulate/", {"action": "success", "attempt": 1}, key="pay")
-        self.assertEqual(paid.json()["group"]["amounts"]["PAID"], share["amount_kzt"], paid.json())

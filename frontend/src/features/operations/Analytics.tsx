@@ -12,7 +12,7 @@ import type { Page } from '../community/types'
 type Occupancy = { booked_minutes: number; offered_minutes: number; occupancy_rate: number | null }
 type Heat = Occupancy & { weekday: number; hour: number }
 type Trend = { day: string; booking_value: number; confirmed: number; cancelled: number }
-type Payment = { source: 'split' | 'match'; success_events: number; failed_events: number; refund_events: number; simulated_volume: number; simulated_refunds: number; simulated_net: number }
+type Payment = { source: 'match'; success_events: number; failed_events: number; refund_events: number; simulated_volume: number; simulated_refunds: number; simulated_net: number }
 type Analytics = {
   period: { start: string; end: string; timezone: string }
   bookings: { total: number; confirmed: number; completed: number; cancelled: number; booking_value: number; completed_value: number; recovered_slots: number; recovered_value: number; cancellation_rate: number | null }
@@ -109,7 +109,7 @@ function AnalyticsReport({ data }: { data: Analytics }) {
       <p>{t('Simulated event volume. No real money was processed.')}</p></div>
       {data.payments.length ? <div className="table-region" tabIndex={0} role="region" aria-label={t('Mock payment ledger')}>
         <table><thead><tr>{['Source', 'Simulated volume', 'Mock refunds', 'Net simulated volume', 'Successful events', 'Failed events', 'Refund events'].map(col => <th scope="col" key={col}>{t(col)}</th>)}</tr></thead>
-          <tbody>{data.payments.map(entry => <tr key={entry.source}><th scope="row">{t(entry.source === 'match' ? 'Open matches' : 'Private splits')}</th>
+          <tbody>{data.payments.map(entry => <tr key={entry.source}><th scope="row">{t('Open matches')}</th>
             <td>{money(entry.simulated_volume)}</td><td>{money(entry.simulated_refunds)}</td><td>{money(entry.simulated_net)}</td>
             <td>{entry.success_events}</td><td>{entry.failed_events}</td><td>{entry.refund_events}</td></tr>)}</tbody>
         </table>

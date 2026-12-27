@@ -45,7 +45,7 @@ export function BusinessLayout({ role, children }: { role: 'OWNER' | 'ADMIN'; ch
     : [['/admin', 'Overview'], ['/admin/users', 'Users'], ['/admin/verification', 'Verification'], ['/admin/owners', 'Owners'], ['/admin/facilities', 'Facilities'],
       ['/admin/bookings', 'Bookings'], ['/admin/reviews', 'Reviews'], ['/admin/reports', 'Reports'],
       ['/admin/player-matches', 'Player matches'], ['/admin/tournaments', 'Tournaments'], ['/admin/teams', 'Teams'],
-      ['/admin/match-payments', 'Match payments'], ['/admin/split-payments', 'Split payments'], ['/admin/audit', 'Audit log'],
+      ['/admin/match-payments', 'Match payments'], ['/admin/audit', 'Audit log'],
       ['/admin/analytics', 'Analytics']]
   return <div className="business-layout">
     <aside className="workspace business-nav">

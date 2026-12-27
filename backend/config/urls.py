@@ -29,7 +29,6 @@ urlpatterns = [
     path("api/v1/", include("apps.matches.urls")),
     path("api/v1/", include("apps.community.urls")),
     path("api/v1/", include("apps.pricing.urls")),
-    path("api/v1/", include("apps.splits.urls")),
     path("api/v1/", include("apps.operations.urls")),
     path("api/v1/", include("apps.tournaments.urls")),
     path("api/v1/", include("apps.payments.urls")),

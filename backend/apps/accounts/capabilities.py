@@ -22,7 +22,7 @@ def organizer_only(user):
 
 
 def can_play(user):
-    """Join matches and teams, enter tournaments, share the cost of a booking."""
+    """Join matches and teams, enter tournaments."""
     return user.role != Role.ADMIN and not organizer_only(user)
 
 

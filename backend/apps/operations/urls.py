@@ -36,7 +36,6 @@ urlpatterns += [
         "bookings",
         "reviews",
         "reports",
-        "split-payments",
         "match-payments",
         "audit",
         "player-matches",
