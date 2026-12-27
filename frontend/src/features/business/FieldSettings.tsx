@@ -37,7 +37,7 @@ export function FieldSettings({ venue, autoByDefault }: { venue: OwnedFacility |
     <Field label={t("Length (m)")}>{id => <input id={id} name="length_m" type="number" min="1" max="300" defaultValue={venue?.length_m ?? ''} />}</Field>
     <Field label={t("Width (m)")}>{id => <input id={id} name="width_m" type="number" min="1" max="200" defaultValue={venue?.width_m ?? ''} />}</Field>
     <Field label={t("Maximum players")}>{id => <input id={id} name="max_players" type="number" min="1" max="200" defaultValue={venue?.max_players ?? ''} />}</Field>
-    <fieldset className="sports-options span-all"><legend>{t("Game format")}</legend>
+    <fieldset className="sports-options span-all"><legend>{t("Football format")}</legend>
       {gameFormats.map(format => <label key={format}><input type="checkbox" name="game_format" value={format} defaultChecked={venue?.game_formats.includes(format)} /> {format}</label>)}
     </fieldset>
     <fieldset className="sports-options span-all"><legend>{t("Facilities on site")}</legend>

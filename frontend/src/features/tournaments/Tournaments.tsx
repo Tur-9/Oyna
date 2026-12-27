@@ -110,6 +110,9 @@ function TournamentForm({ created }: { created: () => void }) {
   const [last, setLast] = useState(tomorrow)
   const mutation = useMutation()
   const selected = venues.result.status === 'ready' ? venues.result.data.find(venue => venue.id === facilityId) : undefined
+  const sports = useResource<{ slug: string; name: string }[]>('/sports/')
+  const others = sports.result.status === 'ready'
+    ? sports.result.data.filter(sport => !selected?.sports.some(own => own.slug === sport.slug)) : []
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -136,7 +139,10 @@ function TournamentForm({ created }: { created: () => void }) {
       {venues.result.status === 'ready' && venues.result.data.map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
     </select>}</Field>
     <Field label={t("Sport")}>{id => <select id={id} key={facilityId} name="sport" required disabled={!selected}>
-      {selected?.sports.map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}
+      {selected && <>
+        <optgroup label={t("Sports at this venue")}>{selected.sports.map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}</optgroup>
+        {others.length > 0 && <optgroup label={t("Other sports")}>{others.map(sport => <option key={sport.slug} value={sport.slug}>{t(sport.name)}</option>)}</optgroup>}
+      </>}
     </select>}</Field>
     <Field label={t("First day")}>{id => <input id={id} type="date" min={tomorrow} required value={first} onChange={event => {
       const value = event.currentTarget.value

@@ -39,6 +39,7 @@
 /* Quick start: city, day, then one tap on a sport */
 .quick:focus { outline: none; }
 .quick { scroll-margin-top: 84px; margin-bottom: var(--section); }
+.quick > .chips { margin-top: var(--space-4); }
 .quick h2 { font-size: var(--step-5); letter-spacing: -.028em; line-height: 1; }
 .quick-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-5) var(--space-7); margin-bottom: clamp(var(--space-5), 2.6vw, 36px); }
 

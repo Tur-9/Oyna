@@ -129,6 +129,13 @@ class VenueQa(APITestCase):
         self.assertEqual(mutate(stranger, "post", path + "approve/", {}).status_code, 403)
         self.assertEqual(mutate(client_for(self.owner), "post", path + "approve/", {}).status_code, 200)
 
+    def test_a_sport_the_venue_does_not_list_is_left_to_the_venue_owner(self):
+        dto = {**self.dto("Chess evening"), "sport": "chess"}
+        created = mutate(client_for(self.organizer), "post", "/api/v1/organizer/tournaments/", dto)
+        self.assertEqual(created.json()["sport"], "chess")
+        path = f"/api/v1/tournaments/{created.json()['id']}/approve/"
+        self.assertEqual(mutate(client_for(self.owner), "post", path, {}).status_code, 200)
+
     def test_players_and_unverified_owners_cannot_create_tournaments(self):
         pending = User.objects.create_user("pending-owner@qa.example.test", role=Role.OWNER,
                                            owner_status=OwnerStatus.PENDING)
