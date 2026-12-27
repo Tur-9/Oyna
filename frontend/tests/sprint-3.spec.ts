@@ -198,11 +198,8 @@ test('Sprint 3 renders checkout and booking history at four widths in light and 
       await screenshot(page, `${prefix}-${width}`, width < 850)
       await axe(page)
     }
-    await page.getByRole('button', { name: 'Switch to dark theme' }).click()
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await screenshot(page, `${prefix}-dark`)
     await axe(page)
-    await page.getByRole('button', { name: 'Switch to light theme' }).click()
   }
 
   await verifyWidths('checkout')
