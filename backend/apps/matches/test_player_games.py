@@ -135,6 +135,7 @@ class FootballGameTests(APITestCase):
         self.assertEqual(mutate(first, "post", path + "leave/", {}).json()["join_action"], "RESERVE")
         self.assertEqual(second.get(path).json()["seat_status"], "CONFIRMED")
 
+    @override_settings(MOCK_PAYMENTS=False, DEMO_BOOKING=False)
     def test_online_match_payment_is_rejected_without_creating_a_booking(self):
         response = mutate(self.actor, "post", PATH, {**self.payload, "payment_method": "ONLINE"}, key="online")
         self.assertEqual(response.status_code, 503)
