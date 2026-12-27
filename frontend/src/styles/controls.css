@@ -55,6 +55,7 @@
 .field :is(input, select, textarea):focus-visible { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 34%, transparent); }
 .field ::placeholder { color: var(--muted); opacity: 1; }
 .field textarea { resize: vertical; }
+.field input[type="range"] { padding: 0; border: 0; background: transparent; accent-color: var(--focus); cursor: pointer; }
 .field select { appearance: none; padding-right: 38px; text-overflow: ellipsis; }
 .field:has(select) { position: relative; }
 .field:has(select)::after { content: ''; pointer-events: none; position: absolute; bottom: 21px; right: 17px; width: 8px; height: 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }

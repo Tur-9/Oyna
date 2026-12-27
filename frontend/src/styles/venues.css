@@ -1,20 +1,29 @@
 /* Search and filters */
 .search-panel { padding-block: clamp(var(--space-5), 2.4vw, var(--space-7)); }
 .catalog > .search-panel, .match-filter, .community-filters { border-bottom: 1px solid var(--border); }
-.search-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: var(--space-4); }
+.search-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: var(--space-4); }
 .catalog > .chips { margin-top: clamp(var(--space-5), 2.4vw, var(--space-7)); }
 .catalog > .search-panel { padding-top: var(--space-3); }
 @media (min-width: 769px) {
   /* One calm row; price, availability and order unfold beneath it. */
-  .catalog-search { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) auto auto; align-items: end; gap: var(--space-3) var(--space-3); }
+  .catalog-search { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) auto auto; align-items: start; gap: var(--space-3) var(--space-3); }
   .catalog-search :is(.catalog-search-row, .catalog-search-controls, .catalog-filter-content, .search-primary) { display: contents; }
   .catalog-search-controls .button[type="submit"] { display: none; }
   .catalog-search-controls .button { order: 2; min-height: 48px; }
   .search-primary .button { min-height: 48px; }
-  .search-extra { order: 3; grid-column: 1 / -1; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
+  /* Buttons drop below the label line, level with the inputs beside them. */
+  .catalog-search-controls .button, .search-primary .button { margin-top: calc(var(--text-s) * 1.5 + 6px); }
+  .catalog-search:not(:has([name="game_format"])) { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) auto auto; }
+  .search-extra { order: 3; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
   .search-actions { order: 4; grid-column: 1 / -1; display: flex; justify-content: flex-end; }
   .catalog-search > * > .message { order: 5; grid-column: 1 / -1; }
   .catalog-filter-content:not(.catalog-filters-open) :is(.search-extra, .search-actions) { display: none; }
+}
+/* Tablets have no room for one row: the name takes its own line and labels stay unbroken. */
+@media (min-width: 769px) and (max-width: 1023px) {
+  .catalog-search, .catalog-search:not(:has([name="game_format"])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .catalog-search-row > .field { grid-column: 1 / -1; }
+  .catalog-search-controls .button, .search-primary .button { margin-top: 0; }
 }
 .filter-count { min-width: 22px; border-radius: var(--radius-s); background: var(--lime); color: var(--night); font-size: var(--step--1); padding: 1px 7px; }
 .catalog-results:focus { outline: none; }
@@ -137,9 +146,10 @@
   .catalog-search-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .catalog-search-controls .button { flex: 1 1 auto; min-height: 50px; }
   .catalog-filter-content { display: none; }
-  .catalog-filters-open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-3); padding: var(--space-4); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); animation: slide-down 300ms var(--ease-out); }
+  .catalog-filters-open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-3); margin-top: var(--space-3); padding: var(--space-4); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); animation: slide-down 300ms var(--ease-out); }
   .catalog-filters-open :is(.search-fields, .search-actions) { display: contents; }
   .catalog-filters-open .message { grid-column: 1 / -1; }
+  .catalog-filters-open .price-field { grid-column: 1 / -1; }
   .search-actions .button { order: 2; }
   .search-primary .button { order: 3; }
   .catalog-filters-open .button { padding-inline: var(--space-2); }

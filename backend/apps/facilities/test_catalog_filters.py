@@ -35,3 +35,13 @@ class CatalogFilters(APITestCase):
         listed = self.client.get("/api/v1/sports/", {"listed": "true"}).json()
         self.assertEqual([row["slug"] for row in listed], ["padel"])
         self.assertEqual(len(self.client.get("/api/v1/sports/").json()), Sport.objects.count())
+
+    def test_price_range_covers_only_listed_venues(self):
+        hidden = Facility.objects.create(
+            name="QA Draft", address="QA street", owner=self.venue.owner, city=self.venue.city, hourly_price_kzt=100,
+        )
+        hidden.sports.add(Sport.objects.get(slug="padel"))
+        self.assertEqual(
+            self.client.get("/api/v1/facilities/price-range/").json(),
+            {"min_price_kzt": 5000, "max_price_kzt": 5000},
+        )

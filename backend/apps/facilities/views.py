@@ -1,11 +1,12 @@
 from django.conf import settings
-from django.db.models import Case, Exists, F, OuterRef, Q, Value, When
+from django.db.models import Case, Exists, F, Max, Min, OuterRef, Q, Value, When
 from django.db.models.functions import Lower
 from django.utils import timezone
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.payments.holds import release_expired_holds
 
@@ -67,6 +68,18 @@ class SportList(PublicList):
         "slug",
     )
     serializer_class = SportLookupSerializer
+
+
+class PriceRange(APIView):
+    """The cheapest and dearest hourly price among listed venues: the ends of the price sliders."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(Facility.objects.catalog().aggregate(
+            min_price_kzt=Min("hourly_price_kzt"), max_price_kzt=Max("hourly_price_kzt")
+        ))
 
 
 class FacilityList(PublicList):

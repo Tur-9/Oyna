@@ -2,7 +2,7 @@ import { t } from '../../shared/i18n'
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { almatyToday } from '../../shared/almaty'
+import { almatyToday, money } from '../../shared/almaty'
 import { Field } from '../../shared/Form'
 import { useResource } from '../../shared/useResource'
 import { gameFormats } from './types'
@@ -23,6 +23,8 @@ export function Search({ params, sports, expanded, setExpanded }: {
   const navigate = useNavigate()
   const filterId = useId()
   const [minPrice, setMinPrice] = useState(params.get('min_price_kzt') ?? '')
+  const [maxPrice, setMaxPrice] = useState(params.get('max_price_kzt') ?? '')
+  const prices = useResource<{ min_price_kzt: number | null; max_price_kzt: number | null }>('/facilities/price-range/')
   const [date, setDate] = useState(params.get('date') ?? '')
   const [availability, setAvailability] = useState(params.get('available') ?? '')
   const [sport, setSport] = useState(params.get('sport') ?? '')
@@ -82,8 +84,6 @@ export function Search({ params, sports, expanded, setExpanded }: {
           {defaults('sport') && !(sports.result.status === 'ready' && sports.result.data.some(item => item.slug === defaults('sport'))) && <option value={defaults('sport')}>{t(defaults('sport'))}</option>}
           {sports.result.status === 'ready' && sports.result.data.map(sport => <option value={sport.slug} key={sport.id}>{t(sport.name)}</option>)}
         </select>}</Field>
-        <Field label={t("Min hourly price (₸)")}>{id => <input id={id} name="min_price_kzt" type="number" min="0" max="2147483647" placeholder={t("Any minimum")} value={minPrice} onChange={event => setMinPrice(event.currentTarget.value)} />}</Field>
-        <Field label={t("Max hourly price (₸)")}>{id => <input id={id} name="max_price_kzt" type="number" min={minPrice || "0"} max="2147483647" placeholder={t("Any maximum")} defaultValue={defaults('max_price_kzt')} />}</Field>
         <Field label={t("Availability")} help={date ? undefined : "Without a date, today is used."}>{id => <select id={id} name="available" value={availability} onChange={event => {
           const next = event.currentTarget.value
           setAvailability(next)
@@ -98,6 +98,8 @@ export function Search({ params, sports, expanded, setExpanded }: {
             <option value="recommended">{t("Recommended")}</option><option value="price_asc">{t("Lowest price")}</option>
             <option value="price_desc">{t("Highest price")}</option><option value="name">{t("Venue name")}</option>
           </select>}</Field>
+        <PriceSliders range={prices.result.status === 'ready' ? prices.result.data : undefined}
+          min={minPrice} max={maxPrice} setMin={setMinPrice} setMax={setMaxPrice} />
       </div>
       {sports.result.status === 'error' && <div className="message message-error" role="alert">
         {t("Filter options could not load.")} <button type="button" className="text-link" onClick={sports.retry}>{t("Retry options")}</button>
@@ -106,6 +108,7 @@ export function Search({ params, sports, expanded, setExpanded }: {
         <Link className="button button-outline" to={resetTarget} state={{ focusCatalogResults: true }} onClick={event => {
           event.currentTarget.closest('form')?.reset()
           setMinPrice('')
+          setMaxPrice('')
           setDate('')
           setAvailability('')
           if (phone()) setExpanded(false)
@@ -114,4 +117,44 @@ export function Search({ params, sports, expanded, setExpanded }: {
       </div>
     </form>
   )
+}
+
+/** A slider left at its end is no filter, so venues without a published price stay in the results. */
+function PriceSliders({ range, min, max, setMin, setMax }: {
+  range?: { min_price_kzt: number | null; max_price_kzt: number | null }
+  min: string
+  max: string
+  setMin: (value: string) => void
+  setMax: (value: string) => void
+}) {
+  const id = useId()
+  const floor = range?.min_price_kzt ?? 0
+  const ceiling = range?.max_price_kzt ?? 0
+  // Until the ends are known, a filter taken from the address is kept as it is.
+  if (ceiling <= floor) return <>
+    {min && <input type="hidden" name="min_price_kzt" value={min} />}
+    {max && <input type="hidden" name="max_price_kzt" value={max} />}
+  </>
+  const clamp = (value: string, unset: number) => value === '' ? unset : Math.min(ceiling, Math.max(floor, Number(value)))
+  const low = clamp(min, floor)
+  const high = clamp(max, ceiling)
+  const step = floor % 100 || ceiling % 100 ? 1 : 100
+  const slider = (name: string, label: string, value: number, change: (next: number) => void) => <div className="field price-field">
+    <label htmlFor={`${id}-${name}`}>{label}</label>
+    <input id={`${id}-${name}`} type="range" min={floor} max={ceiling} step={step} value={value} aria-valuetext={money(value)}
+      onChange={event => change(Number(event.currentTarget.value))} />
+    <output className="field-hint" htmlFor={`${id}-${name}`}>{money(value)}</output>
+  </div>
+  return <>
+    {slider('min', t("Min hourly price (₸)"), low, next => {
+      setMin(next > floor ? String(next) : '')
+      if (next > high) setMax(next < ceiling ? String(next) : '')
+    })}
+    {slider('max', t("Max hourly price (₸)"), high, next => {
+      setMax(next < ceiling ? String(next) : '')
+      if (next < low) setMin(next > floor ? String(next) : '')
+    })}
+    {low > floor && <input type="hidden" name="min_price_kzt" value={low} />}
+    {high < ceiling && <input type="hidden" name="max_price_kzt" value={high} />}
+  </>
 }
