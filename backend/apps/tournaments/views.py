@@ -255,16 +255,24 @@ class TournamentList(AccountView):
         )
 
 
-def roster_players(team):
-    """The team's members, and those of them who may be entered. An earlier entry is never withdrawn by role."""
+def refuse_organizer(row, user):
+    if row.organizer_id == user.pk:
+        raise DomainError(403, "ORGANIZER_CANNOT_ENTER", "You organize this tournament, so you cannot take part in it.")
+
+
+def roster_players(team, organizer_id):
+    """The team's members, and those of them who may be entered. An earlier entry is never withdrawn by role.
+
+    The tournament's organizer is never added, though they may belong to the team.
+    """
     members = team.memberships.filter(left_at__isnull=True, player__is_active=True)
     return tuple(
-        set(rows.values_list("player_id", flat=True)) for rows in (members, members.filter(playing_q("player__")))
+        set(rows.values_list("player_id", flat=True)) for rows in (members, members.filter(playing_q("player__")).exclude(player_id=organizer_id))
     )
 
 
 def roster_outdated(entry, team):
-    members, players = roster_players(team)
+    members, players = roster_players(team, entry.tournament.organizer_id)
     entered = set(entry.roster.values_list("player_id", flat=True))
     return bool(players - entered or entered - members)
 
@@ -518,6 +526,7 @@ def change_registration(row, user, join, form):
     if not join:
         existing.delete()
     elif not existing.exists():
+        refuse_organizer(row, user)
         if row.entries.count() >= row.capacity:
             raise DomainError(409, "CAPACITY_FULL", "This tournament is full.")
         Entry.objects.create(tournament=row, player=user, paid_kzt=charge(row, form))
@@ -548,7 +557,7 @@ def change_team_registration(row, user, team_id, join, form):
             tell_roster(row, entry.roster.values_list("player_id", flat=True))
             entry.delete()
         return
-    members, players = roster_players(team)
+    members, players = roster_players(team, row.organizer_id)
     if entry:
         # Registering again brings the roster up to date with the team.
         current = set(entry.roster.values_list("player_id", flat=True))
@@ -560,6 +569,7 @@ def change_team_registration(row, user, team_id, join, form):
         )
         tell_roster(row, (players - current) | (current - members))
         return
+    refuse_organizer(row, user)
     if team.sport_id != row.sport_id:
         raise DomainError(409, "WRONG_SPORT", "The team plays a different sport.")
     if row.teams.count() >= row.capacity:

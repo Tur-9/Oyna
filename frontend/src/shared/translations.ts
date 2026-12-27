@@ -47,6 +47,7 @@ export const translations: Record<string, readonly [string, string]> = {
   "Pay the entry fee to register.": ["Чтобы записаться, оплатите взнос.", "Тіркелу үшін жарнаны төлеңіз."],
   "The mock payment failed. You were not registered.": ["Демо-оплата не прошла. Запись не создана.", "Демо төлем өтпеді. Сіз тіркелмедіңіз."],
   "By password": ["Приватный", "Жабық"],
+  "You organize this tournament, so you cannot take part in it.": ["Вы организатор этого турнира, поэтому не можете в нём участвовать.", "Бұл турнирді өзіңіз ұйымдастырасыз, сондықтан оған қатыса алмайсыз."],
   "Who registers": ["Кто записывается", "Кім тіркеледі"],
   "Single players": ["Игроки по одному", "Жеке ойыншылар"],
   "Number of teams": ["Число команд", "Команда саны"],
