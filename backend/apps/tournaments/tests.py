@@ -223,3 +223,70 @@ class VenueQa(APITestCase):
         self.assertEqual(client_for(self.stranger).get("/api/v1/owner/tournaments/?pending=1").json(), [])
         mutate(owner, "post", f"/api/v1/tournaments/{requests[0]['id']}/cancel/", {})
         self.assertEqual(owner.get("/api/v1/owner/tournaments/?pending=1").json(), [])
+
+    def test_owner_edit_on_own_venue_moves_the_reservation_and_checks_the_new_days(self):
+        owner = client_for(self.owner)
+        created = mutate(owner, "post", "/api/v1/organizer/tournaments/", self.dto("Mine"))
+        path = f"/api/v1/tournaments/{created.json()['id']}/"
+        first = self.slot.starts_at.astimezone(ALMATY).date()
+        busy = make_slot(self.venue, self.slot.starts_at + timedelta(days=3))
+        self.assertEqual(reserve(client_for(self.player), busy).status_code, 201)
+        refused = mutate(owner, "patch", path, self.dto("Mine", first=first + timedelta(days=3)))
+        self.assertEqual(refused.status_code, 409)
+        self.assertEqual(reserve(client_for(self.other), self.slot).status_code, 409)
+
+        moved = mutate(owner, "patch", path, self.dto("Renamed", days=2, first=first + timedelta(days=1)))
+        self.assertEqual((moved.status_code, moved.json()["state"], moved.json()["name"]), (200, "OPEN", "Renamed"))
+        self.assertEqual(reserve(client_for(self.other), self.slot).status_code, 201)
+        row = Tournament.objects.select_related("claim").get()
+        self.assertIsNone(row.claim.released_at)
+        self.assertEqual(row.claim.starts_at.astimezone(ALMATY).date(), first + timedelta(days=1))
+
+    def test_organizer_edit_needs_approval_again_only_when_days_or_sport_change(self):
+        organizer, owner = client_for(self.organizer), client_for(self.owner)
+        created = mutate(organizer, "post", "/api/v1/organizer/tournaments/", self.dto("Asked"))
+        path = f"/api/v1/tournaments/{created.json()['id']}/"
+        mutate(owner, "post", path + "approve/", {})
+        renamed = mutate(organizer, "patch", path, self.dto("New name", start_time="13:00"))
+        self.assertEqual((renamed.status_code, renamed.json()["state"]), (200, "OPEN"))
+        self.assertEqual(Notification.objects.filter(recipient=self.owner).count(), 1)
+
+        longer = mutate(organizer, "patch", path, self.dto("New name", days=2))
+        self.assertEqual((longer.status_code, longer.json()["state"]), (200, "PENDING"))
+        self.assertEqual(Notification.objects.filter(recipient=self.owner).count(), 2)
+        self.assertEqual(reserve(client_for(self.player), self.slot).status_code, 201)
+        self.assertEqual(mutate(owner, "post", path + "approve/", {}).status_code, 409)
+
+    def test_only_the_creator_edits_and_capacity_keeps_registered_players(self):
+        owner = client_for(self.owner)
+        created = mutate(owner, "post", "/api/v1/organizer/tournaments/", self.dto("Mine", capacity=4))
+        path = f"/api/v1/tournaments/{created.json()['id']}/"
+        for client in (client_for(self.organizer), client_for(self.stranger)):
+            self.assertEqual(mutate(client, "patch", path, self.dto("Stolen")).status_code, 404)
+        self.assertEqual(mutate(client_for(self.player), "patch", path, self.dto("Stolen")).status_code, 403)
+        for player in (self.player, self.other):
+            mutate(client_for(player), "post", path + "join/", {})
+        Tournament.objects.update(capacity=4)
+        extra = User.objects.create_user("third-player@qa.example.test")
+        mutate(client_for(extra), "post", path + "join/", {})
+        self.assertEqual(mutate(owner, "patch", path, self.dto("Mine", capacity=2)).status_code, 409)
+        self.assertTrue(owner.get(path).json()["can_edit"])
+
+    def test_edit_keeps_registration_closed_tells_players_and_rejects_a_stale_approval(self):
+        organizer, owner, player = (client_for(user) for user in (self.organizer, self.owner, self.player))
+        created = mutate(organizer, "post", "/api/v1/organizer/tournaments/", self.dto("Asked"))
+        path = f"/api/v1/tournaments/{created.json()['id']}/"
+        mutate(owner, "post", path + "approve/", {})
+        mutate(player, "post", path + "join/", {})
+        mutate(organizer, "post", path + "close/", {})
+        seen = organizer.get(path).json()
+        stale = {"venue_id": seen["facility_id"], "sport": seen["sport"], "starts_at": seen["starts_at"],
+                 "ends_at": seen["ends_at"]}
+        mutate(organizer, "patch", path, self.dto("Asked", days=2))
+        self.assertTrue(Notification.objects.filter(recipient=self.player, kind="TOURNAMENT_CHANGED").exists())
+        self.assertEqual(player.get(path).status_code, 200)
+        self.assertEqual(mutate(owner, "post", path + "approve/", stale).status_code, 409)
+        approved = mutate(owner, "post", path + "approve/", {})
+        self.assertEqual(approved.json()["state"], "CLOSED")
+        mutate(organizer, "patch", path, self.dto("Asked", days=3))
+        self.assertEqual(mutate(player, "post", path + "leave/", {}).json()["entry_count"], 0)

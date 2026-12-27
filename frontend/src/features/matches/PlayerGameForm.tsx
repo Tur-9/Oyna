@@ -28,6 +28,7 @@ export type Game = {
   duration_minutes: number
   capacity: number
   player_count: number
+  player_avatars: string[]
   free_count: number
   open: boolean
   join_action: JoinAction | null

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { localTime, money } from '../../shared/almaty'
+import { almatyDate, displayDay, localTime, money } from '../../shared/almaty'
 import { Feedback } from '../../shared/Feedback'
 import { RequestError } from '../../shared/Form'
 import { dateTime, t, tf } from '../../shared/i18n'
@@ -10,6 +10,7 @@ import { OpsDialog } from '../operations/Controls'
 import { SandboxNotice } from './MatchUI'
 import { useSession } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
+import { PlayerDots } from './PlayerDots'
 import { fieldTypes, levels, paymentMethods, PlayerGameForm, surfaces } from './PlayerGameForm'
 import type { Game, JoinAction, ReservationChoice, SeatStatus } from './PlayerGameForm'
 
@@ -26,11 +27,20 @@ const joinLabels: Record<JoinAction, string> = {
 
 export function GameCards({ games }: { games: Game[] }) {
   if (!games.length) return <p className="muted">{t("No player matches to show.")}</p>
-  return <div className="venue-grid">{games.map(game => <article key={game.id} className="surface detail-panel game-card">
-    <span className="pill">{t(gameStates[game.state])}</span>
-    <h3><Link className="text-link" to={`/player-games/${game.id}`}>{game.title}</Link></h3>
-    <p>{game.facility_name} · {dateTime(game.starts_at)} · {game.game_format}</p>
-    <p className="muted">{tf("{0} of {1} players", game.player_count, game.capacity)} · {money(game.player_price_kzt)}</p>
+  return <div className="venue-grid">{games.map(game => <article key={game.id} className="surface game-card">
+    <div className="game-card-top">
+      <div className="game-card-when"><strong>{localTime(game.starts_at)}</strong><span>{displayDay(almatyDate(new Date(game.starts_at)))}</span></div>
+      <span className={`pill ${game.state === 'OPEN' ? '' : 'pill-pending'}`}>{t(gameStates[game.state])}</span>
+    </div>
+    <div>
+      <h3><Link to={`/player-games/${game.id}`}>{game.title}</Link></h3>
+      <p className="muted">{game.facility_name} · {game.game_format}</p>
+    </div>
+    <PlayerDots game={game} />
+    <div className="game-card-foot">
+      <span>{tf("{0} of {1} players", game.player_count, game.capacity)}</span>
+      <strong>{money(game.player_price_kzt)}</strong>
+    </div>
   </article>)}</div>
 }
 
@@ -133,8 +143,11 @@ export function PlayerGameDetailPage() {
       <p><Link className="text-link" to={`/facilities/${game.facility_id}`}>{game.facility_name}</Link> · {dateTime(game.starts_at)}–{localTime(game.ends_at)}</p>
       <p>{[game.game_format, t(game.competitive ? "Competitive" : "Friendly"), game.field_type && t(fieldTypes[game.field_type]),
         game.surface && t(surfaces[game.surface]), game.skill && t(levels[game.skill])].filter(Boolean).join(' · ')}</p>
+      <div className="game-pitch">
+        <PlayerDots game={game} large />
+        <p>{tf("{0} of {1} players", game.player_count, game.capacity)}</p>
+      </div>
       <dl className="booking-facts">
-        <div><dt>{t("Players")}</dt><dd>{tf("{0} of {1} players", game.player_count, game.capacity)}</dd></div>
         <div><dt>{t("Free places")}</dt><dd>{game.free_count}</dd></div>
         <div><dt>{t("Reserve players")}</dt><dd>{game.reserve_count} / {game.reserve_capacity}</dd></div>
         <div><dt>{t("Venue cost")}</dt><dd>{money(game.field_cost_kzt)}</dd></div>

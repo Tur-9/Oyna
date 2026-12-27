@@ -11,9 +11,10 @@ from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from apps.accounts.models import OwnerStatus, Role, User
+from apps.accounts.models import Avatar, OwnerStatus, Role, User
 from apps.bookings.models import Booking
 from apps.bookings.tests import make_slot, reserve
+from apps.community.models import Profile
 from apps.facilities.models import Facility, VerificationStatus
 from apps.facilities.test_sprint_2 import client_for, mutate
 from apps.matches.models import PlayerSeat
@@ -198,6 +199,20 @@ class FootballGameTests(APITestCase):
         mutate(client_for(self.players[0]), "post", path + "join/", {})
         changed = mutate(self.actor, "patch", path, {"payment_method": "ONLINE"})
         self.assertEqual(changed.json()["error"]["code"], "PRICE_CHANGED")
+
+    def test_lineup_shows_pictures_only_of_published_profiles_and_the_viewer(self):
+        path = game_path(self.create(capacity=3))
+        public, private = self.players[0], self.players[1]
+        Profile.objects.create(player=public, display_name="Open", is_public=True)
+        pictures = {
+            user.pk: Avatar.objects.create(user=user, content_type="image/png", data=b"x").url
+            for user in (public, private)
+        }
+        for user in (public, private):
+            mutate(client_for(user), "post", path + "join/", {})
+        self.assertEqual(self.client.get(path).json()["player_avatars"], ["", pictures[public.pk], ""])
+        own = client_for(private).get(path).json()["player_avatars"]
+        self.assertEqual(own, ["", pictures[public.pk], pictures[private.pk]])
 
     def test_full_match_stops_applications_and_distinguishes_reserve_requests(self):
         game = self.create(require_approval=True, reserve_capacity=1)
