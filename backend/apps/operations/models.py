@@ -32,6 +32,9 @@ class NoticeKind(models.TextChoices):
     PLAYER_GAME_DECLINED = "PLAYER_GAME_DECLINED", "Your place was removed"
     PLAYER_GAME_CANCELLED = "PLAYER_GAME_CANCELLED", "Player match cancelled"
     ADMIN_REMOVED = "ADMIN_REMOVED", "Removed by an administrator"
+    FRIEND_REQUEST = "FRIEND_REQUEST", "Friend request"
+    FRIEND_ACCEPTED = "FRIEND_ACCEPTED", "Friend request accepted"
+    MATCH_INVITED = "MATCH_INVITED", "Invitation to a match"
 
 
 class Notification(models.Model):

@@ -51,6 +51,8 @@ class PlayerGame(models.Model):
     comment = models.TextField(blank=True)
     # Whether the host takes one of the places. A venue owner may open a match without playing.
     host_plays = models.BooleanField(default=True, db_default=True)
+    # Where the host stands on the pitch, counted from 1. Empty until places are given out.
+    host_place = models.PositiveSmallIntegerField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(null=True, auto_now_add=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
@@ -70,10 +72,17 @@ class PlayerSeat(models.Model):
     # A mock payment for the place. Whether it was refunded follows from the seat and the match.
     paid_at = models.DateTimeField(null=True, blank=True)
     paid_kzt = models.PositiveIntegerField(default=0, db_default=0)
+    # Where a confirmed player stands on the pitch. It means nothing for any other status.
+    place = models.PositiveSmallIntegerField(null=True, blank=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=("game", "player"), name="one_seat_per_hosted_game_player"),
+            models.UniqueConstraint(
+                fields=("game", "place"),
+                condition=models.Q(status=SeatStatus.CONFIRMED),
+                name="one_confirmed_player_per_place",
+            ),
         ]
 
 

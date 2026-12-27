@@ -8,6 +8,7 @@ import { useResource } from '../../shared/useResource'
 import { useSession } from '../accounts/Session'
 import { BookingSkeleton, BookingTime } from '../bookings/BookingUI'
 import { PitchPlaces } from './PitchPlaces'
+import { InviteFriends } from '../community/Friends'
 import { Countdown, MatchBadge, MatchCutoff, participationLabels, paymentLabels, SandboxNotice, useMatchClock } from './MatchUI'
 import type { HistoryParticipation, Match, Participation, ResultPage } from './types'
 import { RoleNotice } from '../accounts/RoleNotice'
@@ -27,19 +28,21 @@ function Detail({ id }: { id: string }) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const busy = useRef(false)
   const dialog = useRef<HTMLDialogElement>(null)
-  const retryKeys = useRef<Partial<Record<'join' | 'leave', string>>>({})
+  const retryKeys = useRef<Record<string, string>>({})
 
-  async function act(operation: 'join' | 'leave') {
+  async function act(operation: 'join' | 'leave' | 'place', seat?: number) {
     if (busy.current) return
     busy.current = true
     setPending(true)
     setError('')
     setNotice('')
-    const key = retryKeys.current[operation] ??= crypto.randomUUID()
+    const attempt = `${operation}:${seat ?? ''}`
+    const key = retryKeys.current[attempt] ??= crypto.randomUUID()
     try {
-      await api<Participation>(`/matches/${id}/${operation}/`, { body: {}, idempotencyKey: key })
-      delete retryKeys.current[operation]
-      setNotice(operation === 'join' ? 'Your place is held. Continue to mock payment.' : 'You left the match. Your place was released.')
+      await api<Participation>(`/matches/${id}/${operation}/`, { body: seat ? { seat } : {}, idempotencyKey: key })
+      delete retryKeys.current[attempt]
+      setNotice(operation === 'join' ? 'Your place is held. Continue to mock payment.' : operation === 'place'
+        ? 'You moved to your new place.' : 'You left the match. Your place was released.')
       dialog.current?.close()
       match.retry()
       mine.retry()
@@ -65,6 +68,9 @@ function Detail({ id }: { id: string }) {
   const entry = mine.result.status === 'ready' ? mine.result.data.results[0] : undefined
   const active = entry && entry.participation_status !== 'RELEASED'
   const beforeCutoff = data.accepting_joins && now < Date.parse(data.cutoff_at)
+  const canJoin = player && !data.own && mine.result.status === 'ready' && !active && beforeCutoff && data.remaining_places > 0
+  const pick = active && beforeCutoff ? { label: t("Move here"), busy: pending, run: (seat: number) => void act('place', seat) }
+    : canJoin ? { label: t("Join here"), busy: pending, run: (seat: number) => void act('join', seat) } : undefined
   return <section className="booking-shell match-page">
     <Link className="text-link back-link" to="/matches">{t("All open matches")}</Link>
     <div className="booking-heading">
@@ -78,11 +84,11 @@ function Detail({ id }: { id: string }) {
       <section className="surface detail-panel match-pitch-panel">
         <div className="section-heading"><h2>{t("Player places")}</h2><span className="pill">{t("10-player match")}</span></div>
         <PitchPlaces label={tf("{0} paid, {1} held, capacity {2}", data.paid_count, data.held_count, data.capacity)}
-          places={Array.from({ length: data.capacity }, (_, index) => {
+          pick={pick} places={Array.from({ length: data.capacity }, (_, index) => {
             const found = data.players?.find(item => item.seat === index + 1)
             return found ? { ...found, state: found.paid ? 'paid' : 'held' } : null
           })} />
-        <ul className="match-legend"><li><span className="legend-paid">✓</span> {t("Paid")}</li><li><span className="legend-held">…</span> {t("Held")}</li><li><span className="legend-free">+</span> {t("Unallocated")}</li></ul>
+        <ul className="match-legend"><li><span className="legend-paid" /> {t("Paid")}</li><li><span className="legend-held">…</span> {t("Held")}</li><li><span className="legend-free">+</span> {t("Unallocated")}</li></ul>
         <div className="match-card-line"><strong>{data.paid_count}{t("/10 paid")}</strong><span className="muted">{data.held_count}{t("/10 held ·")} {counted(data.remaining_places, 'places left', 'places left')}</span></div>
         <progress className="match-progress" aria-label={t("Paid players")} max={10} value={data.paid_count} />
         <Link className="text-link table-link" to={`/facilities/${data.facility_id}`}>{data.facility_name}</Link>
@@ -102,7 +108,7 @@ function Detail({ id }: { id: string }) {
         {entry?.booking_id && <Link className="button button-primary" to={`/bookings/${entry.booking_id}`}>{t("View group booking")}</Link>}
         {entry?.can_leave && beforeCutoff && <button className="button button-outline" onClick={() => { setError(''); setDialogOpen(true); dialog.current?.showModal() }}>{t("Leave match")}</button>}
         {holder && mine.result.status === 'error' && <button className="button button-outline" onClick={mine.retry}>{t("Retry participation status")}</button>}
-        {player && !data.own && mine.result.status === 'ready' && !active && beforeCutoff && data.remaining_places > 0 &&
+        {canJoin &&
           <button className="button button-primary" onClick={() => act('join')} disabled={pending}>{pending ? t("Holding place…") : t("Join open match")}</button>}
         {!active && beforeCutoff && data.remaining_places === 0 && <p className="message">{t("All places are held.")}</p>}
         {session.status === 'anonymous' && beforeCutoff && data.remaining_places > 0 &&
@@ -111,6 +117,8 @@ function Detail({ id }: { id: string }) {
         {session.status === 'authenticated' && session.user.can_play && !player && beforeCutoff && <p className="muted">{t("Use a Player account to join.")}</p>}
       </section>
     </div>
+    {active && beforeCutoff && data.remaining_places > 0 &&
+      <InviteFriends endpoint={`/matches/${id}/invite/`} playing={data.players?.map(item => item.profile_id) ?? []} />}
     <dialog ref={dialog} className="booking-dialog" aria-labelledby="leave-title" onClose={() => setDialogOpen(false)} onCancel={event => { if (pending) event.preventDefault() }}>
       <h2 id="leave-title">{t("Leave this match?")}</h2>
       <p className="muted">{t("Your place will be released. If you paid, your mock payment will be refunded.")}</p>

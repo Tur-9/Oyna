@@ -25,9 +25,10 @@ const names: Record<string, string> = {
   PLAYER_GAME_LEFT: 'Player left your match', PLAYER_GAME_CONFIRMED: 'Your place is confirmed',
   PLAYER_GAME_RESERVED: 'You are on the reserve list',
   PLAYER_GAME_DECLINED: 'Your place was removed', PLAYER_GAME_CANCELLED: 'Player match cancelled',
-  ADMIN_REMOVED: 'Removed by an administrator',
+  ADMIN_REMOVED: 'Removed by an administrator', FRIEND_REQUEST: 'Friend request', FRIEND_ACCEPTED: 'Friend request accepted',
+  MATCH_INVITED: 'Invitation to a match',
 }
-const writtenDetail = /^(PLAYER_GAME_|ADMIN_REMOVED)/
+const writtenDetail = /^(PLAYER_GAME_|ADMIN_REMOVED|MATCH_INVITED)/
 function InboxEditor({ initial }: { initial: Preferences }) {
   const [disabled, setDisabled] = useState(initial.disabled_kinds)
   const mutation = useMutation()
