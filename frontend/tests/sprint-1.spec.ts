@@ -163,7 +163,7 @@ test('US-02 bad pagination has a route back to the first page', async ({ page })
   await expect(page.getByRole('article')).toHaveCount(20)
 })
 
-test('Keyboard, themes and responsive layouts at 390, 768, 1024 and 1440 px', async ({ page }) => {
+test('Keyboard, dark interface and responsive layouts at 390, 768, 1024 and 1440 px', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/')
@@ -179,10 +179,14 @@ test('Keyboard, themes and responsive layouts at 390, 768, 1024 and 1440 px', as
     await screenshot(page, `home-${width}`, width === 390)
     await axe(page)
   }
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  // The site is dark only, whatever the device prefers or an earlier visit saved.
+  await page.evaluate(() => localStorage.setItem('oyna-theme', 'light'))
   await page.reload()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('body')).toBeVisible()
+  expect(await page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement)
+    return [style.colorScheme, style.backgroundColor]
+  })).toEqual(['dark', 'rgb(0, 0, 0)'])
   await page.goto('/facilities')
   await expect(page.getByText('20 venues')).toBeVisible()
   await screenshot(page, 'catalog-dark')
@@ -192,7 +196,6 @@ test('Keyboard, themes and responsive layouts at 390, 768, 1024 and 1440 px', as
   await expect(page.getByLabel('Password', { exact: true })).toBeEnabled()
   await screenshot(page, 'login-dark')
   await axe(page)
-  await page.getByRole('button', { name: 'Switch to light theme' }).click()
   await page.getByRole('link', { name: 'Create an account' }).click()
   await expect(page.getByLabel('Account type')).toBeVisible()
   await screenshot(page, 'register-desktop')

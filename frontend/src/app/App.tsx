@@ -49,28 +49,6 @@ const TeamEditorPage = lazyPage(() => import('../features/community/Edit').then(
 const NotificationsPage = lazyPage(() => import('../features/operations/Notifications').then(module => module.NotificationsPage))
 
 
-type Theme = 'light' | 'dark'
-
-function initialTheme(): Theme {
-  try {
-    const saved = localStorage.getItem('oyna-theme')
-    if (saved === 'light' || saved === 'dark') return saved
-  } catch {
-    // The toggle remains available when browser storage is blocked.
-  }
-  return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
-function ThemeIcon({ theme }: { theme: Theme }) {
-  return (
-    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-      {theme === 'light'
-        ? <path d="M20.8 14a9 9 0 0 1-10.7-10.7A9 9 0 1 0 20.8 14Z" />
-        : <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" /></>}
-    </svg>
-  )
-}
-
 const navIcons = {
   home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
   venues: 'M3 5h18v14H3zM12 5v14M12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM3 9h3v6H3M21 9h-3v6h3',
@@ -169,7 +147,6 @@ class RouteErrorBoundary extends Component<{ children: ReactNode }, { failed: bo
 }
 
 export function App() {
-  const [theme, setTheme] = useState(initialTheme)
   const [lang, setLang] = useState(language)
   const { session } = useSession()
   const location = useLocation()
@@ -178,17 +155,6 @@ export function App() {
   const main = useRef<HTMLElement>(null)
   const [scrolled, setScrolled] = useState(false)
   const user = session.status === 'authenticated' ? session.user : null
-
-  useEffect(() => {
-    const root = document.documentElement
-    // Colours switch at once: cross-fading every surface would pass through unreadable contrast.
-    root.classList.add('theme-switching')
-    root.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#000000' : '#EEF0F4')
-    void root.offsetHeight
-    const frame = requestAnimationFrame(() => root.classList.remove('theme-switching'))
-    return () => cancelAnimationFrame(frame)
-  }, [theme])
 
   useEffect(warmPages, [])
 
@@ -208,16 +174,6 @@ export function App() {
       priorRoute.current = pathname
     }
   }, [pathname, lang])
-
-  function toggleTheme() {
-    const next = theme === 'light' ? 'dark' : 'light'
-    setTheme(next)
-    try {
-      localStorage.setItem('oyna-theme', next)
-    } catch {
-      // The selected theme still applies to the current page.
-    }
-  }
 
   if (location.pathname !== pathname) {
     return <Navigate to={{ pathname, search: location.search, hash: location.hash }} state={location.state} replace />
@@ -253,9 +209,6 @@ export function App() {
             }}>
               <option value="en" lang="en">{t("EN")}</option><option value="ru" lang="ru">{t("RU")}</option><option value="kk" lang="kk">ҚАЗ</option>
             </select>
-            <button className="icon-button theme-toggle" type="button" onClick={toggleTheme} aria-label={tf("Switch to {0} theme", t(theme === 'light' ? 'dark' : 'light'))}>
-              <ThemeIcon theme={theme} />
-            </button>
             {!user && session.status !== 'loading' && <NavLink className="button header-login" to="/login">{t("Sign in")}</NavLink>}
           </div>
         </header>

@@ -3,6 +3,7 @@ from datetime import time
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from apps.facilities.listing_texts import LISTING_TEXTS
 from apps.facilities.models import Facility, FacilityPhoto, VerificationStatus
 from apps.facilities.taxonomy import ensure_taxonomies
 
@@ -163,21 +164,24 @@ class Command(BaseCommand):
                 continue
             hours = listing.get("hours")
             latitude, longitude = listing.get("coordinates", (None, None))
+            description, formats = LISTING_TEXTS[listing["slug"]]
+            # Text and formats are set only on new rows, so a later import keeps any edit.
+            texts = {"description": description, "game_formats": list(formats)}
+            values = {
+                "city": cities["almaty"],
+                "name": listing["name"],
+                "address": listing["address"],
+                "source_url": listing["url"],
+                "source_note": listing.get("note", ""),
+                "opens_at": time(hours[0]) if hours else None,
+                "closes_at": time(hours[1]) if hours else None,
+                "latitude": latitude,
+                "longitude": longitude,
+                "hourly_price_kzt": None,
+                "verification_status": VerificationStatus.APPROVED,
+            }
             venue, _ = Facility.objects.update_or_create(
-                source_slug=listing["slug"],
-                defaults={
-                    "city": cities["almaty"],
-                    "name": listing["name"],
-                    "address": listing["address"],
-                    "source_url": listing["url"],
-                    "source_note": listing.get("note", ""),
-                    "opens_at": time(hours[0]) if hours else None,
-                    "closes_at": time(hours[1]) if hours else None,
-                    "latitude": latitude,
-                    "longitude": longitude,
-                    "hourly_price_kzt": None,
-                    "verification_status": VerificationStatus.APPROVED,
-                },
+                source_slug=listing["slug"], defaults=values, create_defaults={**values, **texts}
             )
             venue.sports.set(sports[slug] for slug in listing["sports"])
             if photo := listing.get("photo"):

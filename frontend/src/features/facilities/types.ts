@@ -15,6 +15,7 @@ export type Facility = {
   demo_booking: boolean
   has_operator: boolean
   demo_price: boolean
+  rating: { average: number | null; count: number; demo: boolean }
   latitude: number | null
   longitude: number | null
 }

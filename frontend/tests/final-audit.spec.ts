@@ -112,9 +112,7 @@ test('final public routes render in three languages and preserve fixture names',
     }
   }
   await page.goto(catalog)
-  await page.getByRole('button', { name: /Тақырып.*күңгірт/ }).click()
   await page.reload()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(page.locator('html')).toHaveAttribute('lang', 'kk')
   await ready(page, '.venue-card')
   await axe(page)
@@ -123,7 +121,6 @@ test('final public routes render in three languages and preserve fixture names',
   await ready(page, '.review-card')
   await screenshot(page, 'reviews-kazakh-dark')
   await language(page, 'en')
-  await page.getByRole('button', { name: 'Switch to light theme' }).click()
   for (const [path, selector, name] of [
     ['/', '.venue-card', 'home'],
     [`/facilities/${facilityId}?date=${shiftDay(almatyToday(), 1)}`, '.slot-choice', 'venue'],
@@ -138,7 +135,7 @@ test('final public routes render in three languages and preserve fixture names',
   }
 })
 
-test('final owner, player and admin workspaces remain usable across widths and themes', async ({ page, browser }) => {
+test('final owner, player and admin workspaces remain usable across widths', async ({ page, browser }) => {
   test.setTimeout(75_000)
   await signIn(page, 'owner@demo.example.test')
   const venue = (await (await page.request.get('/api/v1' + catalog)).json()).results[0].id as string
@@ -147,7 +144,6 @@ test('final owner, player and admin workspaces remain usable across widths and t
   await expect(page.getByText(/Historical occupancy uses retained schedules/)).toBeVisible()
   await responsive(page, 'owner-analytics')
   await axe(page)
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
   await screenshot(page, 'owner-analytics-dark')
   if (process.env.OYNA_FINAL_SCREENSHOTS === '1') {
     await page.locator('.heatmap-table').scrollIntoViewIfNeeded()
@@ -179,7 +175,6 @@ test('final owner, player and admin workspaces remain usable across widths and t
     await admin.goto('/admin')
     await ready(admin, '.admin-kpi')
     await responsive(admin, 'admin-overview')
-    await admin.getByRole('button', { name: 'Switch to dark theme' }).click()
     await admin.goto('/admin/users')
     await ready(admin, '.ops-record-table tbody tr')
     await expect(admin).toHaveTitle('User management | Oyna')
@@ -209,7 +204,6 @@ test('final owner, player and admin workspaces remain usable across widths and t
     await player.goto('/notifications')
     await ready(player, '.notice-list')
     await expect((await player.request.get('/api/v1/admin/users/')).status()).toBe(403)
-    await player.getByRole('button', { name: 'Switch to dark theme' }).click()
     await axe(player)
     await screenshot(player, 'player-notifications-dark')
   } finally {
