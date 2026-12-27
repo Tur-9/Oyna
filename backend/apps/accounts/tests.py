@@ -205,11 +205,21 @@ class AccountEditTests(APITestCase):
         token = client.get(f"{AUTH}csrf/").json()["csrfToken"]
         return getattr(client, method)(f"{AUTH}{endpoint}/", body, format="json", HTTP_X_CSRFTOKEN=token)
 
-    def test_name_changes_without_a_password_and_keeps_verification(self):
-        response = self.send("patch", "me", {"display_name": "New name", "email": "OWNER@example.test"})
+    def test_verified_name_is_locked(self):
+        for statuses in ({}, {"role": Role.PLAYER, "owner_status": None, "organizer_status": OwnerStatus.APPROVED}):
+            User.objects.filter(pk=self.user.pk).update(**statuses)
+            refused = self.send("patch", "me", {"display_name": "Someone else"})
+            self.assertEqual(refused.status_code, 400)
+            self.assertIn("display_name", refused.json()["error"]["fields"])
+        # Sending the current name along with another change is fine.
+        response = self.send("patch", "me", {"display_name": "Owner", "email": "OWNER@example.test"})
+        self.assertEqual(response.status_code, 200)
+
+    def test_unverified_name_changes_without_a_password(self):
+        User.objects.filter(pk=self.user.pk).update(owner_status=OwnerStatus.PENDING)
+        response = self.send("patch", "me", {"display_name": "New name"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["display_name"], "New name")
-        self.assertEqual(response.json()["owner_status"], OwnerStatus.APPROVED)
 
     def test_email_change_needs_the_current_password(self):
         body = {"email": "New@Example.test"}
