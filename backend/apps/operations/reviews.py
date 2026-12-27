@@ -67,7 +67,7 @@ def eligible(user_id, now):
         status=BookingStatus.CONFIRMED,
         claim__ends_at__lte=now,
         claim__released_at__isnull=True,
-    )
+    ).exclude(claim__facility__owner_id=user_id)
 
 
 class FacilityReviews(AccountView):

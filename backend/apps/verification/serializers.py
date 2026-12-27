@@ -83,7 +83,7 @@ INPUTS = {
 
 def parse_application(kind, data):
     """Return (model fields, facility id) for one application."""
-    if kind not in INPUTS:
+    if not isinstance(kind, str) or kind not in INPUTS:
         raise serializers.ValidationError({"kind": ["Choose a verification type."]})
     if not isinstance(data, dict):
         raise DomainError(400, "VALIDATION_ERROR", "Complete the verification form.")
@@ -99,6 +99,7 @@ class DecisionInput(StrictSerializer):
         (RequestStatus.APPROVED, RequestStatus.REJECTED, RequestStatus.REVISION_REQUIRED)
     )
     reason = serializers.CharField(max_length=500, allow_blank=True, default="")
+    revision = serializers.IntegerField(min_value=0)
 
     def validate(self, attrs):
         if attrs["decision"] != RequestStatus.APPROVED and not attrs["reason"]:
@@ -125,6 +126,7 @@ def request_data(request):
         "id": str(request.pk),
         "kind": request.kind,
         "status": request.status,
+        "revision": request.revision,
         "first_name": request.first_name,
         "last_name": request.last_name,
         "phone": request.phone,

@@ -12,9 +12,9 @@ import type { User } from '../accounts/Session'
 import type { OwnedFacility, Status } from '../facilities/types'
 import { BusinessLayout, ReviewStatus } from './Business'
 
-type Owner = User & { owner_status: Status; review_reason: string; is_active: boolean }
-type Venue = OwnedFacility & { owner: Owner }
-type Target = { id: string; label: string; status: Status }
+type Owner = User & { owner_status: Status; review_reason: string; is_active: boolean; verification_revision: number | null }
+type Venue = OwnedFacility & { owner: Owner; verification_revision: number | null }
+type Target = { id: string; label: string; status: Status; revision: number | null }
 
 function DecisionForm({ target, resource, cancel, done }: {
   target: Target; resource: 'owners' | 'facilities'; cancel: () => void; done: () => void
@@ -29,7 +29,7 @@ function DecisionForm({ target, resource, cancel, done }: {
     setPending(true)
     setFailure(null)
     try {
-      await api(`/admin/${resource}/${target.id}/decision/`, { body: { decision, reason: String(form.get('reason')) } })
+      await api(`/admin/${resource}/${target.id}/decision/`, { body: { decision, reason: String(form.get('reason')), revision: target.revision ?? undefined } })
       done()
     } catch (error) {
       setFailure(error instanceof ApiError ? error : new ApiError(0, { code: 'ACTION_FAILED', message: 'The decision could not be saved.' }))
@@ -104,7 +104,7 @@ function AdminContent({ resource }: { resource: 'owners' | 'facilities' }) {
                 <th scope="row">{label}<small>{isVenue ? item.owner.email : item.email}</small>{isVenue && <small>{item.address} · {t(item.city.name)}</small>}</th>
                 <td><ReviewStatus status={status} />{item.review_reason && <small>{item.review_reason}</small>}
                   {isVenue && item.owner.owner_status !== 'APPROVED' && <small>{t("Owner approval required")}</small>}</td>
-                <td><button className="button button-outline" type="button" aria-label={tf("Review {0}", label)} onClick={() => { setNotice(''); setTarget({ id: item.id, label, status }) }}>{t("Review")}</button>
+                <td><button className="button button-outline" type="button" aria-label={tf("Review {0}", label)} onClick={() => { setNotice(''); setTarget({ id: item.id, label, status, revision: item.verification_revision }) }}>{t("Review")}</button>
                   <Link className="text-link table-link" to={`/admin/verification?q=${encodeURIComponent(isVenue ? item.owner.email : item.email)}`}>{t("View documents")}</Link>
                   {isVenue && status === 'APPROVED' && item.is_active && item.owner.is_active && item.owner.owner_status === 'APPROVED' &&
                     <Link className="text-link table-link" to={`/facilities/${item.id}`}>{t("Public listing")}</Link>}</td>

@@ -301,13 +301,17 @@ class ManagementTests(APITestCase):
         owner_decision = f"{ADMIN}owners/{self.second.pk}/decision/"
         self.assertEqual(mutate(self.admin_client, "post", venue_decision, decision).status_code, 403)
         self.assertEqual(mutate(self.admin_client, "post", owner_decision, decision).status_code, 409)
-        apply_as_owner(self.second)
+        application = apply_as_owner(self.second)
+        application.refresh_from_db()
+        decision["revision"] = application.revision
         self.assertEqual(mutate(self.admin_client, "post", owner_decision, decision).status_code, 200)
         self.assertEqual(
             mutate(self.other_client, "post", slots, interval(date_at())).json()["error"]["code"],
             "FACILITY_NOT_APPROVED",
         )
-        claim_facility(self.second, pk)
+        claim = claim_facility(self.second, pk)
+        claim.refresh_from_db()
+        decision["revision"] = claim.revision
         self.assertEqual(mutate(self.admin_client, "post", venue_decision, decision).status_code, 200)
         self.assertEqual(mutate(self.other_client, "post", slots, interval(date_at())).status_code, 201)
         self.assertEqual(self.client.get(VENUES + pk + "/").status_code, 200)

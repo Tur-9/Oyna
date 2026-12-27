@@ -11,7 +11,7 @@ from apps.accounts.views import AccountView
 from apps.operations.models import NoticeKind
 from apps.operations.notifications import audit, notify
 from apps.verification.models import RequestKind, VerificationRequest
-from apps.verification.services import decide, reopen_facility
+from apps.verification.services import decide, facility_changed
 from config.errors import DomainError
 
 from .models import Facility, VerificationStatus
@@ -105,8 +105,8 @@ class OwnerFacility(OwnerView):
                         raise slot_conflict(
                             "Update or withdraw published slots outside the proposed working hours first."
                         )
-            if {"name", "address", "city"} & edits.keys():
-                reopen_facility(venue, request.user)
+            if {"name", "address", "city", "latitude", "longitude"} & edits.keys():
+                facility_changed(venue, request.user)
             venue.verification_status = VerificationStatus.PENDING
             venue.review_reason = ""
             venue.save()
@@ -151,8 +151,10 @@ class AdminView(AccountView):
 
 
 def owner_summary(owner):
+    application = VerificationRequest.objects.filter(user=owner, kind=RequestKind.OWNER).first()
     return dict(
-        UserSerializer(owner).data, review_reason=owner.owner_review_reason, is_active=owner.is_active
+        UserSerializer(owner).data, review_reason=owner.owner_review_reason, is_active=owner.is_active,
+        verification_revision=application and application.revision,
     )
 
 
@@ -180,7 +182,7 @@ class AdminOwnerDecision(AdminView):
         application = VerificationRequest.objects.filter(user=owner, kind=RequestKind.OWNER).first()
         if application:
             # One decision path: document checks and history live with the request.
-            decide(request.user, application.pk, data["decision"], data["reason"])
+            decide(request.user, application.pk, data["decision"], data["reason"], data.get("revision"))
             owner.refresh_from_db()
             return Response(owner_summary(owner))
         if data["decision"] == OwnerStatus.APPROVED and owner.owner_status != OwnerStatus.APPROVED:
@@ -207,7 +209,11 @@ class AdminOwnerDecision(AdminView):
 
 
 def facility_review(venue):
-    return dict(OwnedFacilitySerializer(venue).data, owner=owner_summary(venue.owner))
+    application = VerificationRequest.objects.filter(user=venue.owner_id, facility=venue).first()
+    return dict(
+        OwnedFacilitySerializer(venue).data, owner=owner_summary(venue.owner),
+        verification_revision=application and application.revision,
+    )
 
 
 class AdminFacilities(AdminView):
@@ -237,7 +243,7 @@ class AdminFacilityDecision(AdminView):
                 )
         application = VerificationRequest.objects.filter(user=owner, facility=venue).first()
         if application:
-            decide(request.user, application.pk, data["decision"], data["reason"])
+            decide(request.user, application.pk, data["decision"], data["reason"], data.get("revision"))
             venue.refresh_from_db()
             return Response(facility_review(venue))
         if data["decision"] == VerificationStatus.APPROVED and venue.verification_status != data["decision"]:

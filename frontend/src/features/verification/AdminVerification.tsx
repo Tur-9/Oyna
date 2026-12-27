@@ -30,7 +30,7 @@ function Review({ row, close, done }: { row: Row; close: () => void; done: () =>
     setPending(true)
     setFailure(null)
     try {
-      await api(`/admin/verification/${row.id}/decision/`, { body: { decision, reason } })
+      await api(`/admin/verification/${row.id}/decision/`, { body: { decision, reason, revision: row.revision } })
       done()
     } catch (error) {
       setFailure(error instanceof ApiError ? error : new ApiError(0, { code: 'ACTION_FAILED', message: 'The decision could not be saved.' }))

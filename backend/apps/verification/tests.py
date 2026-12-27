@@ -1,10 +1,15 @@
+from datetime import timedelta
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
 from apps.accounts.models import OwnerStatus, Role, User
-from apps.facilities.models import City, Facility, Sport, VerificationStatus
+from apps.bookings.models import Booking
+from apps.facilities.models import City, ClaimKind, Facility, Slot, SlotClaim, Sport, VerificationStatus
 from apps.operations.models import AuditEntry, Notification
+from apps.operations.reviews import eligible
 
 from .models import RequestStatus, VerificationDocument, VerificationRequest
 from .testing import PDF, pdf
@@ -53,8 +58,13 @@ class VerificationTests(APITestCase):
             {"kind": kind, "file": file or pdf()}, multipart=True,
         )
 
-    def decide(self, request_id, decision, reason=""):
-        return send(self.reviewer, "post", f"{ADMIN}{request_id}/decision/", {"decision": decision, "reason": reason})
+    def revision(self, request_id):
+        return VerificationRequest.objects.get(pk=request_id).revision
+
+    def decide(self, request_id, decision, reason="", revision=None):
+        body = {"decision": decision, "reason": reason}
+        body["revision"] = self.revision(request_id) if revision is None else revision
+        return send(self.reviewer, "post", f"{ADMIN}{request_id}/decision/", body)
 
     def approved_owner(self):
         row = self.apply("OWNER", COMPANY).json()
@@ -185,7 +195,7 @@ class VerificationTests(APITestCase):
         venue = self.venue()
         claim = self.apply("FACILITY", {"facility_id": str(venue.pk), "consent": True}).json()
         legacy = f"{API}/admin/facilities/{venue.pk}/decision/"
-        refused = send(self.reviewer, "post", legacy, {"decision": "APPROVED"})
+        refused = send(self.reviewer, "post", legacy, {"decision": "APPROVED", "revision": self.revision(claim["id"])})
         self.assertEqual(refused.json()["error"]["code"], "DOCUMENTS_REQUIRED")
         self.upload(claim["id"], "FACILITY_RIGHT")
         self.assertEqual(self.decide(claim["id"], "APPROVED").status_code, 200)
@@ -203,6 +213,35 @@ class VerificationTests(APITestCase):
         self.assertEqual(self.apply("FACILITY", body).status_code, 403)
         self.apply("OWNER", PERSON | {"business_type": "INDIVIDUAL"}, client=self.intruder)
         self.assertEqual(self.apply("FACILITY", body, client=self.intruder).status_code, 404)
+
+    def test_a_stale_review_cannot_approve_changed_data(self):
+        self.approved_owner()
+        venue = self.venue()
+        claim = self.apply("FACILITY", {"facility_id": str(venue.pk), "consent": True}).json()
+        self.upload(claim["id"], "FACILITY_RIGHT")
+        seen = self.revision(claim["id"])
+        send(self.client, "patch", f"{API}/owner/facilities/{venue.pk}/", {"name": "Another venue"})
+        stale = self.decide(claim["id"], "APPROVED", revision=seen)
+        self.assertEqual(stale.json()["error"]["code"], "APPLICATION_CHANGED")
+        legacy = f"{API}/admin/facilities/{venue.pk}/decision/"
+        for body in ({"decision": "APPROVED"}, {"decision": "APPROVED", "revision": seen}):
+            self.assertEqual(send(self.reviewer, "post", legacy, body).status_code, 409)
+        self.assertEqual(Facility.objects.public().count(), 0)
+        self.assertEqual(self.decide(claim["id"], "APPROVED").status_code, 200)
+
+    def test_owner_cannot_review_their_own_venue(self):
+        venue = self.venue()
+        ended = timezone.now() - timedelta(hours=2)
+        times = {"starts_at": ended - timedelta(hours=1), "ends_at": ended}
+        slot = Slot.objects.create(facility=venue, **times)
+        claim = SlotClaim.objects.create(facility=venue, slot=slot, kind=ClaimKind.PRIVATE, **times)
+        Booking.objects.create(claim=claim, player=self.user, total_price_kzt=1, venue_snapshot={})
+        self.assertFalse(eligible(self.user.pk, timezone.now()).exists())
+
+    def test_non_text_kind_and_demo_mode_are_refused(self):
+        self.assertEqual(send(self.client, "post", MINE, {"kind": ["OWNER"], "details": PERSON}).status_code, 400)
+        with override_settings(ISOLATED_DEMO=True):
+            self.assertEqual(self.apply().status_code, 403)
 
     def test_queue_filters_by_status_and_type(self):
         self.apply()

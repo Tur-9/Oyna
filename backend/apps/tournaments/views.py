@@ -144,7 +144,8 @@ def approve(row, user):
     slot = Slot.objects.select_for_update().get(pk=row.slot_id)
     if not slot.is_published or (slot.starts_at, slot.ends_at) != (row.starts_at, row.ends_at):
         raise slot_conflict("The requested slot has changed. Submit a new request.")
-    if venue.is_sample or not venue.sports.filter(pk=row.sport_id).exists() or not row.organizer.is_active:
+    organizer_ok = row.organizer.is_active and row.organizer.organizer_status == OwnerStatus.APPROVED
+    if venue.is_sample or not venue.sports.filter(pk=row.sport_id).exists() or not organizer_ok:
         raise DomainError(409, "INVALID_STATE", "This tournament can no longer be approved.")
     validate_interval(venue, slot.starts_at, slot.ends_at)
     claim = SlotClaim(

@@ -65,6 +65,7 @@ services:
       CELERY_BROKER_URL: redis://redis:6379/0
       DJANGO_SETTINGS_MODULE: config.settings_production
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Generate a separate production Django key}
+      OYNA_DOCUMENT_KEY: ${OYNA_DOCUMENT_KEY:-}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:?Configure concrete hosts}
       DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:?Configure HTTPS origins}
       OYNA_DEV_SEED: "0"

@@ -12,6 +12,7 @@ from rest_framework.exceptions import ValidationError
 # so an unencrypted copy is never written to a temporary file behind the proxy.
 MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
 MAX_DOCUMENTS = 5
+MAX_DOCUMENTS_PER_ACCOUNT = 30
 
 # extension -> (content type, leading bytes, marker that must appear near the end)
 ALLOWED = {

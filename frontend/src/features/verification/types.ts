@@ -5,6 +5,7 @@ export type VerificationRequest = {
   id: string
   kind: VerificationKind
   status: VerificationStatus
+  revision: number
   first_name: string
   last_name: string
   phone: string
