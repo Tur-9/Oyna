@@ -2,7 +2,9 @@ export type MatchStatus = 'OPEN' | 'CONFIRMED' | 'EXPIRED'
 export type ParticipationStatus = 'PENDING_PAYMENT' | 'PAID' | 'RELEASED'
 export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUNDED'
 
+export type LineupPlayer = { name: string; avatar_url: string; profile_id: string | null; you: boolean }
 export type Match = {
+  cover_photo_url?: string | null; players?: (LineupPlayer & { seat: number; paid: boolean })[]
   id: string; title: string; facility_id: string; facility_name: string; city: string; is_sample: boolean
   starts_at: string; ends_at: string; cutoff_at: string; server_now: string; status: MatchStatus
   capacity: number; minimum_players: number; held_count: number; paid_count: number; remaining_places: number

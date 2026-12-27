@@ -9,11 +9,12 @@ from uuid import uuid4
 from django.core.management import call_command
 from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.test import TransactionTestCase, override_settings
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from apps.accounts.models import OwnerStatus, Role, User
 from apps.bookings.models import Booking
 from apps.bookings.tests import BOOKINGS, make_slot, reserve, venue_fixture
+from apps.community.models import Profile
 from apps.facilities.models import ClaimKind, SlotClaim
 from apps.facilities.schedule import iso_utc
 from apps.facilities.test_sprint_2 import client_for, date_at, fixture, interval, mutate
@@ -124,6 +125,18 @@ class MatchAcceptance(MatchFixtures, APITestCase):
         self.assertEqual(history.count(), 4)
         self.assertEqual(history.filter(status=MatchStatus.OPEN).count(), 2)
         self.assertEqual(history.values("claim__slot").distinct().count(), 4)
+
+    def test_detail_lists_who_holds_a_place_and_keeps_private_profiles_hidden(self):
+        match = self.match()
+        Profile.objects.create(player=self.players[0], display_name="Open name", is_public=True)
+        self.fill(match, 1)
+        self.join(match, 1)
+        seen = APIClient().get(f"{MATCHES}{match.pk}/").json()["players"]
+        self.assertEqual([(row["seat"], row["name"], row["paid"]) for row in seen],
+                         [(1, "Open name", True), (2, "", False)])
+        self.assertEqual(seen[1]["profile_id"], None)
+        own = self.clients[1].get(f"{MATCHES}{match.pk}/").json()["players"][1]
+        self.assertEqual((own["name"], own["you"]), (self.players[1].display_name, True))
 
     def test_a29_publication_holds_empty_match_and_replays_same_key(self):
         result = publish(self.owner_client, self.slot, key="publish")

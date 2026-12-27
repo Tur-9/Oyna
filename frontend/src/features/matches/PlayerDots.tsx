@@ -9,7 +9,7 @@ export function PlayerDots({ game, large = false }: { game: Game; large?: boolea
     aria-label={tf("{0} of {1} players", game.player_count, game.capacity)}>
     {Array.from({ length: game.capacity }, (_, index) => {
       const taken = index < game.player_count
-      const picture = taken ? game.player_avatars[index] : ''
+      const picture = taken ? game.players[index]?.avatar_url : ''
       return <span key={index} className={taken ? 'player-dot is-taken' : 'player-dot'}>
         {picture && <img src={picture} alt="" loading="lazy" />}
       </span>
