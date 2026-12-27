@@ -370,6 +370,74 @@ class VenueQa(APITestCase):
         self.assertNotIn("missing", self.client.get(path).json()["teams"][0])
         self.assertEqual(captain.get(path).json()["entry_count"], 1)
 
+    def test_a_paid_place_exists_only_after_a_successful_mock_payment(self):
+        owner, player = client_for(self.owner), client_for(self.player)
+        dto = {**self.dto("Paid"), "entry_fee_kzt": 3000}
+        path = f"/api/v1/tournaments/{mutate(owner, 'post', '/api/v1/organizer/tournaments/', dto).json()['id']}/"
+
+        def join(body):
+            response = mutate(player, "post", path + "join/", body)
+            return response.status_code, response.json().get("error", {}).get("code")
+
+        self.assertEqual(join({}), (402, "PAYMENT_REQUIRED"))
+        self.assertEqual(join({"outcome": "success", "amount_kzt": 1}), (409, "PRICE_CHANGED"))
+        self.assertEqual(join({"outcome": "failure", "amount_kzt": 3000}), (409, "PAYMENT_FAILED"))
+        self.assertEqual(player.get(path).json()["entry_count"], 0)
+        self.assertEqual(join({"outcome": "success", "amount_kzt": 3000}), (200, None))
+        self.assertEqual(player.get(path).json()["paid_kzt"], 3000)
+        changed = mutate(owner, "patch", path, {**dto, "entry_fee_kzt": 5000})
+        self.assertEqual(changed.json()["error"]["code"], "ENTRIES_EXIST")
+
+    def test_a_captain_pays_one_fee_for_the_team(self):
+        owner, captain = client_for(self.owner), client_for(self.player)
+        dto = {**self.dto("Paid teams"), "by_teams": True, "entry_fee_kzt": 9000}
+        path = f"/api/v1/tournaments/{mutate(owner, 'post', '/api/v1/organizer/tournaments/', dto).json()['id']}/"
+        mate = User.objects.create_user("paid-mate@qa.example.test")
+        body = {"team_id": str(self.make_team(self.player, mate).pk)}
+        self.assertEqual(mutate(captain, "post", path + "join-team/", body).status_code, 402)
+        paid = mutate(captain, "post", path + "join-team/", {**body, "outcome": "success", "amount_kzt": 9000})
+        self.assertEqual(paid.json()["entry_count"], 1)
+        self.assertEqual(captain.get(path).json()["my_teams"][0]["paid_kzt"], 9000)
+        self.assertNotIn("paid_kzt", captain.get(path).json())
+
+    def test_a_private_tournament_opens_only_with_its_password(self):
+        owner, player = client_for(self.owner), client_for(self.player)
+        route = "/api/v1/organizer/tournaments/"
+        dto = {**self.dto("Secret"), "is_private": True}
+        self.assertEqual(mutate(owner, "post", route, dto).json()["error"]["code"], "PASSWORD_NEEDED")
+        dto["password"] = "kickoff-7"
+        key = mutate(owner, "post", route, dto).json()["id"]
+        path = f"/api/v1/tournaments/{key}/"
+        self.assertNotEqual(Tournament.objects.get(pk=key).access_password, "kickoff-7")
+
+        listed = next(row for row in self.client.get("/api/v1/tournaments/").json() if row["id"] == key)
+        for seen in (listed, self.client.get(path).json(), player.get(path).json()):
+            self.assertTrue(seen["locked"])
+            self.assertNotIn("facility_name", seen)
+        for action in ("join", "leave"):
+            refused = mutate(player, "post", path + action + "/", {})
+            self.assertEqual(refused.json()["error"]["code"], "PASSWORD_REQUIRED")
+        wrong = mutate(player, "post", path + "unlock/", {"password": "nope"})
+        self.assertEqual(wrong.json()["error"]["code"], "WRONG_PASSWORD")
+        self.assertEqual(mutate(player, "post", path + "unlock/", {"password": "kickoff-7"}).status_code, 204)
+        self.assertIn("facility_name", player.get(path).json())
+
+        # A new password shuts out whoever has not entered, and keeps in whoever has.
+        other = client_for(self.other)
+        mutate(other, "post", path + "unlock/", {"password": "kickoff-7"})
+        self.assertEqual(mutate(player, "post", path + "join/", {}).status_code, 200)
+        self.assertEqual(mutate(owner, "patch", path, {**dto, "password": "second-half"}).status_code, 200)
+        self.assertTrue(other.get(path).json()["locked"])
+        self.assertTrue(player.get(path).json()["joined"])
+
+        # Guessing runs out, including with the right password.
+        for _ in range(4):
+            mutate(other, "post", path + "unlock/", {"password": "guess"})
+        self.assertEqual(mutate(other, "post", path + "unlock/", {"password": "second-half"}).status_code, 429)
+
+        opened = mutate(owner, "patch", path, {**dto, "is_private": False})
+        self.assertFalse(opened.json()["is_private"])
+
     def test_formats_and_teams_exist_only_in_sports_that_have_them(self):
         owner = client_for(self.owner)
         route = "/api/v1/organizer/tournaments/"
