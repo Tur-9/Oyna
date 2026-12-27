@@ -50,9 +50,10 @@ export function PitchPlaces({ places, label }: { places: PitchPlace[]; label: st
         const style = { '--x': `${spots[index][0]}%`, '--y': `${spots[index][1]}%`, animationDelay: `${index * 30}ms` } as CSSProperties
         if (!place) return <span key={index} className="match-place place-free" style={style}><span aria-hidden="true">+</span><span className="sr-only">{t("Free place")}</span></span>
         return <button type="button" key={index} style={style} className={`match-place place-${place.state} ${place.you ? 'is-you' : ''}`}
-          aria-pressed={chosen === index} aria-label={`${playerName(place)}. ${playerNotes(place)}`} title={playerName(place)}
+          aria-pressed={chosen === index} title={playerName(place)}
           onClick={() => setChosen(chosen === index ? null : index)}>
-          {place.avatar_url ? <img src={place.avatar_url} alt="" /> : initials(place.name) || marks[place.state]}
+          {place.avatar_url ? <img src={place.avatar_url} alt="" /> : <span aria-hidden="true">{initials(place.name) || marks[place.state]}</span>}
+          <span className="sr-only">{playerName(place)}. {playerNotes(place)}</span>
           {(place.avatar_url || place.name) && <span className="place-mark" aria-hidden="true">{marks[place.state]}</span>}
         </button>
       })}
