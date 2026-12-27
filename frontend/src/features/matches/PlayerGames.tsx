@@ -7,7 +7,7 @@ import { counted, dateTime, t, tf } from '../../shared/i18n'
 import { useMutation } from '../../shared/useMutation'
 import { useResource } from '../../shared/useResource'
 import { OpsDialog } from '../operations/Controls'
-import { SandboxNotice } from './MatchUI'
+import { Countdown, MatchCutoff, SandboxNotice, useMatchClock } from './MatchUI'
 import { useSession } from '../accounts/Session'
 import { PlayerAccess } from '../bookings/History'
 import { PitchPlaces } from './PitchPlaces'
@@ -121,6 +121,7 @@ export function PlayerGameDetailPage() {
   const { result, retry } = useResource<Game>(endpoint + query, editing ? 0 : 8000)
   const mutation = useMutation()
   const [paying, setPaying] = useState(false)
+  const now = useMatchClock(undefined)
   async function act(action: string, body = {}) {
     if (await mutation.submit(endpoint + action + '/' + query, body)) {
       setPaying(false)
@@ -136,56 +137,69 @@ export function PlayerGameDetailPage() {
   const seat = game.seat_status
   const hasSeat = seat === 'CONFIRMED' || seat === 'RESERVE' || seat === 'PENDING'
   const paidOnline = game.payment_method === 'ONLINE' && game.player_price_kzt > 0
+  const cutoff = game.signup_deadline ?? game.starts_at
   return <section className="booking-shell game-workspace">
-    <Link className="text-link back-link" to="/matches">{t("Open matches")}</Link>
-    <div className="checkout-grid match-detail-grid">
-    <section className="surface detail-panel match-pitch-panel">
-      <div className="section-heading"><h2>{t("Player places")}</h2><span className="pill">{game.game_format}</span></div>
-      <PitchPlaces label={tf("{0} of {1} players", game.players.length, game.capacity)}
-        places={Array.from({ length: game.capacity }, (_, index) => game.players[index]
-          ? { ...game.players[index], state: 'joined', host: index === 0 } : null)} />
-      <ul className="match-legend"><li><span className="legend-paid">✓</span> {t("Joined")}</li><li><span className="legend-free">+</span> {t("Free place")}</li></ul>
-      <div className="match-card-line"><strong>{tf("{0} of {1} players", game.players.length, game.capacity)}</strong><span className="muted">{counted(game.free_count, 'places left', 'places left')}</span></div>
-      <progress className="match-progress" aria-label={tf("{0} of {1} players", game.players.length, game.capacity)} max={game.capacity} value={game.players.length} />
-    </section>
-    <div className="surface detail-panel game-details">
-      <span className="pill">{t(gameStates[game.state])}</span>
+    <Link className="text-link back-link" to="/matches">{t("All open matches")}</Link>
+    <div className="booking-heading">
+      <div className="action-row"><span className="pill">{t(gameStates[game.state])}</span>
+        <span className="pill">{[game.game_format, t(game.competitive ? "Competitive" : "Friendly"), game.field_type && t(fieldTypes[game.field_type]),
+          game.surface && t(surfaces[game.surface]), game.skill && t(levels[game.skill])].filter(Boolean).join(' · ')}</span></div>
       <h1>{game.title}</h1>
-      <p><Link className="text-link" to={`/facilities/${game.facility_id}`}>{game.facility_name}</Link> · {dateTime(game.starts_at)}–{localTime(game.ends_at)}</p>
-      <p>{[game.game_format, t(game.competitive ? "Competitive" : "Friendly"), game.field_type && t(fieldTypes[game.field_type]),
-        game.surface && t(surfaces[game.surface]), game.skill && t(levels[game.skill])].filter(Boolean).join(' · ')}</p>
+      <p className="muted">{dateTime(game.starts_at)}–{localTime(game.ends_at)} · {game.facility_name}</p>
+    </div>
+    {paidOnline && <SandboxNotice />}
+    <div className="checkout-grid match-detail-grid">
+      <section className="surface detail-panel match-pitch-panel">
+        <div className="section-heading"><h2>{t("Player places")}</h2><span className="pill">{tf("{0}-player match", game.capacity)}</span></div>
+        <PitchPlaces label={tf("{0} of {1} players", game.players.length, game.capacity)}
+          places={Array.from({ length: game.capacity }, (_, index) => game.players[index]
+            ? { ...game.players[index], state: 'joined', host: index === 0 } : null)} />
+        <ul className="match-legend"><li><span className="legend-paid">✓</span> {t("Joined")}</li><li><span className="legend-free">+</span> {t("Unallocated")}</li></ul>
+        <div className="match-card-line"><strong>{tf("{0} of {1} players", game.players.length, game.capacity)}</strong><span className="muted">{counted(game.free_count, 'places left', 'places left')}</span></div>
+        <progress className="match-progress" aria-label={tf("{0} of {1} players", game.players.length, game.capacity)} max={game.capacity} value={game.players.length} />
+        <Link className="text-link table-link" to={`/facilities/${game.facility_id}`}>{game.facility_name}</Link>
+      </section>
+      <section className="surface checkout-summary" aria-label={t("Your place")}>
+        <h2>{t("Your place")}</h2>
+        <div className="checkout-line"><span>{t("Per player")}</span><strong>{money(game.player_price_kzt)}</strong></div>
+        <div className="match-cutoff">
+          <span className="eyebrow">{t("REGISTRATION CUTOFF")}</span>
+          {game.open && <Countdown cutoff={cutoff} now={now} />}
+          <small className="muted"><MatchCutoff instant={cutoff} /></small>
+        </div>
+        {game.state === 'FULL' && <p className="muted">{t(
+          game.reserve_count < game.reserve_capacity ? "Regular places are full. Reserve places are available." :
+            "Registration is closed because all places are filled.",
+        )}</p>}
+        {game.open && <p className="muted">{t(paidOnline ? "You pay for your place with a mock payment when you join. No real money is charged." :
+          "Cash and transfers are arranged with the host. Oyna does not collect them.")}</p>}
+        {game.seat_payment && <p className="message" role="status">{tf(game.seat_payment === 'PAID' ? "Mock payment of {0} received." : "Mock payment of {0} returned.", money(game.seat_paid_kzt ?? 0))}</p>}
+        {seat && seat !== 'LEFT' && <p className="message" role="status">{t(seatStates[seat])}</p>}
+        {joinLabel && session.status === 'anonymous' && <Link className="button button-primary" to="/login" state={{ returnTo: `/player-games/${id}${query}` }}>{t("Sign in to join")}</Link>}
+        {session.status === 'authenticated' && session.user.role === 'PLAYER' && !game.host &&
+          (hasSeat || joinLabel) && (
+            <button type="button" className={`button ${hasSeat ? 'button-outline' : 'button-primary'}`} disabled={mutation.busy || (hasSeat && !game.can_leave)}
+              onClick={() => {
+                if (!hasSeat && paidOnline) setPaying(true)
+                else void act(hasSeat ? 'leave' : 'join')
+              }}>
+              {hasSeat ? t("Leave match") : joinLabel && t(joinLabel)}
+            </button>
+          )}
+        {!paying && <RequestError error={mutation.error} />}
+      </section>
+    </div>
+    <div className="surface detail-panel game-details">
       <dl className="booking-facts">
-        <div><dt>{t("Free places")}</dt><dd>{game.free_count}</dd></div>
         <div><dt>{t("Reserve players")}</dt><dd>{game.reserve_count} / {game.reserve_capacity}</dd></div>
         <div><dt>{t("Venue cost")}</dt><dd>{money(game.field_cost_kzt)}</dd></div>
-        <div><dt>{t("Per player")}</dt><dd>{money(game.player_price_kzt)} · {t(paymentMethods[game.payment_method])}</dd></div>
+        <div><dt>{t("Payment method")}</dt><dd>{t(paymentMethods[game.payment_method])}</dd></div>
         {game.signup_deadline && <div><dt>{t("Signup deadline (Almaty)")}</dt><dd>{dateTime(game.signup_deadline)}</dd></div>}
         {game.cancellation_deadline && <div><dt>{t("Participation cancellation deadline (Almaty)")}</dt><dd>{dateTime(game.cancellation_deadline)}</dd></div>}
       </dl>
       {game.host_share_kzt !== null && game.host && <p>{t("Host share")} {money(game.host_share_kzt)}</p>}
       {game.comment && <p className="preserve-lines">{game.comment}</p>}
-      {game.state === 'FULL' && <p className="muted">{t(
-        game.reserve_count < game.reserve_capacity ? "Regular places are full. Reserve places are available." :
-          "Registration is closed because all places are filled.",
-      )}</p>}
-      {game.open && <p className="muted">{t(paidOnline ? "You pay for your place with a mock payment when you join. No real money is charged." :
-        "Cash and transfers are arranged with the host. Oyna does not collect them.")}</p>}
-      {game.seat_payment && <p className="message" role="status">{tf(game.seat_payment === 'PAID' ? "Mock payment of {0} received." : "Mock payment of {0} returned.", money(game.seat_paid_kzt ?? 0))}</p>}
-      {seat && seat !== 'LEFT' && <p role="status">{t(seatStates[seat])}</p>}
-      {joinLabel && session.status === 'anonymous' && <Link className="button button-outline" to="/login" state={{ returnTo: `/player-games/${id}${query}` }}>{t("Sign in")}</Link>}
-      {session.status === 'authenticated' && session.user.role === 'PLAYER' && !game.host &&
-        (hasSeat || joinLabel) && (
-          <button type="button" className="button button-primary" disabled={mutation.busy || (hasSeat && !game.can_leave)}
-            onClick={() => {
-              if (!hasSeat && paidOnline) setPaying(true)
-              else void act(hasSeat ? 'leave' : 'join')
-            }}>
-            {hasSeat ? t("Leave match") : joinLabel && t(joinLabel)}
-          </button>
-        )}
       {game.host && <MatchManagement game={game} act={act} busy={mutation.busy} />}
-      {!paying && <RequestError error={mutation.error} />}
-    </div>
     </div>
     {paying && <OpsDialog title={t("Mock payment checkout")} close={() => setPaying(false)} pending={mutation.busy}>
       <SandboxNotice />
