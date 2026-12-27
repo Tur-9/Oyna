@@ -7,8 +7,6 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
-from apps.tournaments.models import Tournament
-
 from .models import Facility, Slot, SlotClaim
 from .schedule import ALMATY, accepting, day_bounds, local_today, working_hours
 
@@ -38,7 +36,6 @@ def _load(facility, days):
     slots = Slot.objects.filter(facility=facility, starts_at__gte=start, starts_at__lt=end).annotate(
         claimed=Exists(claims),
         active=Exists(claims.filter(released_at__isnull=True)),
-        requested=Exists(Tournament.objects.filter(slot_id=OuterRef("pk"))),
     )
     by_day = {day: [] for day in days}
     for slot in slots:
@@ -87,9 +84,9 @@ def sync_days(facility_id, days, now=None):
         facility = Facility.objects.select_for_update().get(pk=facility_id)
         retire, restore, create = _plan(facility, days, now)
         # A slot that anything still points at is kept as history, never deleted.
-        unused = [slot.pk for slot in retire if not (slot.claimed or slot.requested)]
+        unused = [slot.pk for slot in retire if not slot.claimed]
         Slot.objects.filter(pk__in=unused).delete()
-        Slot.objects.filter(pk__in=[s.pk for s in retire if s.claimed or s.requested]).update(
+        Slot.objects.filter(pk__in=[s.pk for s in retire if s.claimed]).update(
             is_published=False
         )
         Slot.objects.filter(pk__in=[s.pk for s in restore]).update(is_published=True)

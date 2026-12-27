@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
@@ -11,8 +13,8 @@ from apps.accounts.serializers import StrictSerializer
 from apps.accounts.views import AccountView
 from apps.bookings.services import player_lock
 from apps.facilities.management_api import OwnerOnly, parsed
-from apps.facilities.models import ClaimKind, Facility, Slot, SlotClaim
-from apps.facilities.schedule import iso_utc, validate_interval
+from apps.facilities.models import ClaimKind, Facility, SlotClaim
+from apps.facilities.schedule import ALMATY, accepting, active_claims, iso_utc, overlaps, working_hours
 from apps.facilities.scheduling_service import (
     facility_lock,
     owner_and_venue_approved,
@@ -24,23 +26,49 @@ from config.errors import DomainError
 
 from .models import Entry, Tournament, TournamentState
 
+MAX_DAYS = 14
+
 
 class TournamentInput(StrictSerializer):
-    slot_id = serializers.UUIDField()
+    venue_id = serializers.UUIDField()
+    start_date = serializers.DateField()
+    end_date = serializers.DateField()
     sport = serializers.SlugField(max_length=50)
     name = serializers.CharField(max_length=120)
     description = serializers.CharField(max_length=1500, allow_blank=True, default="")
     capacity = serializers.IntegerField(min_value=2, max_value=128)
 
+    def validate(self, attrs):
+        if not 0 <= (attrs["end_date"] - attrs["start_date"]).days < MAX_DAYS:
+            raise serializers.ValidationError({"end_date": ["A tournament lasts from 1 to 14 days."]})
+        return attrs
+
+
+def whole_days(venue, first, last):
+    """The interval a tournament occupies: opening on the first day to closing on the last."""
+    days = (first + timedelta(days=offset) for offset in range((last - first).days + 1))
+    if not all(accepting(venue, day) for day in days):
+        raise DomainError(409, "VENUE_CLOSED", "The venue does not take bookings on one of these days.")
+    opens_at, closes_at = working_hours(venue)
+    starts_at = datetime.combine(first, opens_at, ALMATY)
+    if starts_at <= timezone.now():
+        raise DomainError(409, "DATES_PASSED", "Choose days that have not started yet.")
+    return starts_at, datetime.combine(last, closes_at, ALMATY)
+
+
+def require_free(venue, starts_at, ends_at):
+    if overlaps(active_claims(venue.pk), starts_at, ends_at).exists():
+        raise slot_conflict("These days already have bookings. Choose other days.")
+
 
 def tournament_rows():
-    return Tournament.objects.select_related("slot__facility", "sport", "organizer").annotate(entry_count=Count("entries"))
+    return Tournament.objects.select_related("facility", "sport", "organizer").annotate(entry_count=Count("entries"))
 
 
 def public_rows():
     return tournament_rows().filter(
         state__in=[TournamentState.OPEN, TournamentState.CLOSED],
-        slot__facility__in=Facility.objects.public(),
+        facility__in=Facility.objects.public(),
         organizer__is_active=True,
     )
 
@@ -58,8 +86,8 @@ def data(row):
         "upcoming": row.starts_at > timezone.now(),
         "sport": row.sport.slug,
         "sport_name": row.sport.name,
-        "facility_id": str(row.slot.facility_id),
-        "facility_name": row.slot.facility.name,
+        "facility_id": str(row.facility_id),
+        "facility_name": row.facility.name,
         "organizer_verified": row.organizer.is_verified,
     }
 
@@ -92,7 +120,7 @@ class TournamentDetail(AccountView):
         user = request.user
         if row is None and user.is_authenticated:
             row = tournament_rows().filter(
-                Q(organizer=user) | Q(slot__facility__owner=user), pk=pk
+                Q(organizer=user) | Q(facility__owner=user), pk=pk
             ).first()
         if row is None:
             raise DomainError(404, "NOT_FOUND", "This tournament is unavailable.")
@@ -100,7 +128,7 @@ class TournamentDetail(AccountView):
         if user.is_authenticated:
             result["joined"] = row.entries.filter(player=user).exists()
             result["can_manage"] = row.organizer_id == user.pk
-            result["can_review"] = user.is_venue_owner and row.slot.facility.owner_id == user.pk
+            result["can_review"] = user.is_venue_owner and row.facility.owner_id == user.pk
             if result["can_manage"]:
                 result["registrants"] = list(row.entries.values_list("player__display_name", flat=True))
         return Response(result)
@@ -131,18 +159,18 @@ class OrganizerTournaments(AccountView):
     def post(self, request):
         host_only(request.user, verified=True)
         form = parsed(TournamentInput, request.data)
-        slot = get_object_or_404(
-            Slot.objects.select_related("facility"), pk=form["slot_id"], is_published=True,
-            facility__in=host_venues(),
-        )
-        validate_interval(slot.facility, slot.starts_at, slot.ends_at)
-        sport = get_object_or_404(slot.facility.sports, slug=form["sport"])
+        venue = get_object_or_404(host_venues(), pk=form["venue_id"])
+        owner = owner_lock(venue.owner_id)
+        venue = facility_lock(owner.pk, venue.pk)
+        starts_at, ends_at = whole_days(venue, form["start_date"], form["end_date"])
+        require_free(venue, starts_at, ends_at)
+        sport = get_object_or_404(venue.sports, slug=form["sport"])
         row = Tournament.objects.create(
-            organizer=request.user, slot=slot, sport=sport, starts_at=slot.starts_at, ends_at=slot.ends_at,
+            organizer=request.user, facility=venue, sport=sport, starts_at=starts_at, ends_at=ends_at,
             name=form["name"], description=form["description"], capacity=form["capacity"],
         )
         # An owner hosting on their own venue has nobody else to ask.
-        if request.user.is_venue_owner and slot.facility.owner_id == request.user.pk:
+        if request.user.is_venue_owner and venue.owner_id == request.user.pk:
             approve(row, request.user)
         row.entry_count = 0
         return Response(data(row), status=201)
@@ -153,32 +181,31 @@ class OwnerTournaments(AccountView):
 
     def get(self, request):
         return Response([
-            data(row) for row in tournament_rows().filter(slot__facility__owner=request.user)[:100]
+            data(row) for row in tournament_rows().filter(facility__owner=request.user)[:100]
         ])
 
 
 def approve(row, user):
-    if not user.is_venue_owner or row.slot.facility.owner_id != user.pk:
+    if not user.is_venue_owner or row.facility.owner_id != user.pk:
         raise DomainError(403, "FORBIDDEN", "Only this venue owner may approve the tournament.")
     if row.state != TournamentState.PENDING:
         raise DomainError(409, "INVALID_STATE", "This request has already been reviewed.")
     owner = owner_lock(user.pk)
-    venue = facility_lock(owner.pk, row.slot.facility_id)
+    venue = facility_lock(owner.pk, row.facility_id)
     owner_and_venue_approved(owner, venue)
-    slot = Slot.objects.select_for_update().filter(pk=row.slot_id).first()
-    if slot is None or not slot.is_published or (slot.starts_at, slot.ends_at) != (row.starts_at, row.ends_at):
-        raise slot_conflict("The requested slot has changed. Submit a new request.")
     organizer_ok = row.organizer.is_active and row.organizer.is_verified
     if venue.is_sample or not venue.sports.filter(pk=row.sport_id).exists() or not organizer_ok:
         raise DomainError(409, "INVALID_STATE", "This tournament can no longer be approved.")
-    validate_interval(venue, slot.starts_at, slot.ends_at)
-    claim = SlotClaim(
-        facility=venue, slot=slot, kind=ClaimKind.TOURNAMENT, starts_at=slot.starts_at, ends_at=slot.ends_at,
+    # Recomputed, because the working hours may have changed since the request.
+    row.starts_at, row.ends_at = whole_days(
+        venue, row.starts_at.astimezone(ALMATY).date(), row.ends_at.astimezone(ALMATY).date()
     )
+    require_free(venue, row.starts_at, row.ends_at)
+    claim = SlotClaim(facility=venue, kind=ClaimKind.TOURNAMENT, starts_at=row.starts_at, ends_at=row.ends_at)
     save_interval(claim)
     row.claim = claim
     row.state = TournamentState.OPEN
-    row.save(update_fields=["claim", "state"])
+    row.save(update_fields=["claim", "state", "starts_at", "ends_at"])
 
 
 def change_registration(row, user, join):
@@ -214,7 +241,7 @@ class TournamentAction(AccountView):
             row.state = TournamentState.CLOSED
             row.save(update_fields=["state"])
         elif action == "cancel" and (
-            row.organizer_id == user.pk or (user.is_venue_owner and row.slot.facility.owner_id == user.pk)
+            row.organizer_id == user.pk or (user.is_venue_owner and row.facility.owner_id == user.pk)
         ) and row.starts_at > instant:
             if row.claim_id:
                 SlotClaim.objects.filter(pk=row.claim_id, released_at__isnull=True).update(released_at=instant)

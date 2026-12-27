@@ -14,7 +14,7 @@ class TournamentState(models.TextChoices):
 class Tournament(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     organizer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
-    slot = models.ForeignKey("facilities.Slot", on_delete=models.PROTECT)
+    facility = models.ForeignKey("facilities.Facility", on_delete=models.PROTECT)
     sport = models.ForeignKey("facilities.Sport", on_delete=models.PROTECT)
     claim = models.OneToOneField("facilities.SlotClaim", null=True, blank=True, on_delete=models.PROTECT)
     name = models.CharField(max_length=120)
